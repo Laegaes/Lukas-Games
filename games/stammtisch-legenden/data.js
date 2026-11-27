@@ -3,31 +3,31 @@ const Data = (() => {
   const CHARACTERS = {
     lukas: {
       id: 'lukas', name: 'Lukas', title: 'Der Bergwächter', flag: '🇨🇭', origin: 'Schweiz', hp: 80, relic: 'sackmesser',
-      bio: 'Gross, stark, Brillenträger – und schlauer, als es der Bizeps vermuten lässt.',
+      bio: 'Ging als Brillenträger ins Fitnessstudio und kam als Kleiderschrank wieder raus. Neutral bleibt er nur, bis jemand sein Fondue anrührt.',
       style: 'Panzer: viel Block, baut Wut auf.',
       deck: ['hieb', 'hieb', 'hieb', 'hieb', 'deckung', 'deckung', 'deckung', 'deckung', 'l_praezision', 'l_fondue'],
     },
     jan: {
       id: 'jan', name: 'Jan', title: 'Der Braumönch', flag: '🇨🇿', origin: 'Tschechien', hp: 85, relic: 'bierkrug',
-      bio: 'Gross, blond, bleich, mit Kinnbart und Metallbrille. Immer in Funktionskleidung, meist betrunken, trotzdem schlau.',
+      bio: 'Trägt Funktionskleidung, obwohl seine einzige Funktion das Bierholen ist. Erklärt dir nach dem achten Pivo die Quantenphysik – und hat meistens recht.',
       style: 'Promille: kurzfristig mehr Schaden, dazu viele Karten ziehen.',
       deck: ['hieb', 'hieb', 'hieb', 'hieb', 'deckung', 'deckung', 'deckung', 'deckung', 'j_pivo', 'j_wissen'],
     },
     felix: {
       id: 'felix', name: 'Felix', title: 'Der Schelm', flag: '🇩🇪', origin: 'Deutschland', hp: 62, relic: 'terminkalender',
-      bio: 'Klein, rothaarig, Brille. Pünktlich, flink und schwer zu treffen.',
+      bio: 'Klein, rothaarig und so pünktlich, dass selbst Monster nervös auf die Uhr schauen. Wer ihn übersieht, merkt es am Schienbein.',
       style: 'Tempo: viele billige Karten pro Zug.',
       deck: ['hieb', 'hieb', 'hieb', 'hieb', 'deckung', 'deckung', 'deckung', 'deckung', 'f_tritt', 'f_wut'],
     },
     jason: {
       id: 'jason', name: 'Jason', title: 'Der Runenweber', flag: '🇰🇷', origin: 'Südkorea', hp: 70, relic: 'laptop',
-      bio: 'Gross, schlank, schlau. Der Tüftler, der jeden Gegner mit Runenkäfern zu Tode debuggt.',
+      bio: 'Hat es schon aus- und wieder eingeschaltet. Löst jedes Problem mit Käfern, ausser denen, die er selbst programmiert hat.',
       style: 'Käfer: Gegner verlieren jede Runde Leben.',
       deck: ['hieb', 'hieb', 'hieb', 'hieb', 'deckung', 'deckung', 'deckung', 'deckung', 's_bug', 's_debug'],
     },
     brian: {
       id: 'brian', name: 'Brian', title: 'Der Büchsenjäger', flag: '🇺🇸', origin: 'USA', hp: 78, relic: 'truckerkappe',
-      bio: 'Gross, Bart, Redneck wie aus dem Bilderbuch. Selbsternannter MILF-Hunter.',
+      bio: 'Redneck mit Bart, Büchse und grenzenlosem Selbstvertrauen. Selbsternannter MILF-Hunter, getroffen hat er bisher vor allem Monster.',
       style: 'Wumms: teure, harte Treffer und Flächenschaden.',
       deck: ['hieb', 'hieb', 'hieb', 'hieb', 'deckung', 'deckung', 'deckung', 'deckung', 'b_flinte', 'b_spruch'],
     },
