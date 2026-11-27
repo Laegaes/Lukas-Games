@@ -18,6 +18,7 @@
   let dealing = false; // neue Hand wird ausgeteilt
   let lastScreen = '';
   let level = 0; // gewählte Fluchstufe für den nächsten Lauf
+  let tutStep = 0; // Seite der Einführung beim ersten Kampf
   const shownHp = new Map(); // zuletzt gezeigte LP je Figur, für die nachlaufende Leiste
   let profile = loadProfile();
   const speed = () => (profile.settings.fast ? 0.5 : 1);
@@ -32,7 +33,7 @@
     try { return localStorage.getItem(key); } catch { return null; }
   }
   function loadProfile() {
-    const base = { version: 1, runs: 0, best: 0, wins: {}, maxLevel: 0, settings: { sfx: true, music: true, fast: false } };
+    const base = { version: 1, runs: 0, best: 0, wins: {}, maxLevel: 0, tutorial: false, settings: { sfx: true, music: true, fast: false } };
     try {
       const p = JSON.parse(read(PROFILE_KEY));
       if (p && p.version === 1) return { ...base, ...p, wins: { ...p.wins }, settings: { ...base.settings, ...p.settings } };
@@ -371,6 +372,17 @@
         <div class="cards">${list.map((x) => cardHtml({ ...x, up: true }, { attrs: `data-a="upgrade" data-u="${x.uid}"` })).join('') || 'Alles schon verbessert.'}</div>`;
     } else if (modal === 'remove') {
       body = `<h2>Welche Karte entfernen?</h2><div class="cards">${byName(run.deck).map((x) => cardHtml(x, { attrs: `data-a="remove" data-u="${x.uid}"` })).join('')}</div>`;
+    } else if (modal === 'tutorial') {
+      const pages = [
+        ['sword', 'Lies die Absicht deiner Gegner', 'Über jedem Gegner steht, was er in seinem nächsten Zug tut: Angriff mit Schadenszahl, Block oder ein Fluch auf dich. Darauf baust du deinen Zug auf.'],
+        ['bolt', 'Karten kosten Energie', 'Du hast jeden Zug 3 Energie und 5 neue Karten. Die Zahl oben links auf einer Karte ist ihr Preis. Angriffe sind rot, Fertigkeiten blau, dauerhafte Karten violett.'],
+        ['shield', 'Block rettet dein Leben', 'Block fängt Schaden ab, verfällt aber zu Beginn deines nächsten Zuges. Die Anzeige in der Mitte sagt dir, wie viel Schaden noch droht. Danach: Zug beenden.'],
+      ];
+      const [ic, title, text] = pages[tutStep];
+      return `<div class="overlay"><div class="modal tutorial"><div class="eventicon">${A.icon(ic)}</div><h2>${title}</h2>
+        <p class="eventtext">${text}</p><div class="dots">${pages.map((_, i) => `<i class="${i === tutStep ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="options"><button class="btn ghost" data-a="tutskip">Überspringen</button>
+        <button class="btn primary big" data-a="tutnext" data-last="${tutStep === pages.length - 1 ? 1 : ''}">${tutStep === pages.length - 1 ? 'Los geht\u2019s' : 'Weiter'}</button></div></div></div>`;
     } else if (modal === 'settings') {
       body = `<h2>Optionen</h2><div class="options">${toggle('music', 'Musik')}${toggle('sfx', 'Soundeffekte')}${toggle('fast', 'Schnelle Animationen')}</div>
         <div class="options"><button class="btn" data-a="modal" data-m="help">Spielregeln</button>
@@ -557,6 +569,10 @@
       afterAction();
     },
     level: (d) => { level = Number(d.l); render(); },
+    tutnext: (d) => {
+      if (d.last) actions.tutskip(); else { tutStep++; render(); }
+    },
+    tutskip: () => { profile.tutorial = true; saveProfile(); modal = null; render(); },
     continue: () => { run = savedRun(); shownHp.clear(); render(); },
     title: () => { run = null; modal = null; render(); },
     quit: () => {
@@ -592,6 +608,7 @@
         dealing = true;
         showBanner(type === 'boss' ? 'Bosskampf!' : type === 'elite' ? 'Elitekampf!' : 'Kampf!', type === 'fight' ? '' : 'foe');
         Sound.play('turn');
+        if (!profile.tutorial) { tutStep = 0; modal = 'tutorial'; }
       }
       afterAction();
       dealing = false;
@@ -630,7 +647,7 @@
   });
 
   document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && (modal || selected != null)) { modal = null; selected = null; render(); return; }
+    if (ev.key === 'Escape' && (modal || selected != null)) { if (modal === 'tutorial') { profile.tutorial = true; saveProfile(); } modal = null; selected = null; render(); return; }
     if (!run || run.phase !== 'combat' || modal || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (ev.key === 'e' || ev.key === 'E') actions.end();
     else if (/^[1-9]$/.test(ev.key) && run.combat.hand[Number(ev.key) - 1]) actions.card({ i: Number(ev.key) - 1 });

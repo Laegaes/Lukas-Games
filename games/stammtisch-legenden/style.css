@@ -470,3 +470,8 @@ body.fight .bgimg { transform: translateY(-9vh) scale(1.08); }
 @media (prefers-reduced-motion: reduce) {
   .unit .fig, .unit img.fig.floaty, .bgimg, #bg .fog, #bg .light, .hand .card:not(.off), .energy::before, .logo::after, .char .fig, .arena.entrance .unit, .arena.entrance .enemy { animation: none; }
 }
+
+.modal.tutorial { max-width: 560px; text-align: center; margin-top: 12vh; }
+.dots { display: flex; gap: 8px; }
+.dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.dots i.on { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
