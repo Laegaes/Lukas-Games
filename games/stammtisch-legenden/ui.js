@@ -18,6 +18,8 @@
   let dealing = false; // neue Hand wird ausgeteilt
   let lastScreen = '';
   let level = 0; // gewählte Fluchstufe für den nächsten Lauf
+  let peek = null; // auf Touch-Geräten: angetippte Karte wird erst vergrössert, der zweite Tipp spielt sie
+  let cardW = 150; // Kartenbreite in der Hand, an das Fenster angepasst
   let tutStep = 0; // Seite der Einführung beim ersten Kampf
   const shownHp = new Map(); // zuletzt gezeigte LP je Figur, für die nachlaufende Leiste
   let profile = loadProfile();
@@ -236,6 +238,12 @@
     if (m.vuln) { parts.push(`${A.icon('crack', '#ff6b6b')}${m.vuln}`); tips.push(`Macht dich angeschlagen (${m.vuln}).`); }
     return `<span class="intent ${m.dmg ? 'atk' : ''}" data-tip="${tips.join(' ')}">${parts.join(' ')}</span>`;
   }
+  // Abstand der Handkarten, damit immer alle in eine Reihe passen
+  function handGap(n) {
+    const avail = Math.min(innerWidth, 1500) - 28;
+    const step = Math.min(cardW * 0.9, (avail - cardW) / Math.max(1, n - 1));
+    return Math.round(step - cardW);
+  }
   const needsTarget = (c, card) => D.CARDS[card.id].target && E.alive(c).length > 1;
   function incomingDamage(c) {
     let sum = 0;
@@ -257,12 +265,11 @@
     }).join('');
     const powers = Object.keys(c.pw).length ? `<span class="tag" data-tip="Aktive Dauerhaft-Karten">${A.icon('star', '#c79bff')}${Object.keys(c.pw).length}</span>` : '';
     const n = c.hand.length, mid = (n - 1) / 2;
-    const ov = n > 8 ? -0.26 : n > 6 ? -0.19 : n > 5 ? -0.13 : -0.07;
     const hand = c.hand.map((card, i) => {
       const ok = E.canPlay(run, i) && !lock;
-      const st = `--r:${(i - mid) * 3.5}deg;--y:${Math.pow(Math.abs(i - mid), 2) * 4}px;--ov:${ov};--i:${i}`;
+      const st = `--r:${(i - mid) * 2.6}deg;--y:${Math.pow(Math.abs(i - mid), 2) * 3}px;--i:${i}`;
       return cardHtml(card, { attrs: `data-a="card" data-i="${i}"`, cost: E.cardCost(c, card), combat: c, style: st,
-        cls: (ok ? '' : 'off ') + (selected === i ? 'sel ' : '') + (dealing ? 'deal' : '') });
+        cls: (ok ? '' : 'off ') + (selected === i ? 'sel ' : '') + (peek === i ? 'peek ' : '') + (dealing ? 'deal' : '') });
     }).join('');
     const inc = incomingDamage(c), gap = Math.max(0, inc - c.block);
     const threat = lock || !inc ? ''
@@ -271,19 +278,21 @@
     return `<div class="screen">
       <div class="arena ${dealing && c.turn === 1 ? 'entrance' : ''}">
         <div class="unit player" id="u-player" style="--h:${A.heroHeight(run.charId)}px">${A.hero(run.charId, true)}${plate('player', ch.name, run.hp, run.maxHp, c.block, statusTags(c.st) + powers)}</div>
-        <div class="enemies">${enemies}</div>
+        <div class="enemies" style="--n:${c.enemies.length}">${enemies}</div>
       </div>
       <div class="controls">
-        <div class="energy ${c.energy ? '' : 'empty'}" data-tip="Energie: damit bezahlst du Karten. Füllt sich jeden Zug auf.">${c.energy}</div>
-        <div class="piles">
+        <div class="cl">
+          <div class="energy ${c.energy ? '' : 'empty'}" data-tip="Energie: damit bezahlst du Karten. Füllt sich jeden Zug auf.">${c.energy}</div>
           <button class="pile" data-a="pile" data-p="draw" data-tip="Nachziehstapel ansehen">${A.icon('scroll', '#e9cf96')} ${c.draw.length}</button>
-          <button class="pile" data-a="pile" data-p="discard" data-tip="Ablagestapel ansehen">${A.icon('book', '#b9a281')} ${c.discard.length}</button>
-          ${c.exhaust.length ? `<button class="pile" data-a="pile" data-p="exhaust" data-tip="Für diesen Kampf verbrauchte Karten">${A.icon('flame', '#8a7a6a')} ${c.exhaust.length}</button>` : ''}
         </div>
         <div class="hint">${hint}<br>${threat}</div>
-        <button class="btn primary big ${!lock && c.energy === 0 ? 'pulse' : ''}" data-a="end" ${lock ? 'disabled' : ''}>Zug beenden</button>
+        <div class="cr">
+          ${c.exhaust.length ? `<button class="pile" data-a="pile" data-p="exhaust" data-tip="Für diesen Kampf verbrauchte Karten">${A.icon('flame', '#8a7a6a')} ${c.exhaust.length}</button>` : ''}
+          <button class="pile" data-a="pile" data-p="discard" data-tip="Ablagestapel ansehen">${A.icon('book', '#b9a281')} ${c.discard.length}</button>
+          <button class="btn primary big ${!lock && c.energy === 0 ? 'pulse' : ''}" data-a="end" ${lock ? 'disabled' : ''}>Zug beenden</button>
+        </div>
       </div>
-      <div class="hand">${hand}</div>
+      <div class="hand" style="--gap:${handGap(n)}px">${hand}</div>
     </div>`;
   }
 
@@ -561,6 +570,7 @@
 
   // ---------- Eingaben ----------
   const locked = () => ending || busy;
+  const TOUCH = matchMedia('(hover: none)').matches;
   const actions = {
     new: (d) => {
       if (savedRun() && !confirm('Der gespeicherte Lauf geht dabei verloren. Neu starten?')) return;
@@ -616,7 +626,10 @@
     card: (d) => {
       const i = Number(d.i);
       const c = run.combat;
-      if (locked() || !E.canPlay(run, i)) return;
+      if (locked()) return;
+      if (TOUCH && peek !== i) { peek = i; selected = null; render(); return; } // erster Tipp: nur ansehen
+      if (!E.canPlay(run, i)) return;
+      peek = null;
       if (selected === i) { selected = null; render(); }
       else if (needsTarget(c, c.hand[i])) { selected = i; render(); }
       else { selected = null; play(i); }
@@ -627,7 +640,7 @@
       selected = null;
       play(i, Number(d.k));
     },
-    end: () => { if (!locked() && run.phase === 'combat') enemyPhase(); },
+    end: () => { if (!locked() && run.phase === 'combat') { peek = null; enemyPhase(); } },
     reward: (d) => { E.takeReward(run, d.i == null ? null : Number(d.i)); afterAction(); },
     heal: () => { E.restHeal(run); Sound.play('heal'); afterAction(); },
     upgrade: (d) => { if (E.restUpgrade(run, Number(d.u))) { modal = null; Sound.play('upgrade'); } afterAction(); },
@@ -656,9 +669,14 @@
 
   // Kampfgrössen an die Fensterhöhe anpassen, damit Arena und Hand ohne Scrollen passen
   function fit() {
-    document.documentElement.style.setProperty('--k', Math.max(0.42, Math.min(1.15, innerHeight / 860, innerWidth / 1050)).toFixed(3));
+    const root = document.documentElement.style;
+    cardW = Math.round(Math.max(88, Math.min(136, innerWidth / 10.5, innerHeight * 0.17)));
+    const visible = Math.round(cardW * 1.42 * 0.94); // sichtbarer Teil der Hand; der Rest ragt unten aus dem Bild
+    root.setProperty('--cwh', cardW + 'px');
+    root.setProperty('--handvis', visible + 'px');
+    root.setProperty('--k', Math.max(0.5, Math.min(1.15, (innerHeight - visible) / 640)).toFixed(3));
   }
-  addEventListener('resize', fit);
+  addEventListener('resize', () => { fit(); if (run && run.phase === 'combat') render(); });
   fit();
 
   Sound.set({ sfx: profile.settings.sfx, music: profile.settings.music });
