@@ -197,13 +197,13 @@ const Engine = (() => {
     e.hp = Math.max(0, e.hp - (dmg - blocked));
     c.events.push({ who: e.key, dmg: dmg - blocked, blocked });
   }
-  function hitPlayer(run, dmg) {
+  function hitPlayer(run, dmg, src) {
     const c = run.combat;
     if (c.st.vuln > 0) dmg = Math.floor(dmg * 1.5);
     const blocked = Math.min(c.block, dmg);
     c.block -= blocked;
     run.hp = Math.max(0, run.hp - (dmg - blocked));
-    c.events.push({ who: 'player', dmg: dmg - blocked, blocked });
+    c.events.push({ who: 'player', dmg: dmg - blocked, blocked, src });
   }
 
   function runOp(run, op, up, target, playedBefore) {
@@ -290,7 +290,7 @@ const Engine = (() => {
       if (m.dmg) {
         let d = m.dmg + e.st.str;
         if (e.st.weak > 0) d = Math.floor(d * 0.75);
-        for (let i = 0; i < (m.times || 1); i++) hitPlayer(run, d);
+        for (let i = 0; i < (m.times || 1); i++) hitPlayer(run, d, e.key);
         c.log.push(`${e.name} greift an.`);
       }
       if (m.str) e.st.str += m.str;
@@ -469,11 +469,11 @@ const Engine = (() => {
         case 'self': return `+${v} ${S[op.s].name}.`;
         case 'foe': return `${v} ${S[op.s].name}.`;
         case 'foeAll': return `${v} ${S[op.s].name} auf ALLE Gegner.`;
-        case 'doubleBug': return 'Verdopple die Bugs des Gegners.';
+        case 'doubleBug': return 'Verdopple die Käfer des Gegners.';
         case 'power': return {
           blockPerTurn: `Zugbeginn: ${v} Block.`, drawPerTurn: `Zugbeginn: ziehe ${v} Karte mehr.`,
           energyPerTurn: `Zugbeginn: +${v} Energie.`, strPerTurn: `Zugbeginn: +${v} Wut.`,
-          promPerTurn: `Zugbeginn: +${v} Promille.`, bugPerTurn: `Zugbeginn: ${v} Bugs auf alle Gegner.`,
+          promPerTurn: `Zugbeginn: +${v} Promille.`, bugPerTurn: `Zugbeginn: ${v} Käfer auf alle Gegner.`,
         }[op.p];
         default: return '';
       }
