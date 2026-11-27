@@ -39,7 +39,7 @@ HEROES = {
     "jan": dict(seed=3, subject="a tall pale young man with tousled short dark blond hair, soft round friendly face, light blond chin stubble, thin silver angular metal glasses, strong build with a slight beer belly, teal functional outdoor softshell jacket with zipper and grey trekking trousers, holding a big wooden beer tankard, amused sideways glance, cheerful tipsy scholar"),
     "felix": dict(seed=3, subject="a short small young man with short ginger red hair combed up in a quiff, a ginger goatee beard with moustache, freckles, round translucent amber glasses, bright friendly grin, nimble rogue in a green hooded cloak and leather vest, holding a dagger"),
     "jason": dict(seed=3, subject="a tall slim young korean man with short black hair, smart focused face, rune mage in a long dark indigo robe with glowing teal runes, holding a wooden staff with a glowing teal crystal"),
-    "brian": dict(seed=1, subject="a tall rugged frontier hunter with a thick brown beard, wide brimmed leather hat, red plaid shirt and suspenders, holding a blunderbuss gun, cocky smirk"),
+    "brian": dict(seed=1, subject="a tall broad young man with short curly dark brown hair, a short full dark beard, thin metal glasses and a wide friendly grin, frontier hunter with a leather hat pushed back on his head, red plaid shirt with suspenders, holding a blunderbuss gun"),
 }
 MONSTERS = {
     "tourist": dict(seed=7, subject="one single drunk staggering mercenary swordsman with a red nose and messy hair, dented armor, a bottle in one hand and a sword in the other"),
