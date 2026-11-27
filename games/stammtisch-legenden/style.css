@@ -729,3 +729,6 @@ body.fight #bg::before { background: linear-gradient(rgba(8, 5, 3, 0.15), rgba(8
 .bgimg { filter: brightness(1.12) saturate(1.1); }
 #bg::after { background: radial-gradient(ellipse at 50% 45%, transparent 50%, rgba(0, 0, 0, 0.42) 100%), radial-gradient(circle, rgba(0, 0, 0, 0.1) 1.2px, transparent 1.5px) 0 0 / 7px 7px; }
 #bg::before { background: linear-gradient(rgba(8, 5, 3, 0.12), rgba(8, 5, 3, 0) 35%, rgba(8, 5, 3, 0.35) 75%, rgba(23, 16, 11, 0.85)); }
+
+body.fight .hand .card:hover, body.fight .hand .card.peek { transform: translate(var(--px, 0px), calc(-0.46 * var(--cwh) * 1.42)) scale(1.55); }
+@media (max-width: 700px) { body.fight .hand .card:hover, body.fight .hand .card.peek { transform: translate(var(--px, 0px), calc(-0.66 * var(--cwh) * 1.42)) scale(1.8); } }

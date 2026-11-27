@@ -279,7 +279,7 @@
     const n = c.hand.length, mid = (n - 1) / 2;
     const hand = c.hand.map((card, i) => {
       const ok = E.canPlay(run, i) && !lock;
-      const st = `--r:${(i - mid) * 2.6}deg;--y:${Math.pow(Math.abs(i - mid), 2) * 3}px;--i:${i}`;
+      const st = `--r:${(i - mid) * 2.6}deg;--y:${Math.pow(Math.abs(i - mid), 2) * 3}px;--i:${i};--px:${innerWidth < 700 ? Math.round(((mid - i) / (mid || 1)) * 46) : 0}px`;
       return cardHtml(card, { attrs: `data-a="card" data-i="${i}"`, cost: E.cardCost(c, card), combat: c, style: st,
         cls: (ok ? '' : 'off ') + (selected === i ? 'sel ' : '') + (peek === i ? 'peek ' : '') + (dealing ? 'deal' : '') });
     }).join('');
