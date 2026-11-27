@@ -82,7 +82,7 @@ const Art = (() => {
     } else {
       s += `<rect x="${cx - tw / 2}" y="${top}" width="${tw}" height="${torsoH + 3}" rx="8" fill="${cloth}" ${ST}/>`;
     }
-    if (p.belly) s += `<ellipse cx="${cx}" cy="${top + torsoH * 0.66}" rx="${tw * 0.62}" ry="${torsoH * 0.38}" fill="${cloth}" ${ST}/>`;
+    if (p.belly) s += `<ellipse cx="${cx}" cy="${top + torsoH * 0.66}" rx="${tw * (p.bellyRx || 0.62)}" ry="${torsoH * (p.bellyRy || 0.38)}" fill="${cloth}" ${ST}/>`;
     s += `<path d="M${cx + tw * 0.2} ${top + 3} h${tw * 0.26} q3 2 3 6 v${torsoH - 12} h-${tw * 0.26 + 3} z" fill="rgba(0,0,0,.17)"/>`;
     if (p.emblem === 'plaid') {
       for (let i = 1; i < 4; i++) s += `<rect x="${cx - tw / 2 + 1}" y="${top + (torsoH * i) / 4.400}" width="${tw - 2}" height="2.200" fill="rgba(0,0,0,.32)"/>`;
@@ -90,6 +90,11 @@ const Art = (() => {
     }
     const beltY = top + torsoH * (p.belly ? 0.86 : 0.74);
     s += `<rect x="${cx - tw / 2 - (p.belly ? 2 : 0)}" y="${beltY}" width="${tw + (p.belly ? 4 : 0)}" height="5" fill="${trim}" ${ST}/><rect x="${cx - 3.500}" y="${beltY - 1}" width="7" height="7" rx="1.500" fill="#e2b64a" ${ST}/>`;
+    if (p.emblem === 'zip') { // Funktionsjacke: Kragen, Reissverschluss, Brusttasche
+      s += `<path d="M${cx - 9} ${top + 1} l9 9 l9 -9 l2 6 l-11 9 l-11 -9 z" fill="${trim}" ${ST}/>`;
+      s += `<path d="M${cx} ${top + 10} V${beltY}" stroke="#d5dce2" stroke-width="1.800"/><rect x="${cx - 1.800}" y="${top + 12}" width="3.600" height="5" rx="1" fill="#d5dce2" stroke="${O}" stroke-width=".8"/>`;
+      s += `<path d="M${cx - tw * 0.36} ${top + torsoH * 0.36} h${tw * 0.22}" stroke="#d5dce2" stroke-width="1.600"/><path d="M${cx - tw / 2 + 1} ${top + torsoH * 0.56} h${tw - 2}" stroke="rgba(255,255,255,.16)" stroke-width="2"/>`;
+    }
     if (p.emblem === 'cross') {
       const y = top + torsoH * 0.38;
       s += `<path d="M${cx - 3} ${y - 9} h6 v6 h6 v6 h-6 v6 h-6 v-6 h-6 v-6 h6 z" fill="#fff" ${ST}/>`;
@@ -162,13 +167,16 @@ const Art = (() => {
       s += `<path d="M${cx - 8} ${ey - 5} h5.500 M${cx + 2.500} ${ey - 5} h5.500" stroke="${p.hair || O}" stroke-width="1.800"/>`;
     }
     if (p.cheeks) s += `<circle cx="${cx - 8}" cy="${hy + 6}" r="3.200" fill="#e77" opacity=".7"/><circle cx="${cx + 8}" cy="${hy + 6}" r="3.200" fill="#e77" opacity=".7"/><circle cx="${cx}" cy="${hy + 4}" r="2.400" fill="#e2866f"/>`;
-    if (p.glasses) {
+    if (p.glasses === 'rect') { // dünnes, eckiges Metallgestell
+      s += `<g fill="rgba(200,228,255,.3)" stroke="#aeb7c0" stroke-width="1.100"><rect x="${cx - 10}" y="${ey - 3.400}" width="8.400" height="6.400" rx="1.200"/><rect x="${cx + 1.600}" y="${ey - 3.400}" width="8.400" height="6.400" rx="1.200"/></g><path d="M${cx - 1.600} ${ey - 0.6} h3.200 M${cx - 10} ${ey - 1} h-2.600 M${cx + 10} ${ey - 1} h2.600" stroke="#aeb7c0" stroke-width="1.100"/>`;
+    } else if (p.glasses) {
       s += `<g fill="rgba(190,225,255,.35)" stroke="${O}" stroke-width="1.500"><circle cx="${cx - 5}" cy="${ey}" r="4.600"/><circle cx="${cx + 5}" cy="${ey}" r="4.600"/></g><path d="M${cx - 0.6} ${ey} h1.200 M${cx - 9.600} ${ey} h-3 M${cx + 9.600} ${ey} h3" stroke="${O}" stroke-width="1.500"/>`;
     }
     if (p.fangs) s += `<path d="M${cx - 6} ${hy + 7} h12" stroke="${O}" stroke-width="1.600"/><path d="M${cx - 5} ${hy + 7} l1.500 -5 l1.500 5 z M${cx + 2} ${hy + 7} l1.500 -5 l1.500 5 z" fill="#fff" stroke="${O}" stroke-width=".8"/>`;
     else if (!p.beard && !p.helmet) s += p.eyes
       ? `<path d="M${cx - 4} ${hy + 8} q4 -2.500 8 0" fill="none" stroke="${O}" stroke-width="1.600"/>`
       : `<path d="M${cx - 3.500} ${hy + 7} q3.500 3 7 0" fill="none" stroke="#7a3b2e" stroke-width="1.500"/>`;
+    if (p.goatee) s += `<path d="M${cx - 4.500} ${hy + 9.500} q4.500 2 9 0 q-1 6.500 -4.500 7 q-3.500 -.5 -4.500 -7 z" fill="${p.goatee}" stroke="${O}" stroke-width="1"/>`;
     return s;
   }
 
@@ -247,7 +255,7 @@ const Art = (() => {
 
   const HEROES = {
     lukas: { h: 1.02, bulk: 1.22, strong: true, cloth: '#c12a22', trim: '#5a2018', legs: '#3a3f4c', hair: '#5b3a22', glasses: true, emblem: 'cross', armor: true, weapon: 'halberd', cape: '#7a1712' },
-    jan: { h: 1.0, bulk: 1.28, cloth: '#2f66a8', trim: '#e6c35a', robe: true, belly: true, hair: '#f2d268', cheeks: true, weapon: 'mug', hairStyle: 'short' },
+    jan: { h: 1.06, bulk: 1.22, strong: true, skin: '#f8e6d8', cloth: '#35757a', trim: '#1f4245', legs: '#55594c', boots: '#4a3a2a', belly: true, bellyRx: 0.55, bellyRy: 0.3, hair: '#f0d264', hairStyle: 'short', glasses: 'rect', goatee: '#d6b54a', emblem: 'zip', weapon: 'mug' },
     felix: { h: 0.7, bulk: 0.9, cloth: '#2f7d4c', trim: '#5a3d24', legs: '#3b2e22', hair: '#e2551c', hairStyle: 'spiky', glasses: true, weapon: 'dagger', cape: '#1f5a36' },
     jason: { h: 1.08, bulk: 0.8, cloth: '#3a3470', trim: '#58e0c0', robe: true, hair: '#14141b', glow: '#58e0c0', emblem: 'rune', weapon: 'staff', tablet: true },
     brian: { h: 1.04, bulk: 1.16, strong: true, cloth: '#a8342b', trim: '#3b2616', legs: '#4a5a78', hair: '#7a4a25', beard: true, hat: '#6b4a2a', emblem: 'plaid', weapon: 'gun' },
