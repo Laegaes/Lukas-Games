@@ -54,7 +54,7 @@ const Engine = (() => {
     const run = {
       version: SAVE_VERSION, seed: String(seed), charId, level: Math.max(0, Math.min(MAX_LEVEL, level | 0)),
       hp: ch.hp, maxHp: ch.hp, gold: 50, deck: [], relics: [ch.relic],
-      act: 0, floor: 0, nextUid: 1, phase: 'map', kills: 0, phoenix: false, combat: null,
+      act: 0, floor: 0, path: [], nextUid: 1, phase: 'map', kills: 0, phoenix: false, combat: null,
       stats: { dealt: 0, taken: 0, turns: 0, played: 0, fights: 0 },
     };
     for (const id of ch.deck) addCard(run, id);
@@ -74,32 +74,69 @@ const Engine = (() => {
   }
   const floorNumber = (run) => run.act * D.FLOORS_PER_ACT + run.floor + 1;
 
-  // Optionen der aktuellen Etappe – rein aus Seed + Position, also nach dem Laden identisch.
-  function mapOptions(run) {
-    const r = rngFor(run.seed, 'map', run.act, run.floor);
+  // Wegenetz eines Akts: 7 Reihen mit 1–4 Stationen, verbunden ohne Kreuzungen. Rein aus Seed + Akt,
+  // also nach dem Laden identisch.
+  const mapCache = new Map();
+  function actMap(run) {
+    const key = run.seed + '|' + run.act;
+    if (mapCache.has(key)) return mapCache.get(key);
+    const r = rngFor(run.seed, 'actmap', run.act);
     const act = D.ACTS[run.act];
-    if (run.floor === 6) return [{ type: 'boss', enc: act.boss }];
-    if (run.floor === 5) return [{ type: 'rest' }, { type: 'shop' }];
     const encs = shuffle(r, act.encounters.slice());
-    if (run.floor === 0) return [{ type: 'fight', enc: encs[0] }, { type: 'fight', enc: encs[1] }];
-    const opts = [{ type: 'fight', enc: encs[0] }];
-    const table = [['fight', 26], ['rest', 18], ['shop', 15], ['treasure', 9], ['event', 20]];
-    if (run.floor >= 2) table.push(['elite', 22]);
-    let fights = 1;
-    while (opts.length < 3) {
-      const type = weighted(r, table);
-      if (type === 'fight') opts.push({ type, enc: encs[fights++] });
-      else if (opts.some((o) => o.type === type)) continue;
-      else if (type === 'elite') opts.push({ type, enc: act.elites[rint(r, act.elites.length)] });
-      else opts.push({ type });
+    let ei = 0;
+    const rows = [];
+    for (let f = 0; f < D.FLOORS_PER_ACT; f++) {
+      const n = f === 6 ? 1 : f === 0 ? 3 : f === 5 ? 2 + rint(r, 2) : 2 + rint(r, 3);
+      const table = [['fight', 30], ['rest', 14], ['shop', 12], ['treasure', 9], ['event', 20]];
+      if (f >= 2) table.push(['elite', 20]);
+      const row = [];
+      for (let i = 0; i < n; i++) {
+        let type = f === 6 ? 'boss' : f === 0 ? 'fight' : f === 5 ? (i % 2 ? 'shop' : 'rest') : weighted(r, table);
+        for (let guard = 0; guard < 6 && type !== 'fight' && f > 0 && f < 5 && row.some((x) => x.type === type); guard++) type = weighted(r, table);
+        row.push({ type, x: (i + 0.5) / n + (r() - 0.5) * 0.3 / n, next: [] });
+      }
+      if (f > 0 && f < 5 && !row.some((x) => x.type === 'fight')) row[rint(r, n)].type = 'fight';
+      for (const node of row) {
+        if (node.type === 'fight') node.enc = encs[ei++ % encs.length];
+        else if (node.type === 'elite') node.enc = act.elites[rint(r, act.elites.length)];
+        else if (node.type === 'boss') node.enc = act.boss;
+      }
+      rows.push(row);
     }
-    return opts;
+    for (let f = 0; f + 1 < rows.length; f++) {
+      const a = rows[f], b = rows[f + 1];
+      const prim = a.map((_, i) => (a.length === 1 ? 0 : Math.round((i * (b.length - 1)) / (a.length - 1))));
+      a.forEach((node, i) => {
+        node.next.push(prim[i]);
+        const hi = i + 1 < a.length ? prim[i + 1] : b.length - 1;
+        if (prim[i] + 1 <= hi && r() < 0.55) node.next.push(prim[i] + 1);
+      });
+      b.forEach((_, j) => { // jede Station muss erreichbar sein
+        if (a.some((node) => node.next.includes(j))) return;
+        const i = b.length === 1 ? 0 : Math.round((j * (a.length - 1)) / (b.length - 1));
+        a[i].next.push(j);
+        a[i].next.sort((x, y) => x - y);
+      });
+    }
+    const map = { rows };
+    mapCache.set(key, map);
+    return map;
+  }
+  // Stationen, die von der aktuellen Position aus erreichbar sind.
+  function mapOptions(run) {
+    const rows = actMap(run).rows;
+    const row = rows[run.floor];
+    const prev = run.floor > 0 && run.path.length === run.floor ? rows[run.floor - 1][run.path[run.floor - 1]] : null;
+    const idxs = prev ? prev.next : row.map((_, i) => i);
+    return idxs.map((i) => ({ type: row[i].type, enc: row[i].enc, idx: i }));
   }
 
   function chooseNode(run, idx) {
     if (run.phase !== 'map') return false;
     const opt = mapOptions(run)[idx];
     if (!opt) return false;
+    run.path = run.path.slice(0, run.floor);
+    run.path[run.floor] = opt.idx;
     if (opt.enc) startCombat(run, opt);
     else if (opt.type === 'rest') run.phase = 'rest';
     else if (opt.type === 'shop') { run.shop = makeShop(run); run.phase = 'shop'; }
@@ -122,7 +159,7 @@ const Engine = (() => {
   function advance(run) {
     run.reward = null; run.shop = null; run.combat = null; run.event = null;
     run.floor++;
-    if (run.floor >= D.FLOORS_PER_ACT) { run.floor = 0; run.act++; }
+    if (run.floor >= D.FLOORS_PER_ACT) { run.floor = 0; run.act++; run.path = []; }
     run.phase = run.act >= D.ACTS.length ? 'won' : 'map';
   }
 
@@ -559,6 +596,7 @@ const Engine = (() => {
     if (!int(d.maxHp, 1, 9999) || !int(d.hp, 1, d.maxHp) || !int(d.gold, 0, 1e9) || !Array.isArray(d.deck)) throw new Error('Spielstand beschädigt');
     const run = newRun(d.charId, String(d.seed), int(d.level, 0, MAX_LEVEL) ? d.level : 0);
     Object.assign(run, { hp: d.hp, maxHp: d.maxHp, gold: d.gold, act: d.act, floor: d.floor, kills: int(d.kills, 0, 1e6) ? d.kills : 0, phoenix: !!d.phoenix });
+    if (Array.isArray(d.path) && d.path.length === d.floor && d.path.every((v, f) => int(v, 0, actMap(run).rows[f].length - 1))) run.path = d.path.slice();
     for (const k of Object.keys(run.stats)) if (d.stats && int(d.stats[k], 0, 1e9)) run.stats[k] = d.stats[k];
     run.deck = []; run.nextUid = 1;
     for (const card of d.deck) if (card && D.CARDS[card.id]) addCard(run, card.id, !!card.up);
@@ -618,7 +656,7 @@ const Engine = (() => {
   const zoneUids = (c) => [...c.draw, ...c.hand, ...c.discard, ...c.exhaust, ...c.limbo].map((x) => x.uid);
 
   return {
-    SAVE_VERSION, MAX_LEVEL, rngFor, shuffle, val, newRun, mapOptions, chooseNode, floorNumber, intent, alive, enemyDamage,
+    SAVE_VERSION, MAX_LEVEL, rngFor, shuffle, val, newRun, actMap, mapOptions, chooseNode, floorNumber, intent, alive, enemyDamage,
     cardCost, canPlay, playCard, endTurn, beginEnemyPhase, stepEnemy, playerDamage, takeReward, restHeal, restHealAmount,
     restUpgrade, buyCard, buyRelic, removeCard, leaveShop, eventDef, eventChoiceOk, chooseEvent, leaveEvent,
     serialize, loadRun, describe, zoneUids,

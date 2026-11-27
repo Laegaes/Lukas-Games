@@ -529,3 +529,33 @@ body.fight .hand .card.sel { transform: translateY(calc(-0.3 * var(--cwh) * 1.42
   body.fight .enemy { margin: 0 -2px; }
   body.fight .enemy .plate { width: min(92px, calc(56vw / var(--n, 1))); }
 }
+
+/* ---------- Verzweigte Reisekarte ---------- */
+.mapsheet { max-width: 820px; padding: 18px 20px 16px; }
+.actmap { position: relative; margin: 6px 10px 0; }
+.actmap > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.actmap > svg path { fill: none; stroke: #8a6a3a; stroke-width: 3; stroke-dasharray: 2 9; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: 0.75; }
+.actmap > svg path.walked { stroke: #5a2a12; stroke-width: 4.5; stroke-dasharray: none; opacity: 1; }
+.actmap > svg path.open { stroke: #b3261a; stroke-width: 4; stroke-dasharray: 8 8; opacity: 1; animation: march 0.8s linear infinite; }
+@keyframes march { to { stroke-dashoffset: -16; } }
+.mnode {
+  position: absolute; width: 46px; height: 46px; margin: 0 0 -23px -23px; border-radius: 50%; display: grid; place-items: center; font-size: 1.35rem; padding: 0;
+  color: #fff; background: radial-gradient(circle at 35% 30%, var(--c), #1a0f08 135%); border: 2px solid #3a2410; box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45); transition: transform 0.12s;
+}
+.mnode .ic { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8)); }
+.mnode.later { opacity: 0.8; cursor: help; }
+.mnode.missed { filter: grayscale(1); opacity: 0.35; }
+.mnode.done { background: #5a3d17; color: #f1dfb4; font-size: 1.1rem; font-weight: 800; }
+.mnode.avail { width: 58px; height: 58px; margin: 0 0 -29px -29px; font-size: 1.7rem; border-color: var(--gold-hi); z-index: 2; animation: nodepulse 1.2s ease-in-out infinite; }
+.mnode.avail:hover { transform: scale(1.18); }
+.mnode.boss { width: 70px; height: 70px; margin: 0 0 -35px -35px; font-size: 2.1rem; border-width: 3px; }
+@keyframes nodepulse { 50% { box-shadow: 0 0 0 6px rgba(233, 180, 76, 0.35), 0 0 22px var(--c); } }
+.mnode[data-tip]:hover::after { color: var(--text); font-family: var(--sans); }
+.legend { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(90, 61, 23, 0.4); text-align: center; font-size: 0.82rem; color: #4a3210; line-height: 1.9; }
+.legend .ic { filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.6)); }
+@media (max-width: 560px) {
+  .mapsheet { padding: 12px 8px; }
+  .mnode { width: 38px; height: 38px; margin: 0 0 -19px -19px; font-size: 1.1rem; }
+  .mnode.avail { width: 48px; height: 48px; margin: 0 0 -24px -24px; font-size: 1.4rem; }
+  .mnode.boss { width: 58px; height: 58px; margin: 0 0 -29px -29px; }
+}

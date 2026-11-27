@@ -17,6 +17,7 @@
   let busy = false; // Gegner sind am Zug
   let dealing = false; // neue Hand wird ausgeteilt
   let lastScreen = '';
+  let shownMap = ''; // Karte nur beim Betreten zur aktuellen Reihe rollen
   let level = 0; // gewählte Fluchstufe für den nächsten Lauf
   let peek = null; // auf Touch-Geräten: angetippte Karte wird erst vergrössert, der zweite Tipp spielt sie
   let cardW = 150; // Kartenbreite in der Hand, an das Fenster angepasst
@@ -203,25 +204,36 @@
   };
   const NODE_SUB = { rest: 'Heilen oder eine Karte verbessern', shop: 'Karten, Artefakte, Karte entfernen', treasure: 'Gold und ein Artefakt', event: 'Unbekannt – Chance und Risiko' };
   function mapScreen() {
-    const opts = E.mapOptions(run).map((o, i) => {
-      const [ic, title, col] = NODE[o.type];
-      const sub = o.enc ? o.enc.map((id) => D.ENEMIES[id].name).join(', ') : NODE_SUB[o.type];
-      return `<button class="choice" data-a="node" data-i="${i}" style="--c:${col}">
-        <span class="medal">${A.icon(ic)}</span>
-        <span><span class="title">${title}</span><br><span class="small">${sub}${o.type === 'elite' ? ' · Belohnung: Artefakt' : ''}</span></span></button>`;
-    }).join('');
-    let trail = '';
-    for (let i = 0; i < D.FLOORS_PER_ACT; i++) {
-      if (i) trail += `<span class="link ${i <= run.floor ? 'done' : ''}"></span>`;
-      if (i === run.floor) trail += `<div class="choices">${opts}</div>`;
-      else if (i === D.FLOORS_PER_ACT - 1) trail += `<span class="stop boss" data-tip="Boss: ${D.ENEMIES[D.ACTS[run.act].boss[0]].name}">${A.icon('crown')}</span>`;
-      else trail += `<span class="stop ${i < run.floor ? 'done' : ''}">${i < run.floor ? '✓' : i === 5 ? A.icon('camp') : '?'}</span>`;
-    }
+    const rows = E.actMap(run).rows;
+    const options = E.mapOptions(run);
+    const H = 100 * rows.length;
+    const pos = (f, i) => [Math.round(rows[f][i].x * 1000), Math.round(H - (f + 0.5) * 100)];
+    let lines = '';
+    rows.forEach((row, f) => row.forEach((node, i) => node.next.forEach((j) => {
+      const [x1, y1] = pos(f, i), [x2, y2] = pos(f + 1, j);
+      const walked = run.path[f] === i && run.path[f + 1] === j;
+      const open = f + 1 === run.floor && (run.floor === 0 || run.path[f] === i) && options.some((o) => o.idx === j);
+      lines += `<path class="${walked ? 'walked' : open ? 'open' : ''}" d="M${x1} ${y1} Q${x1} ${(y1 + y2) / 2} ${(x1 + x2) / 2} ${(y1 + y2) / 2} T${x2} ${y2}"/>`;
+    })));
+    let nodes = '';
+    rows.forEach((row, f) => row.forEach((node, i) => {
+      const [ic, title, col] = NODE[node.type];
+      const optIdx = f === run.floor ? options.findIndex((o) => o.idx === i) : -1;
+      const done = f < run.floor && run.path[f] === i;
+      const sub = node.enc ? node.enc.map((id) => D.ENEMIES[id].name).join(', ') : NODE_SUB[node.type];
+      const cls = done ? 'done' : optIdx >= 0 ? 'avail' : f < run.floor ? 'missed' : 'later';
+      nodes += `<button class="mnode ${cls} ${node.type}" style="left:${node.x * 100}%;bottom:${((f + 0.5) / rows.length) * 100}%;--c:${col}"
+        ${optIdx >= 0 ? `data-a="node" data-i="${optIdx}"` : 'disabled'} data-tip="${title}: ${sub}${node.type === 'elite' ? ' · Belohnung: Artefakt' : ''}">${done ? '✓' : A.icon(ic)}</button>`;
+    }));
     const acts = D.ACTS.map((a, i) => `<span class="${i === run.act ? 'now' : i < run.act ? 'past' : ''}">${i + 1}. ${a.name}</span>`).join('<i>›</i>');
-    return `<div class="screen"><div class="parchment">
+    const legend = Object.values(NODE).map(([ic, title, col]) => `<span style="color:${col}">${A.icon(ic)}</span> ${title}`).join(' &nbsp; ');
+    return `<div class="screen"><div class="parchment mapsheet">
       <div class="acts">${acts}</div>
-      <h2>Akt ${run.act + 1} – ${D.ACTS[run.act].name}</h2><div class="lead">Wähle deinen Weg</div>
-      <div class="trail">${trail}</div></div></div>`;
+      <h2>Akt ${run.act + 1} – ${D.ACTS[run.act].name}</h2><div class="lead">Wähle deinen Weg nach oben · Etappe ${run.floor + 1} von ${rows.length}</div>
+      <div class="actmap" style="height:${rows.length * 86}px">
+        <svg viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${nodes}
+      </div>
+      <div class="legend">${legend}</div></div></div>`;
   }
 
   function intentHtml(c, e) {
@@ -438,6 +450,8 @@
     }
     // nachlaufende LP-Leisten
     requestAnimationFrame(() => app.querySelectorAll('.hp u').forEach((u) => (u.style.width = u.dataset.to + '%')));
+    const here = app.querySelector('.mnode.avail');
+    if (here && key !== shownMap) { shownMap = key; here.scrollIntoView({ block: 'center' }); }
     if (fighting) showEvents(run.combat);
   }
 

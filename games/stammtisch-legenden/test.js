@@ -188,6 +188,24 @@ for (const def of D.CARD_LIST) for (const up of [false, true]) {
   if (run.phase === 'combat') assert.strictEqual(new Set(E.zoneUids(run.combat)).size, 5, def.id);
 }
 
+// --- Wegenetz: jede Station erreichbar, jede führt weiter, Boss am Ende, Pfad überlebt das Speichern
+for (let i = 0; i < 300; i++) {
+  const run = E.newRun('lukas', 'map-' + i);
+  for (run.act = 0; run.act < D.ACTS.length; run.act++) {
+    const rows = E.actMap(run).rows;
+    assert.strictEqual(rows.length, D.FLOORS_PER_ACT);
+    assert.deepStrictEqual(rows[6].map((n) => n.type), ['boss']);
+    assert.ok(rows[0].every((n) => n.type === 'fight'));
+    assert.ok(rows[5].some((n) => n.type === 'rest'));
+    rows.forEach((row, f) => {
+      row.forEach((node) => { if (f < 6) { assert.ok(node.next.length > 0); node.next.forEach((j) => assert.ok(rows[f + 1][j])); } });
+      if (f > 0) row.forEach((_, j) => assert.ok(rows[f - 1].some((n) => n.next.includes(j)), 'unerreichbare Station'));
+      // keine Kreuzungen: Ziele wachsen von links nach rechts
+      for (let a = 0; a + 1 < row.length && f < 6; a++) assert.ok(Math.max(...row[a].next) <= Math.min(...row[a + 1].next) + 0, 'Wege kreuzen sich');
+    });
+  }
+}
+
 // --- Speichern: Round-Trip, Müll wird abgelehnt, Tod hinterlässt keinen ladbaren Lauf
 {
   const run = E.newRun('jason', 's1');
