@@ -84,6 +84,7 @@
 
   // ---------- Bausteine ----------
   const HUE = { lukas: '#d2402f', jan: '#e0a02c', felix: '#3fb45c', jason: '#3fd0b8', brian: '#d9743a', neutral: '#8f97a8' };
+  const ENERGY = { lukas: '#e0382b', jan: '#f2b21d', felix: '#49c45e', jason: '#22cfc0', brian: '#f07a2a' };
   const TYPE_NAME = { atk: 'Angriff', skill: 'Fertigkeit', power: 'Dauerhaft' };
   const RARITY_NAME = { start: 'Basis', common: 'Gewöhnlich', uncommon: 'Ungewöhnlich', rare: 'Selten' };
   const OP_ICON = {
@@ -433,6 +434,7 @@
     updateMusic();
     const fighting = !!run && !!run.combat && (run.phase === 'combat' || ending);
     document.body.classList.toggle('fight', fighting);
+    document.body.style.setProperty('--e', run ? ENERGY[run.charId] : '#e3a83a'); // Energiefarbe des Helden
     if (!fighting) document.querySelectorAll('.turnbanner').forEach((b) => b.remove());
     let html = '', key = 'title';
     if (!run) html = titleScreen();

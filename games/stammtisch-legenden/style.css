@@ -754,3 +754,9 @@ body.lowhp::before { content: ""; position: fixed; inset: 0; z-index: 59; pointe
 @media (prefers-reduced-motion: reduce) { body.lowhp::before { animation: none; } }
 
 .quip { bottom: calc(100% - 6px); }
+
+/* Energie in der Farbe des Helden */
+.energy { background: var(--e, var(--gold)); color: #fff; text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink); }
+.energy::before { border-color: rgba(255, 255, 255, 0.55); }
+.card .cost { background: var(--e, var(--gold)); color: #fff; text-shadow: 0.08em 0.08em 0 var(--ink), -0.05em -0.05em 0 var(--ink), 0.05em -0.05em 0 var(--ink), -0.05em 0.05em 0 var(--ink); }
+.card .cost.free { background: #fff; color: var(--ink); text-shadow: none; }
