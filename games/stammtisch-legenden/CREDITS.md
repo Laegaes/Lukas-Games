@@ -23,4 +23,4 @@
 
 ## Werkzeuge
 
-- `rembg` (MIT) mit dem Modell `u2net` zum Freistellen, Pillow zum Zuschneiden.
+- `rembg` (MIT) mit dem Modell `u2net` zum Freistellen, Pillow zum Zuschneiden, OpenCV für den Comic-Filter.

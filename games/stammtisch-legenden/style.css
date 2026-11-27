@@ -689,3 +689,43 @@ body.fight .hand .card:hover, body.fight .hand .card.peek { box-shadow: 0 0.6em 
 body.fight #bg::before { background: linear-gradient(rgba(8, 5, 3, 0.15), rgba(8, 5, 3, 0) 30%, rgba(8, 5, 3, 0) 60%, rgba(23, 16, 11, 0.92) 86%, #17100b); }
 .screenflash { background: rgba(255, 255, 255, 0.5); }
 .dots i.on { box-shadow: none; }
+
+/* ================= Comic-Elemente ================= */
+#bg::after { background: radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(0, 0, 0, 0.5) 100%), radial-gradient(circle, rgba(0, 0, 0, 0.16) 1.3px, transparent 1.6px) 0 0 / 7px 7px; }
+.panel, .modal, .char, .option, .topbar { background-image: radial-gradient(circle, rgba(0, 0, 0, 0.18) 1.2px, transparent 1.5px); background-size: 7px 7px; }
+.parchment { background-image: radial-gradient(circle, rgba(120, 85, 30, 0.16) 1.2px, transparent 1.5px); background-size: 7px 7px; }
+.card .cart { background-image: radial-gradient(circle, rgba(0, 0, 0, 0.2) 0.09em, transparent 0.11em); background-size: 0.5em 0.5em; }
+.btn.primary { background-image: radial-gradient(circle, rgba(120, 70, 0, 0.22) 1.2px, transparent 1.5px); background-size: 6px 6px; }
+
+/* Absichten als Sprechblasen */
+.intent { position: relative; border-radius: 16px; padding: 3px 12px; }
+.intent::before { content: ""; position: absolute; left: 50%; bottom: -11px; margin-left: -8px; border: 8px solid transparent; border-top: 11px solid var(--ink); border-bottom: 0; }
+.intent::after { content: ""; position: absolute; left: 50%; bottom: -6px; margin-left: -5px; border: 5px solid transparent; border-top: 7px solid var(--paper); border-bottom: 0; }
+.intent.atk::after { border-top-color: #f0c9b9; }
+.intent[data-tip]:hover::after { border: 3px solid var(--ink); margin-left: 0; }
+.enemy:has(img.fig) .intent { margin-bottom: 10px; }
+
+/* Lautmalerei */
+.pow {
+  position: absolute; z-index: 22; pointer-events: none; white-space: nowrap; padding: 0.5em 0.9em; font-family: var(--serif); font-weight: 700; font-size: 1.7rem; line-height: 1; color: var(--ink);
+  background: #ffd84a; clip-path: polygon(50% 0, 61% 18%, 82% 6%, 80% 28%, 100% 34%, 85% 50%, 100% 68%, 79% 71%, 82% 94%, 61% 82%, 50% 100%, 39% 82%, 18% 94%, 21% 71%, 0 68%, 15% 50%, 0 34%, 20% 28%, 18% 6%, 39% 18%);
+  filter: drop-shadow(3px 0 0 var(--ink)) drop-shadow(-3px 0 0 var(--ink)) drop-shadow(0 3px 0 var(--ink)) drop-shadow(0 -3px 0 var(--ink));
+  animation: pow 0.75s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+.pow.big { font-size: 2.3rem; background: #ff7a3a; color: #fff; text-shadow: 2px 2px 0 var(--ink); }
+.pow.block { background: #a9d4ff; }
+.pow.bug { background: #b9ee7a; font-size: 1.3rem; }
+@keyframes pow { 0% { transform: translate(-50%, 0) rotate(var(--rot)) scale(0.2); opacity: 0; } 22% { transform: translate(-50%, 0) rotate(var(--rot)) scale(1.15); opacity: 1; } 75% { transform: translate(-50%, -8px) rotate(var(--rot)) scale(1); opacity: 1; } 100% { transform: translate(-50%, -22px) rotate(var(--rot)) scale(0.9); opacity: 0; } }
+.float { font-size: 2.4rem; transform-origin: center; }
+@keyframes rise { 0% { opacity: 0; transform: translate(-50%, 10px) scale(0.4) rotate(-8deg); } 18% { opacity: 1; transform: translate(-50%, -6px) scale(1.35) rotate(4deg); } 100% { opacity: 0; transform: translate(-50%, -95px) scale(1) rotate(-3deg); } }
+
+/* Figuren: kräftige Kontur, harter Schlagschatten am Boden */
+.unit img.fig.painted, .char img.fig.painted, .endfig img.fig.painted { filter: none; }
+.unit:has(img.fig)::before { background: rgba(0, 0, 0, 0.45); border-radius: 50%; height: 18px; left: 14%; right: 14%; }
+.vfx.slash { height: 12px; background: #fff; border: 3px solid var(--ink); border-radius: 0 60% 0 60%; }
+@media (max-width: 560px) { .pow { font-size: 1.1rem; } .pow.big { font-size: 1.4rem; } .float { font-size: 1.7rem; } }
+@media (prefers-reduced-motion: reduce) { .pow { animation-duration: 0.01s; } }
+
+.bgimg { filter: brightness(1.12) saturate(1.1); }
+#bg::after { background: radial-gradient(ellipse at 50% 45%, transparent 50%, rgba(0, 0, 0, 0.42) 100%), radial-gradient(circle, rgba(0, 0, 0, 0.1) 1.2px, transparent 1.5px) 0 0 / 7px 7px; }
+#bg::before { background: linear-gradient(rgba(8, 5, 3, 0.12), rgba(8, 5, 3, 0) 35%, rgba(8, 5, 3, 0.35) 75%, rgba(23, 16, 11, 0.85)); }

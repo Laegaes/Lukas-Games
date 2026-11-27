@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
@@ -28,7 +28,9 @@ LOOK = (", 2D hand drawn cartoon video game art, thick uneven black ink outlines
         "no 3d render, no text")
 CHAR_STYLE = "full body cartoon character {facing}, {subject}, standing, single figure, plain flat white background" + LOOK
 CREATURE_STYLE = "cartoon monster facing left, {subject}, the whole creature visible, single creature, plain flat white background" + LOOK
-CARD_STYLE = "{subject}, large and centered, simple flat dark background" + LOOK
+CARD_STYLE = "{subject}, large and centered, bright saturated colors, simple flat colored background" + LOOK
+# Karten, deren erstes Bild das Motiv verfehlt hat: anderer Seed
+CARD_RETRY = {k: 1 for k in "b_truck b_klebeband b_flinte b_blattschuss b_lasso b_falle f_plan f_hektik f_ducken f_doppel j_doppelt j_torkel n_kopfnuss n_flasche n_luft l_durchblick s_brute deckung".split()}
 BG_STYLE = "side view stage background of {subject}, flat empty ground in the lower third, no characters, no creatures" + LOOK
 
 # Helden: nur Aussehen, keine Namen. seed wählt die beste von mehreren Varianten.
@@ -72,7 +74,7 @@ BGS = {
 }
 CARDS = {
     "hieb": "a steel sword slashing diagonally with a bright arc of motion",
-    "deckung": "a battered round wooden shield with iron rim blocking a sword strike, sparks flying, no people",
+    "deckung": "a round wooden shield with iron rim, a sword bouncing off it with sparks, no people",
     "l_praezision": "the spear tip of a halberd thrusting precisely at a glowing weak point",
     "l_fondue": "a bubbling pot of cheese fondue over a flame with bread on long forks, no people",
     "l_festung": "a stone fortress on a snowy mountain peak, unbreakable, no people",
@@ -81,7 +83,7 @@ CARDS = {
     "l_kraftakt": "a muscular arm flexing with red glowing veins, raw power",
     "l_hosenlupf": "two wrestlers in a sawdust ring, one throwing the other over his hip",
     "l_uhrwerk": "intricate brass clockwork gears forming a protective shield, no people",
-    "l_durchblick": "round glasses reflecting a glowing weak spot, analytical gaze",
+    "l_durchblick": "a pair of round glasses with shining lenses and a sparkle, no people",
     "l_neutral": "a red shield with a white cross standing untouched in the ground while arrows rain around it, no people",
     "l_lawine": "a gigantic avalanche of snow thundering down a mountain, no people",
     "l_stich": "a halberd thrust combined with a shield block, sparks flying",
@@ -90,13 +92,13 @@ CARDS = {
     "l_bollwerk": "massive alpine stone ramparts doubling in a mirror like glow, no people",
     "j_pivo": "a foaming glass mug of golden beer raised in a toast, no people",
     "j_wissen": "an open ancient book with glowing letters floating out of it, no people",
-    "j_torkel": "a drunken wild swinging punch, blurred double vision",
+    "j_torkel": "a dizzy drunk man swinging a wild punch, spiral eyes, stars around his head",
     "j_bierbauch": "a huge round beer belly in a tight shirt deflecting a sword like a shield, comic",
     "j_schnaps": "a small bottle of green herbal liquor glowing, corked, no people",
     "j_knedlik": "three round bread dumplings flying through the air like cannonballs with steam trails, no people",
     "j_vortrag": "a tipsy scholar lecturing with a raised finger while listeners fall asleep",
     "j_bauchklatscher": "a heavy man belly flopping onto an enemy from above",
-    "j_doppelt": "two overlapping ghostly fists punching, double vision effect",
+    "j_doppelt": "two big fists punching forward side by side, comic impact stars",
     "j_philosophie": "a candle lit tavern table with books, beer mugs and a thinking skull",
     "j_runde": "a wooden tray full of foaming beer mugs, golden light, no people",
     "j_fass": "a wooden beer barrel being tapped, beer spraying out in golden jets, no people",
@@ -106,7 +108,7 @@ CARDS = {
     "j_vollrausch": "a swirling golden vortex of beer foam and spinning tavern lanterns, dizzy double vision, no people",
     "f_tritt": "a fast flying kick with motion lines, small boot",
     "f_wut": "a small furious red haired bearded man with glasses, fists clenched, surrounded by flames of rage",
-    "f_ducken": "a small red haired rogue ducking low under a giant swinging axe",
+    "f_ducken": "a small red haired man ducking low while a huge axe swings over his head",
     "f_schienbein": "a boot kicking an armored shin three times, pain stars",
     "f_effizienz": "a tidy desk with perfectly ordered scrolls and a ticking pocket watch, no people",
     "f_weizen": "a tall glass of golden wheat beer with a thick white foam crown on a wooden table, no people",
@@ -114,18 +116,18 @@ CARDS = {
     "f_buero": "a towering stack of stamped paper forms and scrolls with a big red wax seal and a rubber stamp, no people",
     "f_klein": "a tiny warrior landing a giant uppercut on a huge ogre",
     "f_wirbel": "a spinning whirlwind of daggers and green cloak",
-    "f_plan": "a detailed battle map with pins, strings and a dagger stuck in it, no people",
+    "f_plan": "a treasure map with a red dotted line, pins and a dagger stuck in it, no people",
     "f_ordnung": "perfectly aligned rows of labelled potion bottles on a shelf, glowing order, no people",
     "f_konter": "a dagger parrying a sword and striking back in one motion",
     "f_zettel": "a wooden card index box bursting with flying paper notes, no people",
-    "f_hektik": "hands frantically drawing many cards at once, motion blur",
-    "f_doppel": "two daggers striking at the same moment in an x shape",
+    "f_hektik": "two hands frantically shuffling many playing cards flying through the air",
+    "f_doppel": "two crossed daggers striking with sparks, x shape, no people",
     "s_bug": "a glowing teal scarab beetle crawling into a crack in armor, no people",
     "s_debug": "a mage inspecting a glowing rune through a magnifying glass, sparks",
     "s_firewall": "a wall of roaring fire forming a protective barrier, no people",
     "s_ctrlz": "an hourglass with sand flowing upward, time reversing, teal glow, no people",
     "s_kimchi": "a clay jar of red kimchi steaming with magical energy, no people",
-    "s_brute": "a giant stone fist smashing through a wooden door",
+    "s_brute": "a giant stone fist smashing through a wooden door, splinters, no people",
     "s_virus": "a cloud of green plague spores spreading between figures",
     "s_ddos": "a storm of thousands of glowing beetles engulfing a battlefield",
     "s_phishing": "a glowing fishing hook with a shiny lure dangling in the dark, no people",
@@ -136,44 +138,57 @@ CARDS = {
     "s_schluepfen": "glowing beetles bursting out of cracking eggs, no people",
     "s_blitz": "chain lightning arcing between three targets, teal, no people",
     "s_plage": "a sky darkened by a plague of locusts over a field, no people",
-    "b_flinte": "a blunderbuss gun firing a wide blast of fire and pellets, no people",
+    "b_flinte": "an old blunderbuss gun firing with a big orange muzzle flash and smoke, no people",
     "b_spruch": "a bearded man winking and tipping his hat with a cheeky grin, hearts floating",
-    "b_truck": "a huge wooden battering ram wagon crashing through a gate, no people",
+    "b_truck": "a heavy wooden battering ram on wheels smashing a castle gate, splinters flying, no people",
     "b_bbq": "a big roast of meat on a spit over a campfire, no people",
     "b_bart": "a comb and scissors grooming a magnificent thick beard",
     "b_dosenbier": "a drinking horn overflowing with mead, no people",
-    "b_klebeband": "a wounded arm hastily wrapped in bandages",
+    "b_klebeband": "an arm wrapped in white bandages with a red cross, no face",
     "b_yeehaw": "a cowboy hat thrown in the air with a triumphant shout, fiery glow",
     "b_charme": "a bearded hunter holding a red rose with a smug irresistible smile",
     "b_doppellauf": "a double barreled gun firing both barrels at once, huge muzzle flash, no people",
     "b_stiernacken": "a bull necked brawler headbutting while bracing behind his shoulder",
     "b_freiheit": "an eagle soaring over a campfire at sunset, tattered banner flying, no people",
-    "b_falle": "a rusty iron bear trap snapping shut, no people",
-    "b_lasso": "a spinning rope lasso catching a monster",
-    "b_blattschuss": "a bullet hitting the exact center of a glowing target on a beast",
+    "b_falle": "a rusty iron bear trap with sharp teeth lying open on the ground, no people",
+    "b_lasso": "a spinning rope lasso loop in the air, cowboy rope, no people",
+    "b_blattschuss": "a bullet hitting the red center of a round archery target, bullseye, no people",
     "b_feuerwerk": "fireworks exploding in the night sky over a battlefield, no people",
     "n_rundum": "a warrior spinning with a sword hitting enemies all around",
-    "n_kopfnuss": "a brutal headbutt with stars and cracks",
+    "n_kopfnuss": "a bald brawler headbutting, big impact star and cracks",
     "n_deckel": "a round wooden barrel lid used as an improvised shield, no people",
-    "n_flasche": "a clay jug flying through the air about to shatter on a helmet, no people",
+    "n_flasche": "a clay jug flying through the air and shattering, shards and splash, no people",
     "n_espresso": "a small steaming cup of magical black potion, energizing sparks, no people",
     "n_hilfe": "a red healing potion bottle with a glowing heart inside, no people",
-    "n_luft": "a tired warrior taking a deep breath, wind swirling around him, renewed",
+    "n_luft": "a tired knight taking a deep breath with swirling wind around him",
     "n_schrei": "a warrior roaring a battle cry, visible shockwave",
     "n_tat": "a desperate bloodied warrior making an all or nothing lunge",
 }
 
 
-def painterly(img, radius):
-    """Einheitlicher handgemalter Look: Kuwahara-Pinselfilter, leicht kräftigere Farben."""
-    import subprocess, tempfile, os
-    with tempfile.TemporaryDirectory() as d:
-        a, b = os.path.join(d, "a.png"), os.path.join(d, "b.png")
-        img.convert("RGB").save(a)
-        subprocess.run(["convert", a, "-kuwahara", str(radius), "-unsharp", "0x1.2+0.8+0.02", b], check=True)
-        out = Image.open(b).convert("RGB")
-    out = ImageEnhance.Color(out).enhance(1.1)
-    return ImageEnhance.Contrast(out).enhance(1.06)
+def comic(img, strength=1.0):
+    """Comic-Look: Flächen glätten, Farben auf wenige Stufen reduzieren, schwarze Tuschelinien darüber.
+    strength < 1 (Kulissen): nur flächiger, ohne Linien."""
+    import cv2
+    import numpy as np
+    bgr = cv2.cvtColor(np.array(img.convert("RGB")), cv2.COLOR_RGB2BGR)
+    flat = bgr.copy()
+    for _ in range(3 if strength >= 1 else 2):
+        flat = cv2.bilateralFilter(flat, 9, 60, 9)
+    if strength >= 1:
+        flat = cv2.pyrMeanShiftFiltering(flat, 10, 24)
+    hsv = cv2.cvtColor(flat, cv2.COLOR_BGR2HSV).astype(np.float32)
+    hsv[..., 2] = 255.0 * np.power(hsv[..., 2] / 255.0, 0.72 if strength >= 1 else 0.8)  # dunkle Bilder aufhellen
+    step = 255.0 / (7 if strength >= 1 else 14)
+    hsv[..., 2] = np.clip((np.floor(hsv[..., 2] / step) + 0.5) * step, 0, 255)
+    hsv[..., 1] = np.clip(hsv[..., 1] * 1.25, 0, 255)
+    out = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
+    if strength >= 1:
+        gray = cv2.cvtColor(cv2.medianBlur(bgr, 5), cv2.COLOR_BGR2GRAY)
+        edges = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY, 9, 7)
+        edges = cv2.medianBlur(cv2.erode(edges, np.ones((2, 2), np.uint8)), 3)
+        out = cv2.bitwise_and(out, out, mask=edges)
+    return Image.fromarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB))
 
 
 def fetch(prompt, width, height, seed, cache, key):
@@ -204,7 +219,7 @@ def cut_out(raw, out, height, flip, session):
     src.paste(src.getpixel((int(w0 * 0.55), int(h0 * 0.975))), (int(w0 * 0.6), int(h0 * 0.95), w0, h0))
     cut = remove(src, session=session)
     alpha = cut.getchannel("A").point(lambda v: 255 if v > 110 else 0).filter(ImageFilter.GaussianBlur(0.8))
-    rgb = painterly(cut, 1.4)
+    rgb = comic(cut)
     box = alpha.point(lambda v: 255 if v > 24 else 0).getbbox()
     if box:
         rgb, alpha = rgb.crop(box), alpha.crop(box)
@@ -216,7 +231,7 @@ def cut_out(raw, out, height, flip, session):
     canvas = Image.new("RGBA", (w + 2 * pad, height + 2 * pad), (0, 0, 0, 0))
     mask = Image.new("L", canvas.size, 0)
     mask.paste(alpha, (pad, pad))
-    ink = mask.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(0.7))
+    ink = mask.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(0.6))
     canvas.paste(Image.new("RGBA", canvas.size, (18, 10, 6, 255)), (0, 0), ink)
     canvas.alpha_composite(Image.merge("RGBA", (*rgb.split(), alpha)), (pad, pad))
     canvas.save(out, "WEBP", quality=90, method=6)
@@ -224,8 +239,8 @@ def cut_out(raw, out, height, flip, session):
 
 def crop_scene(raw, out, size, quality):
     img = Image.open(raw).convert("RGB")
-    img = painterly(img, 1.4)
     img = img.crop((0, 0, img.width, round(img.height * 0.92)))  # Rand mit Dienst-Logo weg; Quelle steht in CREDITS
+    img = comic(img, 1.0 if size[0] < 800 else 0.5)
     tw, th = size
     k = max(tw / img.width, th / img.height)
     img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
@@ -263,7 +278,7 @@ def main():
     if "cards" in only:
         for k, v in CARDS.items():
             v = v if isinstance(v, dict) else dict(subject=v)
-            jobs.append(("card", "card_" + k, CARD_STYLE.format(subject=v["subject"]), v.get("seed", seed_of(k)), False, 0))
+            jobs.append(("card", "card_" + k, CARD_STYLE.format(subject=v["subject"]), v.get("seed", seed_of(k) + CARD_RETRY.get(k, 0)), False, 0))
     done = 0
     for kind, key, prompt, seed, flip, height in jobs:
         short = key.split("_", 1)[-1]

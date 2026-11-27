@@ -486,6 +486,19 @@
       s.addEventListener('animationend', () => s.remove());
     }
   }
+  // Comic-Lautmalerei bei Treffern
+  const POW = { hit: ['ZACK!', 'BAMM!', 'WUMMS!', 'KLATSCH!', 'RUMMS!', 'ZONK!'], big: ['KRAWUMM!', 'KAWOOM!', 'RUMMMS!'], block: ['KLONK!', 'PLONK!', 'DOING!'], bug: ['KRABBEL!', 'KNISTER!'] };
+  function pow(el, kind) {
+    const words = POW[kind];
+    const b = document.createElement('span');
+    b.className = 'pow ' + kind;
+    b.textContent = words[Math.floor(Math.random() * words.length)];
+    b.style.setProperty('--rot', Math.round(Math.random() * 30 - 15) + 'deg');
+    b.style.left = 20 + Math.random() * 50 + '%';
+    b.style.top = 5 + Math.random() * 30 + '%';
+    el.appendChild(b);
+    b.addEventListener('animationend', () => b.remove());
+  }
   function flash() {
     const f = document.createElement('div');
     f.className = 'screenflash';
@@ -517,9 +530,10 @@
             vfx(el, special ? 'glow green' : 'slash');
             burst(el, special ? '#9be86a' : ev.who === 'player' ? '#ff6a4a' : '#ffd98a', Math.min(14, 5 + Math.round(ev.dmg / 2)));
             if (ev.dmg >= 15) flash();
+            if (special) { if (ev.dmg >= 4) pow(el, 'bug'); } else if (ev.dmg >= 5) pow(el, ev.dmg >= 15 ? 'big' : 'hit');
             Sound.play(ev.bug ? 'bug' : 'hit', ev.dmg);
             if (ev.who === 'player') replay(app, 'shake');
-          } else { floater(el, 'Geblockt', 'blocked', n); vfx(el, 'glow blue'); Sound.play('block'); }
+          } else { pow(el, 'block'); vfx(el, 'glow blue'); Sound.play('block'); }
         }
       }, n * gap);
     });
