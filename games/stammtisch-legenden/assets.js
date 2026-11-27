@@ -53,6 +53,7 @@ const ArtFiles = {
  "card_l_stich": "assets/card_l_stich.webp",
  "card_l_uhrwerk": "assets/card_l_uhrwerk.webp",
  "card_s_bug": "assets/card_s_bug.webp",
+ "card_s_ctrlz": "assets/card_s_ctrlz.webp",
  "card_s_debug": "assets/card_s_debug.webp",
  "card_s_firewall": "assets/card_s_firewall.webp",
  "hero_brian": "assets/hero_brian.webp",
