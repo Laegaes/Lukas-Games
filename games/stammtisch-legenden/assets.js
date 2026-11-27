@@ -68,6 +68,7 @@ const ArtFiles = {
  "card_l_schwinger": "assets/card_l_schwinger.webp",
  "card_l_stich": "assets/card_l_stich.webp",
  "card_l_uhrwerk": "assets/card_l_uhrwerk.webp",
+ "card_n_cockschelle": "assets/card_n_cockschelle.webp",
  "card_n_deckel": "assets/card_n_deckel.webp",
  "card_n_espresso": "assets/card_n_espresso.webp",
  "card_n_flasche": "assets/card_n_flasche.webp",
