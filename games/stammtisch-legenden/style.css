@@ -799,3 +799,43 @@ body.lowhp::before { content: ""; position: fixed; inset: 0; z-index: 59; pointe
 #aim .shaft { fill: none; stroke: var(--ink); stroke-width: 13; stroke-linecap: round; stroke-dasharray: 2 20; }
 #aim .head { fill: var(--red); stroke: var(--ink); stroke-width: 4; stroke-linejoin: round; }
 @media (hover: none) { #aim { display: none !important; } }
+
+/* ================= Räumliche Tiefe ================= */
+:root { --mx: 0; --my: 0; }
+#bg { perspective: 900px; }
+.bgimg { inset: -4% -5%; transform: translate3d(calc(var(--mx) * -22px), calc(var(--my) * -12px), 0) scale(1.06); transition: transform 0.25s ease-out; animation: none; }
+body.fight .bgimg { transform: translate3d(calc(var(--mx) * -26px), calc(var(--handvis) * -0.62 + var(--my) * -12px), 0) scale(1.1); filter: blur(1.2px) brightness(1.08) saturate(1.1); }
+#bg .fog { transform: translateX(calc(var(--mx) * -40px)); }
+/* Boden: eine gekippte Fläche, auf der die Figuren stehen */
+body.fight .arena { perspective: 700px; perspective-origin: 50% 20%; transform: translateX(calc(var(--mx) * -10px)); transition: transform 0.25s ease-out; }
+.floor3d { position: absolute; left: -30%; right: -30%; bottom: -150px; height: 330px; pointer-events: none; z-index: 0; transform: rotateX(72deg); transform-origin: 50% 0;
+  -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 70%, transparent); opacity: 0.85; }
+.floor3d.act0 { background: repeating-linear-gradient(90deg, #5b3a22 0 118px, #2a1a10 118px 124px), #5b3a22; }
+.floor3d.act1 { background: radial-gradient(circle at 20% 30%, #2f5a3a 0 40px, transparent 42px), radial-gradient(circle at 70% 60%, #2a4f34 0 55px, transparent 57px), radial-gradient(circle at 45% 80%, #35633f 0 34px, transparent 36px), #1d3a2a; background-size: 260px 170px; }
+.floor3d.act2 { background: repeating-linear-gradient(90deg, transparent 0 116px, #2a1c30 116px 122px), repeating-linear-gradient(0deg, #6a5270 0 78px, #2a1c30 78px 84px); }
+body.fight .arena::before { display: none; }
+.unit { z-index: 1; }
+.unit.player { transform: translateX(calc(var(--mx) * -8px)); transition: transform 0.25s ease-out; }
+/* Gegner in die Tiefe gestaffelt: die hinteren stehen höher und kleiner */
+.enemy { transform: translate(calc(var(--mx) * -8px * (1 - var(--depth, 0) * 0.5)), calc(var(--depth, 0) * -26px)) scale(calc(1 - var(--depth, 0) * 0.1)); transition: transform 0.25s ease-out; z-index: calc(2 - var(--depth, 0)); }
+.enemy.dead { transform: translateY(26px) scale(0.85); }
+.unit:has(img.fig)::before { height: 22px; left: 8%; right: 8%; bottom: 58px; background: radial-gradient(ellipse, rgba(0, 0, 0, 0.6) 0 55%, transparent 72%); border-radius: 50%; }
+.arena.punch { animation: punch 0.3s ease-out; }
+@keyframes punch { 30% { transform: scale(1.045) translateX(calc(var(--mx) * -10px)); } }
+/* Karten neigen sich unter dem Mauszeiger */
+button.card:hover { transform: perspective(700px) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)) translateY(-0.7em) scale(1.06); }
+body.fight .hand .card:hover, body.fight .hand .card.peek { transform: perspective(700px) translate(var(--px, 0px), calc(-0.46 * var(--cwh) * 1.42)) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)) scale(1.55); }
+.card .cart, .card .cname, .card .ctext, .card .cost { transform: translateZ(0); }
+.card { box-shadow: 0 0.35em 0 rgba(0, 0, 0, 0.55), 0 0.9em 1.2em rgba(0, 0, 0, 0.35); }
+/* Reisekarte und Tafeln liegen leicht gekippt im Raum */
+.screen > .parchment, .screen > .panel { transform: perspective(1400px) rotateX(calc(var(--my) * -2.5deg)) rotateY(calc(var(--mx) * 3deg)); transition: transform 0.25s ease-out; box-shadow: 0 10px 0 rgba(0, 0, 0, 0.55), 0 30px 40px rgba(0, 0, 0, 0.45); }
+.char { transform-style: preserve-3d; }
+.char:hover { transform: perspective(900px) translateY(-10px) rotateY(calc(var(--mx) * 8deg)) rotateX(calc(var(--my) * -5deg)); }
+.char:hover .fig { transform: translateZ(40px) scale(1.06); animation: none; }
+@media (max-width: 700px) {
+  body.fight .hand .card:hover, body.fight .hand .card.peek { transform: translate(var(--px, 0px), calc(-0.66 * var(--cwh) * 1.42)) scale(1.8); }
+  .floor3d { bottom: -120px; height: 260px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bgimg, body.fight .bgimg, body.fight .arena, .enemy, .unit.player, .screen > .parchment, .screen > .panel { transition: none; }
+}

@@ -281,7 +281,7 @@
       const m = A.monster(e.id);
       const dead = e.hp <= 0;
       return `<button class="unit enemy ${m.size >= 190 ? 'big' : ''} ${dead && !fresh.has(e.key) ? 'dead' : ''} ${selected != null && !dead ? 'can' : ''}"
-        id="u-${e.key}" data-a="target" data-k="${e.key}" data-dead="${dead ? 1 : ''}" style="--w:${Math.min(Math.round(m.size * 1.5), 310)}px;--h:${m.h}px">
+        id="u-${e.key}" data-a="target" data-k="${e.key}" data-dead="${dead ? 1 : ''}" style="--depth:${c.enemies.length > 1 ? (e.key % 2) : 0};--w:${Math.min(Math.round(m.size * 1.5), 310)}px;--h:${m.h}px">
         ${dead ? '' : intentHtml(c, e)}${m.svg}${plate(e.key, e.name, e.hp, e.maxHp, e.block, statusTags(e.st))}</button>`;
     }).join('');
     const powers = Object.keys(c.pw).length ? `<span class="tag" data-tip="Aktive Dauerhaft-Karten">${A.icon('star', '#c79bff')}${Object.keys(c.pw).length}</span>` : '';
@@ -298,6 +298,7 @@
     const hint = busy ? 'Die Gegner sind am Zug …' : ending ? '' : selected != null ? 'Wähle ein Ziel' : c.energy > 0 ? 'Spiele Karten aus deiner Hand' : 'Keine Energie mehr – beende deinen Zug';
     return `<div class="screen">
       <div class="arena ${dealing && c.turn === 1 ? 'entrance' : ''}">
+        <div class="floor3d act${run.act}"></div>
         <div class="unit player" id="u-player" style="--h:${A.heroHeight(run.charId)}px">${A.hero(run.charId, true)}${plate('player', ch.name, run.hp, run.maxHp, c.block, statusTags(c.st) + powers)}</div>
         <div class="enemies" style="--n:${c.enemies.length}">${enemies}</div>
       </div>
@@ -593,6 +594,7 @@
               if (!lowWarned && run.hp > 0 && run.hp * 10 < run.maxHp * 3) { lowWarned = true; quip('low'); }
             }
             if (ev.dmg >= 15) flash();
+            if (ev.dmg >= 8) { const arena = app.querySelector('.arena'); if (arena) replay(arena, 'punch'); }
             if (special) { if (ev.dmg >= 4) pow(el, 'bug'); } else if (ev.dmg >= 5) pow(el, ev.dmg >= 15 ? 'big' : 'hit');
             Sound.play(ev.bug ? 'bug' : 'hit', ev.dmg);
             if (ev.who === 'player') replay(app, 'shake');
@@ -675,6 +677,26 @@
     aim.querySelector('.head').setAttribute('d', `M${x} ${y} L${x - Math.cos(ang - 0.5) * 30} ${y - Math.sin(ang - 0.5) * 30} L${x - Math.cos(ang + 0.5) * 30} ${y - Math.sin(ang + 0.5) * 30} Z`);
   }
   let mouse = [innerWidth / 2, innerHeight / 3];
+  // Räumliche Tiefe: die Kamera folgt leicht der Maus, Ebenen verschieben sich gegeneinander
+  const rootStyle = document.documentElement.style;
+  let tilted = null;
+  addEventListener('mousemove', (ev) => {
+    rootStyle.setProperty('--mx', ((ev.clientX / innerWidth) * 2 - 1).toFixed(3));
+    rootStyle.setProperty('--my', ((ev.clientY / innerHeight) * 2 - 1).toFixed(3));
+    const card = ev.target.closest && ev.target.closest('.card');
+    if (tilted && tilted !== card) { tilted.style.removeProperty('--tx'); tilted.style.removeProperty('--ty'); }
+    tilted = card;
+    if (card) {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--ty', (((ev.clientX - r.left) / r.width - 0.5) * 22).toFixed(1) + 'deg');
+      card.style.setProperty('--tx', ((0.5 - (ev.clientY - r.top) / r.height) * 18).toFixed(1) + 'deg');
+    }
+  });
+  addEventListener('deviceorientation', (ev) => { // Handy: Neigen statt Maus
+    if (ev.gamma == null) return;
+    rootStyle.setProperty('--mx', Math.max(-1, Math.min(1, ev.gamma / 25)).toFixed(3));
+    rootStyle.setProperty('--my', Math.max(-1, Math.min(1, (ev.beta - 45) / 25)).toFixed(3));
+  });
   addEventListener('mousemove', (ev) => { mouse = [ev.clientX, ev.clientY]; if (selected != null) drawAim(ev.clientX, ev.clientY); });
   function play(i, targetKey) {
     const c = run.combat;
