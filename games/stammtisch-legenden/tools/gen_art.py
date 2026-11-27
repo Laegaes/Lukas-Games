@@ -57,7 +57,7 @@ MONSTERS = {
     "baer": dict(creature=True, subject="a huge brown cave bear rearing up on its hind legs and roaring, claws out"),
     "polizist": "a towering black knight in dark spiked plate armor with a red plume, glowing red visor, holding a sword and a shield",
     "hexe": "an old green skinned swamp witch with a crooked pointed hat, tattered purple robe, gnarled staff with green glow",
-    "kater": dict(creature=True, seed=5, subject="a giant ferocious orange tiger striped cat monster with a huge head, roaring with long fangs, glowing green eyes, thick orange fur, big paws with claws, standing on four legs"),
+    "kater": dict(creature=True, seed=8, subject="a giant ferocious orange tiger striped cat monster with a huge head, roaring with long fangs, glowing green eyes, thick orange fur, big paws with claws, standing on four legs"),
     "wecker": dict(creature=True, subject="a bronze clockwork golem shaped like a huge bell with a round clock face in its chest, short legs and two hammer arms"),
     "beamter": "a gaunt sinister tax collector in purple robes with small spectacles, holding a very long scroll and a quill, glowing eyes",
     "pendler": "a hurried hooded messenger running with a leather satchel and a dagger, cloak flying",
