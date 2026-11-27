@@ -267,7 +267,7 @@ const Art = (() => {
   // Gemalte Bilder (assets.js) haben Vorrang; die gezeichneten Figuren bleiben als Ersatz.
   const file = (key) => (typeof ArtFiles !== 'undefined' && ArtFiles[key]) || null;
   const img = (src) => `<img class="fig painted" src="${src}" alt="" draggable="false">`;
-  const HERO_HEIGHT = { lukas: 350, jan: 355, felix: 280, jason: 360, brian: 350 };
+  const HERO_HEIGHT = { lukas: 305, jan: 312, felix: 250, jason: 315, brian: 305 };
   const heroHeight = (id) => HERO_HEIGHT[id];
   const hero = (id, crop) => file('hero_' + id) ? img(file('hero_' + id)) : box(crop ? humanTop(HEROES[id]) : -8, humanoid(HEROES[id]));
 
@@ -300,7 +300,7 @@ const Art = (() => {
   };
   function monster(id) {
     const [fn, p, size] = MONSTERS[id];
-    const h = Math.max(210, Math.min(430, Math.round(size * 1.75)));
+    const h = Math.max(185, Math.min(370, Math.round(size * 1.5)));
     if (file('mon_' + id)) return { size, h, svg: img(file('mon_' + id)) };
     return { size, h, svg: box(fn === humanoid ? humanTop(p) : TOPS.get(fn), fn(p)) };
   }

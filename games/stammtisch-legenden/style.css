@@ -385,17 +385,18 @@ button.pile:hover { border-color: var(--gold); filter: brightness(1.2); }
 /* ---------- Gemalte Grafik ---------- */
 .bgimg { position: absolute; inset: 0; background-size: cover; background-position: center bottom; transition: transform 0.5s; }
 body.fight .bgimg { transform: translateY(-9vh) scale(1.08); }
-#bg::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(rgba(8, 5, 3, 0.35), rgba(8, 5, 3, 0.1) 40%, rgba(8, 5, 3, 0.75) 78%, #080503); }
+#bg::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(rgba(8, 5, 3, 0.25), rgba(8, 5, 3, 0) 35%, rgba(8, 5, 3, 0.55) 72%, rgba(8, 5, 3, 0.92)); }
+.bgimg { filter: brightness(1.25) saturate(1.1); }
 #bg::after { z-index: 1; }
-.unit img.fig.painted { width: auto; height: calc(var(--h, 320px) * var(--k, 1)); max-width: 38vw; object-fit: contain; filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.65)); }
-.enemy.can img.fig { filter: drop-shadow(0 0 10px #ffd04a) drop-shadow(0 0 3px #fff); }
-.enemy.can:hover img.fig { filter: drop-shadow(0 0 16px #ff6a3a) drop-shadow(0 0 4px #fff); }
+.unit img.fig.painted { width: auto; height: calc(var(--h, 320px) * var(--k, 1)); max-width: 38vw; object-fit: contain; filter: brightness(1.28) contrast(1.06) saturate(1.1) drop-shadow(0 10px 10px rgba(0, 0, 0, 0.65)); }
+.enemy.can img.fig.painted { filter: brightness(1.35) drop-shadow(0 0 10px #ffd04a) drop-shadow(0 0 3px #fff); }
+.enemy.can:hover img.fig.painted { filter: brightness(1.45) drop-shadow(0 0 16px #ff6a3a) drop-shadow(0 0 4px #fff); }
 .enemy:has(img.fig) { margin: 0 -6px; }
 .enemy:has(img.fig) .intent { margin-bottom: 2px; }
 .unit:has(img.fig) .plate { margin-top: 0; }
 .unit:has(img.fig)::before { content: ""; position: absolute; left: 10%; right: 10%; bottom: 62px; height: 22px; border-radius: 50%; background: radial-gradient(ellipse, rgba(0, 0, 0, 0.7), transparent 70%); }
-.char img.fig.painted { width: auto; height: 240px; max-width: 100%; object-fit: contain; margin: 0 0 4px; }
-.endfig img.fig.painted { width: auto; height: 320px; }
+.char img.fig.painted { width: auto; height: 240px; max-width: 100%; object-fit: contain; margin: 0 0 4px; filter: brightness(1.28) contrast(1.06) saturate(1.1) drop-shadow(0 8px 8px rgba(0, 0, 0, 0.6)); }
+.endfig img.fig.painted { width: auto; height: 320px; filter: brightness(1.28) drop-shadow(0 10px 12px #000); }
 .card .cart { height: 6.3em; }
 .card .cart img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .card .cart:has(img)::before { display: none; }

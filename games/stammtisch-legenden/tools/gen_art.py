@@ -25,6 +25,9 @@ ASSETS = ROOT / "assets"
 CHAR_STYLE = ("hand painted dark fantasy game character art, full body from head to boots, {subject}, standing, {facing}, "
               "rough expressive brush strokes, bold dark outlines, muted earthy colors, dramatic warm rim light, "
               "plain flat light grey studio background, centered, single figure, no text")
+CREATURE_STYLE = ("hand painted dark fantasy monster illustration for a card battle game, {subject}, the whole creature visible, "
+                  "side view facing left, not a human, rough expressive brush strokes, bold dark outlines, muted colors, dramatic rim light, "
+                  "plain flat light grey studio background, centered, no text")
 CARD_STYLE = ("hand painted dark fantasy trading card illustration, {subject}, dynamic close-up composition, rough expressive "
               "brush strokes, bold dark outlines, muted palette with one strong accent color, dark moody background, no text, no border")
 BG_STYLE = ("wide hand painted background for a dark fantasy card battle game, {subject}, empty flat ground in the lower third, "
@@ -39,27 +42,27 @@ HEROES = {
     "brian": dict(seed=1, subject="a tall rugged frontier hunter with a thick brown beard, wide brimmed leather hat, red plaid shirt and suspenders, holding a blunderbuss gun, cocky smirk"),
 }
 MONSTERS = {
-    "tourist": "a drunk staggering mercenary swordsman with a red nose, dented armor, bottle in one hand and sword in the other",
-    "dart": "a small green goblin with yellow eyes and big ears holding throwing knives, ragged leather vest",
-    "taube": "a large sinister black crow monster with glowing red eyes and half spread wings",
-    "ratte": "a giant mangy sewer rat monster with red eyes and long sharp teeth",
-    "karaoke": "a wailing pale blue ghost bard with a wide open screaming mouth holding a lute",
+    "tourist": dict(seed=7, subject="one single drunk staggering mercenary swordsman with a red nose and messy hair, dented armor, a bottle in one hand and a sword in the other"),
+    "dart": dict(creature=True, subject="a small hunched green goblin with huge pointed ears, yellow eyes and a wicked grin, holding throwing knives"),
+    "taube": dict(creature=True, subject="a big black crow bird with glowing red eyes, sharp beak, wings spread wide"),
+    "ratte": dict(creature=True, subject="a giant mangy grey sewer rat on four legs with red eyes, long teeth and a long naked tail"),
+    "karaoke": dict(creature=True, subject="a translucent pale blue floating ghost with hollow eyes and a wide open wailing mouth, clutching a lute, wispy tail instead of legs"),
     "tuersteher": "a huge muscular grey green ogre bouncer with tusks holding a spiked wooden club",
     "koch": "a furious fat tavern cook with a bloodstained apron and chef hat swinging a giant meat cleaver",
     "wirt": "a massive horned demonic innkeeper with a huge black beard, leather apron, glowing red eyes, holding a giant beer keg over his shoulder",
     "kontrolleur": "a hooded highwayman bandit in a dark green cloak holding a curved sword, yellow eyes glowing in the shadow of the hood",
-    "scooter": "a floating will-o-wisp spirit made of teal ghostly flame with a mischievous glowing face",
-    "musiker": "a mushroom shaman creature with a big purple spotted mushroom cap for a head, small gnarled body, holding a staff with green glow",
-    "waschbaer": "a snarling shadow wolf with dark blue black fur and glowing blue eyes",
-    "baer": "a huge brown cave bear rearing up on its hind legs and roaring",
+    "scooter": dict(creature=True, subject="a floating ball of teal ghostly fire with a mischievous glowing face, will-o-wisp spirit, no body"),
+    "musiker": dict(creature=True, subject="a small mushroom creature with a huge purple spotted mushroom cap as its head, tiny gnarled body, holding a wooden staff with green glow"),
+    "waschbaer": dict(creature=True, subject="a snarling wolf on four legs with dark blue black fur and glowing blue eyes"),
+    "baer": dict(creature=True, subject="a huge brown cave bear rearing up on its hind legs and roaring, claws out"),
     "polizist": "a towering black knight in dark spiked plate armor with a red plume, glowing red visor, holding a sword and a shield",
     "hexe": "an old green skinned swamp witch with a crooked pointed hat, tattered purple robe, gnarled staff with green glow",
-    "kater": "a gigantic monstrous orange tabby tomcat beast with glowing green eyes, long fangs, arched back and puffed tail, very grumpy",
-    "wecker": "a bronze clockwork golem shaped like a huge bell with a clock face on its chest and hammer arms",
+    "kater": dict(creature=True, subject="a gigantic monstrous orange tabby cat on four legs, arched back, puffed tail, glowing green eyes, long fangs, hissing"),
+    "wecker": dict(creature=True, subject="a bronze clockwork golem shaped like a huge bell with a round clock face in its chest, short legs and two hammer arms"),
     "beamter": "a gaunt sinister tax collector in purple robes with small spectacles, holding a very long scroll and a quill, glowing eyes",
     "pendler": "a hurried hooded messenger running with a leather satchel and a dagger, cloak flying",
-    "mailflut": "a swirling swarm of ghostly flying letters and scrolls forming a screaming face",
-    "gargoyle": "a crouching grey stone gargoyle with bat wings, horns and glowing blue eyes",
+    "mailflut": dict(creature=True, subject="a swirling tornado of flying paper letters, envelopes and scrolls forming a screaming ghostly face"),
+    "gargoyle": dict(creature=True, subject="a crouching grey stone gargoyle with bat wings, horns and glowing blue eyes"),
     "chef": "a cruel castle steward lord in dark crimson armor with a golden crown and black beard, pointing a sword forward",
     "inquisitor": "a tall grand inquisitor in crimson hooded robes with golden armor plates, holding a burning staff",
     "montag": "a towering dark lord of dawn, shadowy purple skin, black robes with glowing orange trim, a crown shaped like a rising sun, glowing orange eyes, holding a staff",
@@ -227,7 +230,8 @@ def main():
     if "monsters" in only:
         for k, v in MONSTERS.items():
             v = v if isinstance(v, dict) else dict(subject=v)
-            jobs.append(("char", "mon_" + k, CHAR_STYLE.format(subject=v["subject"], facing="body turned to the left, menacing"), v.get("seed", seed_of(k)), v.get("flip", False), 560))
+            style = CREATURE_STYLE.format(subject=v["subject"]) if v.get("creature") else CHAR_STYLE.format(subject=v["subject"], facing="body turned to the left, menacing")
+            jobs.append(("char", "mon_" + k, style, v.get("seed", seed_of(k)), v.get("flip", False), 560))
     if "bgs" in only:
         for k, v in BGS.items():
             jobs.append(("bg", k, BG_STYLE.format(subject=v), seed_of(k), False, 0))

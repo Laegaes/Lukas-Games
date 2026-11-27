@@ -9,7 +9,7 @@ const Data = (() => {
     },
     jan: {
       id: 'jan', name: 'Jan', title: 'Der Braumönch', flag: '🇨🇿', origin: 'Tschechien', hp: 85, relic: 'bierkrug',
-      bio: 'Gross, blond, bleich, Kinnbart und Metallbrille. Bauch mit Muskeln drunter, immer in Funktionskleidung. Meist betrunken, trotzdem schlau und wissbegierig.',
+      bio: 'Gross, blond, bleich, mit Kinnbart und Metallbrille. Immer in Funktionskleidung, meist betrunken, trotzdem schlau.',
       style: 'Promille: kurzfristig mehr Schaden, dazu viele Karten ziehen.',
       deck: ['hieb', 'hieb', 'hieb', 'hieb', 'deckung', 'deckung', 'deckung', 'deckung', 'j_pivo', 'j_wissen'],
     },
