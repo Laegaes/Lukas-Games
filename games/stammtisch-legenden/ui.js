@@ -145,7 +145,7 @@
     let embers = '';
     for (let i = 0; i < 18; i++) embers += `<i class="ember" style="left:${(i * 61) % 100}%;animation-duration:${7 + (i % 5) * 2}s;animation-delay:-${(i * 1.7) % 9}s"></i>`;
     const painted = A.file('bg' + act);
-    bg.innerHTML = (painted ? `<div class="bgimg" style="background-image:url(${painted})"></div>` : A.scene(act)) + embers;
+    bg.innerHTML = (painted ? `<div class="bgimg" style="background-image:url(${painted})"></div>` : A.scene(act)) + '<div class="light"></div><div class="fog"></div><div class="fog two"></div>' + embers;
   }
 
   const levelText = (n) => n ? `Fluchstufe ${n}: Gegner haben ${n * 10} % mehr LP${n >= 2 ? `, +${Math.floor(n / 2)} Schaden` : ''}${n >= 4 ? ', Rast heilt weniger' : ''}.` : 'Normale Schwierigkeit.';
@@ -268,7 +268,7 @@
       : `<span class="threat ${gap ? 'bad' : 'ok'}" data-tip="Angekündigter Schaden aller Gegner abzüglich deines Blocks.">${A.icon(gap ? 'sword' : 'shield')} ${gap ? `Es drohen ${gap} Schaden` : 'Angriff vollständig geblockt'}</span>`;
     const hint = busy ? 'Die Gegner sind am Zug …' : ending ? '' : selected != null ? 'Wähle ein Ziel' : c.energy > 0 ? 'Spiele Karten aus deiner Hand' : 'Keine Energie mehr – beende deinen Zug';
     return `<div class="screen">
-      <div class="arena">
+      <div class="arena ${dealing && c.turn === 1 ? 'entrance' : ''}">
         <div class="unit player" id="u-player" style="--h:${A.heroHeight(run.charId)}px">${A.hero(run.charId, true)}${plate('player', ch.name, run.hp, run.maxHp, c.block, statusTags(c.st) + powers)}</div>
         <div class="enemies">${enemies}</div>
       </div>
@@ -437,6 +437,26 @@
     el.appendChild(v);
     v.addEventListener('animationend', () => v.remove());
   }
+  // Partikel: Funken beim Treffer, Rauch beim Tod
+  function burst(el, color, n = 8, cls = 'spark') {
+    for (let i = 0; i < n; i++) {
+      const s = document.createElement('span');
+      const ang = (Math.PI * 2 * i) / n + Math.random() * 0.6, dist = 40 + Math.random() * 70;
+      s.className = 'particle ' + cls;
+      s.style.setProperty('--dx', Math.round(Math.cos(ang) * dist) + 'px');
+      s.style.setProperty('--dy', Math.round(Math.sin(ang) * dist - 20) + 'px');
+      s.style.setProperty('--c', color);
+      s.style.animationDuration = 0.45 + Math.random() * 0.35 + 's';
+      el.appendChild(s);
+      s.addEventListener('animationend', () => s.remove());
+    }
+  }
+  function flash() {
+    const f = document.createElement('div');
+    f.className = 'screenflash';
+    document.body.appendChild(f);
+    f.addEventListener('animationend', () => f.remove());
+  }
   function showEvents(c) {
     const events = c.events.splice(0);
     const gap = 150 * speed();
@@ -445,7 +465,7 @@
         const el = document.getElementById('u-' + ev.who);
         if (!el || !el.isConnected) return;
         if (ev.heal != null) {
-          if (ev.heal > 0 || ev.revive) { floater(el, ev.revive ? 'Phönix!' : '+' + ev.heal, 'heal', n); vfx(el, 'glow green'); Sound.play('heal'); }
+          if (ev.heal > 0 || ev.revive) { floater(el, ev.revive ? 'Phönix!' : '+' + ev.heal, 'heal', n); vfx(el, 'glow green'); burst(el, '#a8f59a', 8, 'spark up'); Sound.play('heal'); }
         } else if (ev.block != null) { floater(el, '+' + ev.block + ' Block', 'blockup', n); vfx(el, 'glow blue'); Sound.play('shield'); }
         else if (ev.status) {
           const good = (ev.who === 'player') === (ev.status === 'str' || ev.status === 'prom');
@@ -460,6 +480,8 @@
             floater(el, ev.dmg, special ? 'bug' : '', n);
             replay(el, 'hit');
             vfx(el, special ? 'glow green' : 'slash');
+            burst(el, special ? '#9be86a' : ev.who === 'player' ? '#ff6a4a' : '#ffd98a', Math.min(14, 5 + Math.round(ev.dmg / 2)));
+            if (ev.dmg >= 15) flash();
             Sound.play(ev.bug ? 'bug' : 'hit', ev.dmg);
             if (ev.who === 'player') replay(app, 'shake');
           } else { floater(el, 'Geblockt', 'blocked', n); vfx(el, 'glow blue'); Sound.play('block'); }
@@ -467,7 +489,7 @@
       }, n * gap);
     });
     setTimeout(() => {
-      app.querySelectorAll('.enemy[data-dead="1"]:not(.dead)').forEach((el) => { el.classList.add('dead'); Sound.play('die'); });
+      app.querySelectorAll('.enemy[data-dead="1"]:not(.dead)').forEach((el) => { burst(el, 'rgba(40,30,25,.9)', 12, 'smoke'); el.classList.add('dead'); Sound.play('die'); });
     }, events.length * gap + 220);
   }
   function showBanner(text, cls = '') {

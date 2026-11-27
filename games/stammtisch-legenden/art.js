@@ -266,7 +266,8 @@ const Art = (() => {
   // crop: nur im Kampf; in der Heldenwahl stehen alle auf gleich hoher Fläche
   // Gemalte Bilder (assets.js) haben Vorrang; die gezeichneten Figuren bleiben als Ersatz.
   const file = (key) => (typeof ArtFiles !== 'undefined' && ArtFiles[key]) || null;
-  const img = (src) => `<img class="fig painted" src="${src}" alt="" draggable="false">`;
+  const FLOATY = new Set(['karaoke', 'scooter', 'mailflut']); // schwebende Wesen
+  const img = (src, cls = '') => `<img class="fig painted ${cls}" src="${src}" alt="" draggable="false">`;
   const HERO_HEIGHT = { lukas: 305, jan: 312, felix: 250, jason: 315, brian: 305 };
   const heroHeight = (id) => HERO_HEIGHT[id];
   const hero = (id, crop) => file('hero_' + id) ? img(file('hero_' + id)) : box(crop ? humanTop(HEROES[id]) : -8, humanoid(HEROES[id]));
@@ -301,7 +302,7 @@ const Art = (() => {
   function monster(id) {
     const [fn, p, size] = MONSTERS[id];
     const h = Math.max(185, Math.min(370, Math.round(size * 1.5)));
-    if (file('mon_' + id)) return { size, h, svg: img(file('mon_' + id)) };
+    if (file('mon_' + id)) return { size, h, svg: img(file('mon_' + id), FLOATY.has(id) ? 'floaty' : '') };
     return { size, h, svg: box(fn === humanoid ? humanTop(p) : TOPS.get(fn), fn(p)) };
   }
 

@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageEnhance, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
@@ -36,8 +36,8 @@ BG_STYLE = ("wide hand painted background for a dark fantasy card battle game, {
 # Helden: nur Aussehen, keine Namen. seed wählt die beste von mehreren Varianten.
 HEROES = {
     "lukas": dict(seed=3, subject="a tall strong broad-shouldered young mountain guardsman, short brown hair, round glasses, calm clever face, red tabard with a white cross over steel plate armor, holding a tall halberd"),
-    "jan": dict(seed=3, subject="a tall pale young man with short straight blond hair, a small blond chin beard, thin rectangular metal glasses, strong build with a slight beer belly, teal functional outdoor softshell jacket with zipper and grey trekking trousers, holding a big wooden beer tankard, cheerful tipsy scholar"),
-    "felix": dict(seed=3, subject="a short small young man with messy bright red hair and round glasses, nimble rogue in a green hooded cloak and leather vest, holding a dagger, mischievous grin"),
+    "jan": dict(seed=3, subject="a tall pale young man with tousled short dark blond hair, soft round friendly face, light blond chin stubble, thin silver angular metal glasses, strong build with a slight beer belly, teal functional outdoor softshell jacket with zipper and grey trekking trousers, holding a big wooden beer tankard, amused sideways glance, cheerful tipsy scholar"),
+    "felix": dict(seed=3, subject="a short small young man with short ginger red hair combed up in a quiff, a ginger goatee beard with moustache, freckles, round translucent amber glasses, bright friendly grin, nimble rogue in a green hooded cloak and leather vest, holding a dagger"),
     "jason": dict(seed=3, subject="a tall slim young korean man with short black hair, smart focused face, rune mage in a long dark indigo robe with glowing teal runes, holding a wooden staff with a glowing teal crystal"),
     "brian": dict(seed=1, subject="a tall rugged frontier hunter with a thick brown beard, wide brimmed leather hat, red plaid shirt and suspenders, holding a blunderbuss gun, cocky smirk"),
 }
@@ -166,6 +166,19 @@ CARDS = {
 }
 
 
+def painterly(img, radius):
+    """Einheitlicher handgemalter Look: Kuwahara-Pinselfilter, leicht kräftigere Farben."""
+    import subprocess, tempfile, os
+    with tempfile.TemporaryDirectory() as d:
+        a, b = os.path.join(d, "a.png"), os.path.join(d, "b.png")
+        img.convert("RGB").save(a)
+        subprocess.run(["convert", a, "-kuwahara", str(radius), "-unsharp", "0x1.2+0.8+0.02", b], check=True)
+        out = Image.open(b).convert("RGB")
+    out = ImageEnhance.Color(out).enhance(1.18)
+    out = ImageEnhance.Contrast(out).enhance(1.12)
+    return ImageEnhance.Brightness(out).enhance(1.15)
+
+
 def fetch(prompt, width, height, seed, cache, key):
     raw = cache / f"{key}_{seed}.jpg"
     if raw.exists() and raw.stat().st_size > 5000:
@@ -188,18 +201,29 @@ def fetch(prompt, width, height, seed, cache, key):
 
 def cut_out(raw, out, height, flip, session):
     from rembg import remove
-    img = remove(Image.open(raw).convert("RGB"), session=session)
-    box = img.getchannel("A").point(lambda a: 255 if a > 24 else 0).getbbox()
+    cut = remove(Image.open(raw).convert("RGB"), session=session)
+    alpha = cut.getchannel("A").point(lambda v: 255 if v > 110 else 0).filter(ImageFilter.GaussianBlur(0.8))
+    rgb = painterly(cut, 2.2)
+    box = alpha.point(lambda v: 255 if v > 24 else 0).getbbox()
     if box:
-        img = img.crop(box)
+        rgb, alpha = rgb.crop(box), alpha.crop(box)
     if flip:
-        img = img.transpose(Image.FLIP_LEFT_RIGHT)
-    w = round(img.width * height / img.height)
-    img.resize((w, height), Image.LANCZOS).save(out, "WEBP", quality=88, method=6)
+        rgb, alpha = rgb.transpose(Image.FLIP_LEFT_RIGHT), alpha.transpose(Image.FLIP_LEFT_RIGHT)
+    w = round(rgb.width * height / rgb.height)
+    rgb, alpha = rgb.resize((w, height), Image.LANCZOS), alpha.resize((w, height), Image.LANCZOS)
+    pad = 8  # Platz für die Tuschekontur
+    canvas = Image.new("RGBA", (w + 2 * pad, height + 2 * pad), (0, 0, 0, 0))
+    mask = Image.new("L", canvas.size, 0)
+    mask.paste(alpha, (pad, pad))
+    ink = mask.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(0.7))
+    canvas.paste(Image.new("RGBA", canvas.size, (18, 10, 6, 255)), (0, 0), ink)
+    canvas.alpha_composite(Image.merge("RGBA", (*rgb.split(), alpha)), (pad, pad))
+    canvas.save(out, "WEBP", quality=90, method=6)
 
 
 def crop_scene(raw, out, size, quality):
     img = Image.open(raw).convert("RGB")
+    img = painterly(img, 2.0 if size[0] < 800 else 3.0)
     img = img.crop((0, 0, img.width, round(img.height * 0.92)))  # Rand mit Dienst-Logo weg; Quelle steht in CREDITS
     tw, th = size
     k = max(tw / img.width, th / img.height)
