@@ -752,3 +752,5 @@ body.lowhp::before { content: ""; position: fixed; inset: 0; z-index: 59; pointe
 @keyframes lowhp { 50% { opacity: 0.35; } }
 @media (max-width: 560px) { .quip { font-size: 0.78rem; padding: 5px 9px; } }
 @media (prefers-reduced-motion: reduce) { body.lowhp::before { animation: none; } }
+
+.quip { bottom: calc(100% - 6px); }
