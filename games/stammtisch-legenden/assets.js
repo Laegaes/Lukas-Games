@@ -6,6 +6,7 @@ const ArtFiles = {
  "card_deckung": "assets/card_deckung.webp",
  "card_hieb": "assets/card_hieb.webp",
  "card_l_alphorn": "assets/card_l_alphorn.webp",
+ "card_l_bollwerk": "assets/card_l_bollwerk.webp",
  "card_l_durchblick": "assets/card_l_durchblick.webp",
  "card_l_festung": "assets/card_l_festung.webp",
  "card_l_fondue": "assets/card_l_fondue.webp",
