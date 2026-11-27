@@ -5,6 +5,7 @@ const ArtFiles = {
  "bg2": "assets/bg2.webp",
  "card_deckung": "assets/card_deckung.webp",
  "card_hieb": "assets/card_hieb.webp",
+ "card_l_festung": "assets/card_l_festung.webp",
  "card_l_fondue": "assets/card_l_fondue.webp",
  "card_l_praezision": "assets/card_l_praezision.webp",
  "hero_brian": "assets/hero_brian.webp",
