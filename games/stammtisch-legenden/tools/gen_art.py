@@ -22,27 +22,25 @@ from PIL import Image, ImageEnhance, ImageFilter
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 
-CHAR_STYLE = ("hand painted dark fantasy game character art, full body from head to boots, {subject}, standing, {facing}, "
-              "rough expressive brush strokes, bold dark outlines, muted earthy colors, dramatic warm rim light, "
-              "plain flat light grey studio background, centered, single figure, no text")
-CREATURE_STYLE = ("hand painted dark fantasy monster illustration for a card battle game, {subject}, the whole creature visible, "
-                  "side view facing left, not a human, rough expressive brush strokes, bold dark outlines, muted colors, dramatic rim light, "
-                  "plain flat light grey studio background, centered, no text")
-CARD_STYLE = ("{subject}, the subject large, centered and clearly readable, hand painted fantasy card game illustration, "
-              "rough expressive brush strokes, bold dark outlines, rich warm colors, simple dark background, no text, no border")
-BG_STYLE = ("wide hand painted background for a dark fantasy card battle game, {subject}, empty flat ground in the lower third, "
-            "no people, no creatures, no text, atmospheric depth, rough painterly brush strokes, muted colors")
+# Einheitlicher Stil: flach und von Hand gezeichnet statt glatt gerendert.
+LOOK = (", 2D hand drawn cartoon video game art, thick uneven black ink outlines, flat cel shaded colors with simple hard shadows, "
+        "limited muted color palette, simple chunky shapes, slightly crude charming indie game style, no gradients, no photorealism, "
+        "no 3d render, no text")
+CHAR_STYLE = "full body cartoon character {facing}, {subject}, standing, single figure, plain flat white background" + LOOK
+CREATURE_STYLE = "cartoon monster facing left, {subject}, the whole creature visible, single creature, plain flat white background" + LOOK
+CARD_STYLE = "{subject}, large and centered, simple flat dark background" + LOOK
+BG_STYLE = "side view stage background of {subject}, flat empty ground in the lower third, no characters, no creatures" + LOOK
 
 # Helden: nur Aussehen, keine Namen. seed wählt die beste von mehreren Varianten.
 HEROES = {
     "lukas": dict(seed=1, subject="a tall very broad muscular young man with a very short dark brown buzz cut, thick black rectangular glasses, a dark chin goatee with a thin moustache, tanned skin and a calm friendly smile, mountain guardsman in a red tabard with a white cross over steel plate armor, huge shoulders, holding a tall halberd"),
-    "jan": dict(seed=3, subject="a tall pale young man with short straight blond hair, a small blond chin beard, thin rectangular metal glasses, strong build with a slight beer belly, teal functional outdoor softshell jacket with zipper and grey trekking trousers, holding a big wooden beer tankard, cheerful tipsy scholar"),
+    "jan": dict(seed=1, subject="a tall pale young man with short straight blond hair, a small blond chin beard, thin rectangular metal glasses, strong build with a slight beer belly, teal functional outdoor softshell jacket with zipper and grey trekking trousers, holding a big wooden beer tankard, cheerful tipsy scholar"),
     "felix": dict(seed=1, subject="a short small young man with short ginger red hair combed up in a quiff, a ginger goatee beard with moustache, freckles, round translucent amber glasses, bright friendly grin, nimble rogue in a green hooded cloak and leather vest, holding a dagger"),
-    "jason": dict(seed=2, subject="a tall slim young korean man with short straight black hair in a neat bowl cut, thin round black metal glasses, clean shaven smart focused face, rune mage in a long dark indigo robe with glowing teal runes, holding a wooden staff with a glowing teal crystal"),
-    "brian": dict(seed=5, subject="a tall broad young man with short curly dark brown hair, a short full dark beard, thin metal glasses and a wide friendly grin, frontier hunter with a leather hat pushed back on his head, red plaid shirt with suspenders, holding a blunderbuss gun"),
+    "jason": dict(seed=1, subject="a tall slim young korean man with short straight black hair in a neat bowl cut, thin round black metal glasses, clean shaven smart focused face, rune mage in a long dark indigo robe with glowing teal runes, holding a wooden staff with a glowing teal crystal"),
+    "brian": dict(seed=1, subject="a tall broad young man with short curly dark brown hair, a short full dark beard, thin metal glasses and a wide friendly grin, frontier hunter with a leather hat pushed back on his head, red plaid shirt with suspenders, holding a blunderbuss gun"),
 }
 MONSTERS = {
-    "tourist": dict(seed=7, subject="one single drunk staggering mercenary swordsman with a red nose and messy hair, dented armor, a bottle in one hand and a sword in the other"),
+    "tourist": dict( subject="one single drunk staggering mercenary swordsman with a red nose and messy hair, dented armor, a bottle in one hand and a sword in the other"),
     "dart": dict(creature=True, subject="a small hunched green goblin with huge pointed ears, yellow eyes and a wicked grin, holding throwing knives"),
     "taube": dict(creature=True, subject="a big black crow bird with glowing red eyes, sharp beak, wings spread wide"),
     "ratte": dict(creature=True, subject="a giant mangy grey sewer rat on four legs with red eyes, long teeth and a long naked tail"),
@@ -57,7 +55,7 @@ MONSTERS = {
     "baer": dict(creature=True, subject="a huge brown cave bear rearing up on its hind legs and roaring, claws out"),
     "polizist": "a towering black knight in dark spiked plate armor with a red plume, glowing red visor, holding a sword and a shield",
     "hexe": "an old green skinned swamp witch with a crooked pointed hat, tattered purple robe, gnarled staff with green glow",
-    "kater": dict(creature=True, seed=8, subject="a giant ferocious orange tiger striped cat monster with a huge head, roaring with long fangs, glowing green eyes, thick orange fur, big paws with claws, standing on four legs"),
+    "kater": dict(creature=True, subject="a giant ferocious orange tiger striped cat monster with a huge head, roaring with long fangs, glowing green eyes, thick orange fur, big paws with claws, standing on four legs"),
     "wecker": dict(creature=True, subject="a bronze clockwork golem shaped like a huge bell with a round clock face in its chest, short legs and two hammer arms"),
     "beamter": "a gaunt sinister tax collector in purple robes with small spectacles, holding a very long scroll and a quill, glowing eyes",
     "pendler": "a hurried hooded messenger running with a leather satchel and a dagger, cloak flying",
@@ -174,9 +172,8 @@ def painterly(img, radius):
         img.convert("RGB").save(a)
         subprocess.run(["convert", a, "-kuwahara", str(radius), "-unsharp", "0x1.2+0.8+0.02", b], check=True)
         out = Image.open(b).convert("RGB")
-    out = ImageEnhance.Color(out).enhance(1.18)
-    out = ImageEnhance.Contrast(out).enhance(1.12)
-    return ImageEnhance.Brightness(out).enhance(1.15)
+    out = ImageEnhance.Color(out).enhance(1.1)
+    return ImageEnhance.Contrast(out).enhance(1.06)
 
 
 def fetch(prompt, width, height, seed, cache, key):
@@ -203,7 +200,7 @@ def cut_out(raw, out, height, flip, session):
     from rembg import remove
     cut = remove(Image.open(raw).convert("RGB"), session=session)
     alpha = cut.getchannel("A").point(lambda v: 255 if v > 110 else 0).filter(ImageFilter.GaussianBlur(0.8))
-    rgb = painterly(cut, 2.2)
+    rgb = painterly(cut, 1.4)
     box = alpha.point(lambda v: 255 if v > 24 else 0).getbbox()
     if box:
         rgb, alpha = rgb.crop(box), alpha.crop(box)
@@ -223,7 +220,7 @@ def cut_out(raw, out, height, flip, session):
 
 def crop_scene(raw, out, size, quality):
     img = Image.open(raw).convert("RGB")
-    img = painterly(img, 2.0 if size[0] < 800 else 3.0)
+    img = painterly(img, 1.4)
     img = img.crop((0, 0, img.width, round(img.height * 0.92)))  # Rand mit Dienst-Logo weg; Quelle steht in CREDITS
     tw, th = size
     k = max(tw / img.width, th / img.height)
@@ -250,11 +247,11 @@ def main():
     jobs = []
     if "heroes" in only:
         for k, v in HEROES.items():
-            jobs.append(("char", "hero_" + k, CHAR_STYLE.format(subject=v["subject"], facing="body turned to the right"), v["seed"], v.get("flip", False), 560))
+            jobs.append(("char", "hero_" + k, CHAR_STYLE.format(subject=v["subject"], facing="facing right"), v["seed"], v.get("flip", False), 560))
     if "monsters" in only:
         for k, v in MONSTERS.items():
             v = v if isinstance(v, dict) else dict(subject=v)
-            style = CREATURE_STYLE.format(subject=v["subject"]) if v.get("creature") else CHAR_STYLE.format(subject=v["subject"], facing="body turned to the left, menacing")
+            style = CREATURE_STYLE.format(subject=v["subject"]) if v.get("creature") else CHAR_STYLE.format(subject=v["subject"], facing="facing left, menacing")
             jobs.append(("char", "mon_" + k, style, v.get("seed", seed_of(k)), v.get("flip", False), 560))
     if "bgs" in only:
         for k, v in BGS.items():

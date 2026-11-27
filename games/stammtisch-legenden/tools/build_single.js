@@ -5,7 +5,8 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 let html = read('index.html');
-html = html.replace('<link rel="stylesheet" href="style.css">', () => '<style>' + read('style.css') + '</style>');
+const css = read('style.css').replace(/url\(fonts\/([\w.-]+\.woff2)\)/g, (_, f) => 'url(data:font/woff2;base64,' + fs.readFileSync(path.join(root, 'fonts', f)).toString('base64') + ')');
+html = html.replace('<link rel="stylesheet" href="style.css">', () => '<style>' + css + '</style>');
 const files = {};
 for (const f of fs.readdirSync(path.join(root, 'assets')).sort()) {
   if (f.endsWith('.webp')) files[f.replace('.webp', '')] = 'data:image/webp;base64,' + fs.readFileSync(path.join(root, 'assets', f)).toString('base64');

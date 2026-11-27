@@ -17,6 +17,10 @@
 - Icons und die gezeichneten Ersatzfiguren: selbst erstellt (`art.js`).
 - Musik und Soundeffekte: werden zur Laufzeit im Browser erzeugt (`audio.js`), keine Audiodateien.
 
+## Schriften (`fonts/`)
+
+- Kreon und Grenze Gotisch, beide unter der SIL Open Font License 1.1 (Lizenztexte liegen im Ordner).
+
 ## Werkzeuge
 
 - `rembg` (MIT) mit dem Modell `u2net` zum Freistellen, Pillow zum Zuschneiden.
