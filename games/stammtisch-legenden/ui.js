@@ -21,6 +21,8 @@
   let level = 0; // gewählte Fluchstufe für den nächsten Lauf
   let peek = null; // auf Touch-Geräten: angetippte Karte wird erst vergrössert, der zweite Tipp spielt sie
   let cardW = 150; // Kartenbreite in der Hand, an das Fenster angepasst
+  let splats = []; // Blutflecken des laufenden Kampfes
+  let lowWarned = false; // Spruch bei wenig Leben nur einmal pro Kampf
   let tutStep = 0; // Seite der Einführung beim ersten Kampf
   const shownHp = new Map(); // zuletzt gezeigte LP je Figur, für die nachlaufende Leiste
   let profile = loadProfile();
@@ -36,7 +38,7 @@
     try { return localStorage.getItem(key); } catch { return null; }
   }
   function loadProfile() {
-    const base = { version: 1, runs: 0, best: 0, wins: {}, maxLevel: 0, tutorial: false, settings: { sfx: true, music: true, fast: false } };
+    const base = { version: 1, runs: 0, best: 0, wins: {}, maxLevel: 0, tutorial: false, settings: { sfx: true, music: true, fast: false, crude: true } };
     try {
       const p = JSON.parse(read(PROFILE_KEY));
       if (p && p.version === 1) return { ...base, ...p, wins: { ...p.wins }, settings: { ...base.settings, ...p.settings } };
@@ -95,7 +97,7 @@
     f_tritt: 'boot', f_schienbein: 'boot', f_puenktlich: 'hourglass', f_weizen: 'mug', f_buero: 'scroll', f_plan: 'book', f_ordnung: 'hourglass', f_konter: 'knife',
     s_firewall: 'flame', s_ctrlz: 'hourglass', s_kimchi: 'leaf', s_overclock: 'bolt', s_botnet: 'rune', s_phishing: 'eye', s_blitz: 'bolt', s_debug: 'rune',
     b_flinte: 'bolt', b_bbq: 'camp', b_bart: 'hat', b_dosenbier: 'mug', b_klebeband: 'bandage', b_yeehaw: 'hat', b_charme: 'heart', b_feuerwerk: 'star', b_lasso: 'amulet',
-    n_espresso: 'potion', n_hilfe: 'potion', n_deckel: 'shield', n_schrei: 'flame', n_tat: 'skull',
+    n_cockschelle: 'swords', n_stinkefinger: 'eye', n_arschtritt: 'boot', n_nippel: 'crack', n_tiefschlag: 'skull', n_espresso: 'potion', n_hilfe: 'potion', n_deckel: 'shield', n_schrei: 'flame', n_tat: 'skull',
   };
   function cardIcon(def) {
     if (CARD_ART[def.id]) return CARD_ART[def.id];
@@ -321,7 +323,7 @@
   }
 
   function restScreen() {
-    return `<div class="screen"><h2>Rast am Lagerfeuer</h2><p class="muted">Kurz durchatmen. Was tust du?</p>
+    return `<div class="screen"><h2>Rast am Lagerfeuer</h2><p class="muted">${profile.settings.crude ? 'Kurz durchatmen, pinkeln, Wunden lecken. Was tust du?' : 'Kurz durchatmen. Was tust du?'}</p>
       <div class="options">
         <button class="option" data-a="heal" style="--c:#ff6a5a">${A.icon('heart')}<span class="title">Ausruhen</span>
           <span class="small muted">Heile ${E.restHealAmount(run)} LP</span></button>
@@ -368,7 +370,7 @@
       <div class="endfig">${A.hero(run.charId)}</div>
       <div class="panel loot">
         ${won ? `${ch.name}, ${ch.title}, hat die verfluchte Nacht überstanden und den Ewigen Montag bezwungen.`
-          : `${ch.name} fiel in Akt ${run.act + 1} (${D.ACTS[run.act].name}), Etappe ${run.floor + 1}.<br>Bezwungen von: <b>${run.cause}</b>`}
+          : `${ch.name} fiel in Akt ${run.act + 1} (${D.ACTS[run.act].name}), Etappe ${run.floor + 1}.<br>Bezwungen von: <b>${run.cause}</b>${profile.settings.crude ? `<br><i>${D.EPITAPHS[run.charId][run.kills % D.EPITAPHS[run.charId].length]}</i>` : ''}`}
         ${unlocked ? `<br><b class="unlock">Neue Fluchstufe ${run.level + 1} freigeschaltet!</b>` : ''}
         <div class="stats">${cell('Etappe', won ? TOTAL_FLOORS : E.floorNumber(run) + ' / ' + TOTAL_FLOORS)}${cell('Besiegte Gegner', run.kills)}${cell('Schaden verursacht', st.dealt)}
           ${cell('Schaden erlitten', st.taken)}${cell('Karten gespielt', st.played)}${cell('Züge', st.turns)}${cell('Deckgrösse', run.deck.length)}${cell('Artefakte', run.relics.length)}</div>
@@ -405,7 +407,7 @@
         <div class="options"><button class="btn ghost" data-a="tutskip">Überspringen</button>
         <button class="btn primary big" data-a="tutnext" data-last="${tutStep === pages.length - 1 ? 1 : ''}">${tutStep === pages.length - 1 ? 'Los geht\u2019s' : 'Weiter'}</button></div></div></div>`;
     } else if (modal === 'settings') {
-      body = `<h2>Optionen</h2><div class="options">${toggle('music', 'Musik')}${toggle('sfx', 'Soundeffekte')}${toggle('fast', 'Schnelle Animationen')}</div>
+      body = `<h2>Optionen</h2><div class="options">${toggle('music', 'Musik')}${toggle('sfx', 'Soundeffekte')}${toggle('fast', 'Schnelle Animationen')}${toggle('crude', 'Blut und derbe Sprüche')}</div>
         <div class="options"><button class="btn" data-a="modal" data-m="help">Spielregeln</button>
         ${run ? '<button class="btn ghost" data-a="quit">Lauf aufgeben</button>' : ''}</div>`;
     } else if (modal === 'help') {
@@ -452,6 +454,8 @@
     requestAnimationFrame(() => app.querySelectorAll('.hp u').forEach((u) => (u.style.width = u.dataset.to + '%')));
     const here = app.querySelector('.mnode.avail');
     if (here && key !== shownMap) { shownMap = key; here.scrollIntoView({ block: 'center' }); }
+    if (fighting && splats.length) { const arena = app.querySelector('.arena'); if (arena) arena.insertAdjacentHTML('afterbegin', splats.join('')); }
+    document.body.classList.toggle('lowhp', fighting && profile.settings.crude && run.hp > 0 && run.hp * 10 < run.maxHp * 3);
     if (fighting) showEvents(run.combat);
   }
 
@@ -486,8 +490,47 @@
       s.addEventListener('animationend', () => s.remove());
     }
   }
+  // Sprechblase über einer Figur (Helden-Sprüche, Boss-Ansagen)
+  const said = {}; // letzter Spruch je Art, damit sich nichts direkt wiederholt
+  function say(who, text, ms = 2300) {
+    if (!profile.settings.crude || !text) return;
+    setTimeout(() => {
+      const el = document.getElementById('u-' + who);
+      if (!el) return;
+      el.querySelectorAll('.quip').forEach((q) => q.remove());
+      const q = document.createElement('span');
+      q.className = 'quip' + (who === 'player' ? '' : ' foe');
+      q.textContent = text;
+      q.style.animationDuration = ms + 'ms';
+      el.appendChild(q);
+      q.addEventListener('animationend', () => q.remove());
+    }, 60);
+  }
+  function quip(kind, chance = 1) {
+    if (!run || Math.random() > chance) return;
+    const list = (D.QUIPS[run.charId] || {})[kind];
+    if (!list) return;
+    let text = list[Math.floor(Math.random() * list.length)];
+    if (text === said[kind] && list.length > 1) text = list[(list.indexOf(text) + 1) % list.length];
+    said[kind] = text;
+    say('player', text);
+  }
+  // Blutfleck am Boden, bleibt bis zum Kampfende liegen
+  function splat(el) {
+    const arena = app.querySelector('.arena');
+    if (!arena || !profile.settings.crude) return;
+    const a = arena.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const s = document.createElement('span');
+    s.className = 'splat';
+    const size = 26 + Math.random() * 44;
+    Object.assign(s.style, { left: r.left - a.left + r.width * (0.2 + Math.random() * 0.6) + 'px', bottom: 30 + Math.random() * 26 + 'px', width: size + 'px', height: size * 0.34 + 'px' });
+    s.style.setProperty('--rot', Math.round(Math.random() * 40 - 20) + 'deg');
+    splats.push(s.outerHTML);
+    if (splats.length > 16) splats.shift();
+    arena.insertAdjacentHTML('afterbegin', s.outerHTML);
+  }
   // Comic-Lautmalerei bei Treffern
-  const POW = { hit: ['ZACK!', 'BAMM!', 'WUMMS!', 'KLATSCH!', 'RUMMS!', 'ZONK!'], big: ['KRAWUMM!', 'KAWOOM!', 'RUMMMS!'], block: ['KLONK!', 'PLONK!', 'DOING!'], bug: ['KRABBEL!', 'KNISTER!'] };
+  const POW = { hit: ['ZACK!', 'BAMM!', 'WUMMS!', 'KLATSCH!', 'RUMMS!', 'KNACK!', 'SPLATSCH!', 'MATSCH!'], big: ['KRAWUMM!', 'KAWOOM!', 'RUMMMS!', 'SPLADDER!'], block: ['KLONK!', 'PLONK!', 'DOING!'], bug: ['KRABBEL!', 'KNISTER!'] };
   function pow(el, kind) {
     const words = POW[kind];
     const b = document.createElement('span');
@@ -528,7 +571,14 @@
             floater(el, ev.dmg, special ? 'bug' : '', n);
             replay(el, 'hit');
             vfx(el, special ? 'glow green' : 'slash');
-            burst(el, special ? '#9be86a' : ev.who === 'player' ? '#ff6a4a' : '#ffd98a', Math.min(14, 5 + Math.round(ev.dmg / 2)));
+            const gore = profile.settings.crude && !special;
+            burst(el, special ? '#9be86a' : gore ? '#b3121a' : ev.who === 'player' ? '#ff6a4a' : '#ffd98a', Math.min(18, 5 + Math.round(ev.dmg / 1.5)), gore ? 'spark blood' : 'spark');
+            if (gore && ev.dmg >= 5) splat(el);
+            if (ev.who === 'player') {
+              quip('hurt', ev.dmg >= 6 ? 0.5 : 0.15);
+              if (profile.settings.crude) replay(document.body, 'bloodied');
+              if (!lowWarned && run.hp > 0 && run.hp * 10 < run.maxHp * 3) { lowWarned = true; quip('low'); }
+            }
             if (ev.dmg >= 15) flash();
             if (special) { if (ev.dmg >= 4) pow(el, 'bug'); } else if (ev.dmg >= 5) pow(el, ev.dmg >= 15 ? 'big' : 'hit');
             Sound.play(ev.bug ? 'bug' : 'hit', ev.dmg);
@@ -538,7 +588,13 @@
       }, n * gap);
     });
     setTimeout(() => {
-      app.querySelectorAll('.enemy[data-dead="1"]:not(.dead)').forEach((el) => { burst(el, 'rgba(40,30,25,.9)', 12, 'smoke'); el.classList.add('dead'); Sound.play('die'); });
+      const dying = app.querySelectorAll('.enemy[data-dead="1"]:not(.dead)');
+      dying.forEach((el) => {
+        burst(el, 'rgba(40,30,25,.9)', 10, 'smoke');
+        if (profile.settings.crude) { burst(el, '#b3121a', 22, 'spark blood'); splat(el); splat(el); pow(el, 'big'); }
+        el.classList.add('dead'); Sound.play('die');
+      });
+      if (dying.length) quip('kill', 0.8);
     }, events.length * gap + 220);
   }
   function showBanner(text, cls = '') {
@@ -576,6 +632,7 @@
     if (!E.playCard(run, i, targetKey)) return;
     Sound.play('card');
     afterAction(true);
+    if (run.phase === 'combat') quip(def.type === 'atk' ? 'atk' : 'skill', 0.3);
     flyCard(cardEl, document.getElementById(key != null ? 'u-' + key : 'u-player'));
   }
   function enemyPhase() {
@@ -646,7 +703,13 @@
         dealing = true;
         showBanner(type === 'boss' ? 'Bosskampf!' : type === 'elite' ? 'Elitekampf!' : 'Kampf!', type === 'fight' ? '' : 'foe');
         Sound.play('turn');
+        splats = []; lowWarned = false;
         if (!profile.tutorial) { tutStep = 0; modal = 'tutorial'; }
+        else {
+          const boss = run.combat.enemies.find((e) => D.TAUNTS[e.id]);
+          setTimeout(() => quip('start'), 900);
+          if (boss) setTimeout(() => say(boss.key, D.TAUNTS[boss.id], 2600), 2300);
+        }
       }
       afterAction();
       dealing = false;

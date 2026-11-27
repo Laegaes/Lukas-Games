@@ -163,6 +163,11 @@ CARDS = {
     "n_luft": "a tired knight taking a deep breath with swirling wind around him",
     "n_schrei": "a warrior roaring a battle cry, visible shockwave",
     "n_tat": "a desperate bloodied warrior making an all or nothing lunge",
+    "n_cockschelle": "an angry rooster slapping a surprised goblin across the face with its wing, big comic impact star",
+    "n_stinkefinger": "a cheeky grinning goblin sticking out its tongue and making a rude gesture with its hand",
+    "n_arschtritt": "a big leather boot kicking a goblin in the butt, the goblin flying through the air",
+    "n_nippel": "a hand pinching and twisting a screaming ogre by the ear, comic spiral motion lines and pain stars",
+    "n_tiefschlag": "an armored knight doubled over in pain with crossed eyes and comic pain stars after a low blow",
 }
 
 

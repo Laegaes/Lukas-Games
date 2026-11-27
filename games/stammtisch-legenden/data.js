@@ -144,6 +144,12 @@ const Data = (() => {
     c('b_feuerwerk', 'Vierter Juli', 'brian', 'rare', 'atk', 3, [{ k: 'dmgRandom', v: [7, 9], n: 5 }]),
     c('n_schrei', 'Kampfschrei', 'neutral', 'uncommon', 'skill', 1, [{ k: 'self', s: 'str', v: [1, 2] }, { k: 'draw', v: 1 }], X),
     c('n_tat', 'Verzweiflungstat', 'neutral', 'rare', 'atk', 1, [{ k: 'dmg', v: [18, 24] }, { k: 'selfDmg', v: 4 }], T),
+    // Unter der Gürtellinie
+    c('n_cockschelle', 'Cockschelle', 'neutral', 'common', 'atk', 1, [{ k: 'dmg', v: [8, 11] }, { k: 'foe', s: 'weak', v: 1 }], T),
+    c('n_stinkefinger', 'Stinkefinger', 'neutral', 'common', 'skill', 0, [{ k: 'foe', s: 'vuln', v: 1 }, { k: 'draw', v: 1 }], T),
+    c('n_arschtritt', 'Arschtritt', 'neutral', 'uncommon', 'atk', 2, [{ k: 'dmg', v: [15, 20] }, { k: 'draw', v: 1 }], T),
+    c('n_nippel', 'Nippelzwirbler', 'neutral', 'uncommon', 'skill', 1, [{ k: 'foe', s: 'weak', v: [2, 3] }, { k: 'foe', s: 'vuln', v: [2, 3] }], T),
+    c('n_tiefschlag', 'Tiefschlag', 'neutral', 'rare', 'atk', 2, [{ k: 'dmg', v: [12, 16] }, { k: 'foe', s: 'weak', v: 3 }], T),
   ];
   const CARDS = Object.fromEntries(CARD_LIST.map((x) => [x.id, x]));
 
@@ -234,7 +240,7 @@ const Data = (() => {
   // Ereignisse: gold/hp sind Kosten der Wahl, ops die Folgen.
   const EVENTS = [
     { id: 'stammtisch', title: 'Der verlassene Stammtisch', icon: 'mug',
-      text: 'Ein gedeckter Tisch mitten im Nichts. Die Humpen sind voll, daneben liegt ein Häufchen Trinkgeld.',
+      text: 'Ein gedeckter Tisch mitten im Nichts. Die Humpen sind voll, das Trinkgeld liegt unbewacht daneben. Scheiss auf Moral?',
       choices: [
         { label: 'Einen Humpen leeren', hint: '+7 maximale LP', ops: [{ k: 'maxHp', v: 7 }] },
         { label: 'Das Trinkgeld einstecken', hint: '+45 Gold, −6 LP (schlechtes Gewissen)', hp: 6, ops: [{ k: 'gold', v: 45 }] },
@@ -258,7 +264,7 @@ const Data = (() => {
         { label: 'Weitergehen', hint: 'Nichts passiert', ops: [] },
       ] },
     { id: 'blutpakt', title: 'Der Blutpakt', icon: 'skull',
-      text: 'Eine Stimme aus dem Dunkel bietet Macht – gegen einen Teil von dir.',
+      text: 'Eine Stimme aus dem Dunkel bietet Macht gegen einen Teil von dir. „Keine Sorge“, raunt sie, „den wichtigen Teil lasse ich dran.“',
       choices: [
         { label: 'Einschlagen', hint: '−8 maximale LP: erhalte ein Artefakt', ops: [{ k: 'maxHp', v: -8 }, { k: 'relic' }] },
         { label: 'Ablehnen', hint: 'Nichts passiert', ops: [] },
@@ -281,15 +287,85 @@ const Data = (() => {
         { label: 'Schmieden lassen', hint: '−25 Gold: verbessere 1 zufällige Karte', gold: 25, ops: [{ k: 'upgrade', v: 1 }] },
         { label: 'Am Amboss helfen', hint: '−5 LP: +35 Gold', hp: 5, ops: [{ k: 'gold', v: 35 }] },
       ] },
+    { id: 'wirtin', title: 'Die Wirtin vom Goldenen Fass', icon: 'heart',
+      text: 'Sie mustert dich von oben bis unten und poliert dabei sehr, sehr langsam ein Glas. „Na, Süsser. Was darf es denn sein?“',
+      choices: [
+        { label: 'Zurückflirten', hint: '−15 Gold: heile 14 LP (zahlen musst du trotzdem)', gold: 15, ops: [{ k: 'heal', v: 14 }] },
+        { label: 'Ihren Spezialschnaps kippen', hint: '−6 LP, +5 maximale LP (brennt wie die Hölle)', hp: 6, ops: [{ k: 'maxHp', v: 5 }] },
+        { label: 'Rot werden und gehen', hint: 'Nichts passiert', ops: [] },
+      ] },
+    { id: 'abschied', title: 'Der Junggesellenabschied', icon: 'mug',
+      text: 'Zwölf sturzbesoffene Zwerge in rosa Tutus versperren den Weg. Der Bräutigam trägt einen Bauchladen voller Schnaps und schlechter Entscheidungen.',
+      choices: [
+        { label: 'Mitsaufen', hint: '−5 LP: verbessere 1 zufällige Karte (Details weisst du morgen nicht mehr)', hp: 5, ops: [{ k: 'upgrade', v: 1 }] },
+        { label: 'Den Bauchladen plündern', hint: '−8 LP: +55 Gold (Zwerge treten tief)', hp: 8, ops: [{ k: 'gold', v: 55 }] },
+        { label: 'Unauffällig vorbeischleichen', hint: 'Nichts passiert', ops: [] },
+      ] },
     { id: 'truhe', title: 'Die verfluchte Truhe', icon: 'chest',
-      text: 'Die Truhe knurrt. Etwas Seltenes klappert darin.',
+      text: 'Die Truhe knurrt, sabbert und riecht nach nassem Hund. Etwas Seltenes klappert darin.',
       choices: [
         { label: 'Hineingreifen', hint: '−9 LP: erhalte eine seltene Karte', hp: 9, ops: [{ k: 'card', rarity: 'rare' }] },
         { label: 'Lieber nicht', hint: 'Nichts passiert', ops: [] },
       ] },
   ];
 
-  return { EVENTS, CHARACTERS, CARDS, CARD_LIST, RELICS, ENEMIES, ACTS, FLOORS_PER_ACT, STATUS };
+  // Sprüche der Helden im Kampf (abschaltbar in den Optionen)
+  const QUIPS = {
+    lukas: {
+      start: ['Ich bin neutral. Meine Hellebarde nicht.', 'Kurz aufwärmen, dann Fressen polieren.', 'Wer zuerst blutet, zahlt das Fondue.'],
+      atk: ['Schweizer Präzision, direkt in die Fresse!', 'Das war erst das Aufwärmgewicht.', 'Stillhalten, du Sauhund!', 'Pünktlich wie ein Uhrwerk, hart wie ein Gotthard.'],
+      skill: ['Bollwerk steht. Wie ich nach zwölf Bier.', 'Erst denken, dann draufhauen.', 'Mich schiebt hier keiner. Hab ich auf dem Schwingfest gelernt.'],
+      hurt: ['Verdammte Scheisse, die Rüstung war frisch poliert!', 'Aua, du Arsch!', 'Das gibt einen Eintrag ins Unfallprotokoll.'],
+      kill: ['Sauber weggeputzt. Wie mein Bankkonto.', 'Der steht nicht mehr auf. Im Gegensatz zu mir heute Morgen.', 'Nächster Lappen, bitte.'],
+      low: ['Scheisse, ich blute auf die guten Stiefel.', 'Jetzt bin ich aber nicht mehr neutral.'],
+    },
+    jan: {
+      start: ['Halt mein Bier. Nein, warte, das brauch ich.', 'Na zdraví, ihr Säcke!', 'Wer von euch dreien will zuerst? Ach so, ihr seid nur einer.'],
+      atk: ['Ups. Wollte eigentlich den daneben treffen.', 'Prost, du Penner!', 'Wissenschaftlich betrachtet tut das weh.', 'Das war für den verschütteten Schnaps!'],
+      skill: ['Noch einer geht immer rein. Sagt sie auch.', 'Funktionskleidung. Funktioniert.', 'Moment, ich muss das kurz nachschlagen. Und nachschenken.'],
+      hurt: ['Au! Mein Bier! Und mein Gesicht.', 'Kurva!', 'Nicht auf die Leber, die hat genug Probleme!'],
+      kill: ['Der hat weniger vertragen als ich.', 'Schon umgekippt? Amateur.', 'Den trag ich nicht nach Hause.'],
+      low: ['Ich seh doppelt. Beide sehen scheisse aus.', 'Ich brauch einen Arzt. Oder ein Bier. Eher das Bier.'],
+    },
+    felix: {
+      start: ['Pünktlich zur Schlägerei.', 'Ich hab einen Termin: 20 Uhr, dir aufs Maul.', 'Von hier unten seht ihr noch hässlicher aus.'],
+      atk: ['Schienbein, Arschloch!', 'Klein, aber ich komm überall ran.', 'Zack, abgeheftet!', 'Das war DIN-genormt in die Eier.'],
+      skill: ['Ordnung muss sein, du Chaot.', 'Auf die Grösse kommt es nicht an. Sagt man.', 'Schnell rein, schnell raus. Meine Spezialität.'],
+      hurt: ['Wer war das?! Ich schreib dich auf!', 'Verdammte Axt, das gibt eine Beschwerde!', 'Nicht die Brille, du Vollidiot!'],
+      kill: ['Ordnungsgemäss erledigt. Stempel drauf.', 'Vorgang abgeschlossen.', 'Wer ist jetzt klein, hm?'],
+      low: ['Ich blute rot. Passt wenigstens zu den Haaren.', 'Das war so nicht im Zeitplan, Scheisse nochmal.'],
+    },
+    jason: {
+      start: ['Hast du es schon mit Sterben probiert?', 'Ticket eröffnet: Gegner nervt.', 'Ich fixe das. Mit Gewalt.'],
+      atk: ['Feature, kein Bug.', 'Hart rebootet!', 'Ctrl, Alt, Fresse.', 'Das war ein Zero-Day in deine Visage.'],
+      skill: ['Ich steck dir was rein. Käfer. Ich meine Käfer.', 'Läuft bei mir. Bei dir gleich nicht mehr.', 'Kurz Hand anlegen, dann läuft er wieder. Der Zauber.'],
+      hurt: ['Kernel Panic, verdammte Scheisse!', 'Aua! Das ist nicht abwärtskompatibel!', 'Wer hat dem Admin-Rechte gegeben?!'],
+      kill: ['Prozess beendet.', 'Deinstalliert, du Bloatware.', 'Der kommt auch im abgesicherten Modus nicht mehr hoch.'],
+      low: ['Akku bei fünf Prozent. Wie meine Laune.', 'Ich brauch ein Backup. Von mir.'],
+    },
+    brian: {
+      start: ['Howdy. Ist deine Mutter auch hier?', 'Yeehaw, ihr Hurensöhne!', 'Ich hab eine grosse Büchse und keine Hemmungen.'],
+      atk: ['Friss Blei, du Mistkerl!', 'Grüsse aus Texas, Arschloch!', 'So macht man das in Amerika!', 'Die war geladen. Ich übrigens auch.'],
+      skill: ['Darlin’, bei mir ist immer Jagdsaison.', 'Ich ziel immer auf reife Jahrgänge.', 'Mit Charme und Schrot kommt man überall rein.'],
+      hurt: ['Son of a bitch!', 'Nicht ins Gesicht, davon lebe ich!', 'Verdammt, der Bart ist angesengt!'],
+      kill: ['Grüss deine Mama von mir.', 'Der Nächste. Oder seine Mutter.', 'Das nenn ich einen sauberen Abgang.'],
+      low: ['Nur ein Kratzer. Ein verdammt tiefer Kratzer.', 'Wenn ich sterbe, löscht meinen Browserverlauf.'],
+    },
+  };
+  const TAUNTS = {
+    wirt: 'Letzte Runde, ihr Flaschen!', kater: 'MIAU, ihr Opfer.', montag: 'Ich komme. Jede verdammte Woche.',
+    tuersteher: 'Du kommst hier nicht rein.', koch: 'Heute auf der Karte: du.', polizist: 'Ausweis. Und dann Fresse.',
+    hexe: 'Na, mein Hübscher? Komm näher.', chef: 'Überstunden. Unbezahlt. Für immer.', inquisitor: 'Beichte. Es wird wehtun.',
+  };
+  const EPITAPHS = {
+    lukas: ['Starb, wie er lebte: breit.', 'Neutral bis zum Schluss. Hat ihm einen Scheiss genützt.'],
+    jan: ['Sein letztes Wort: „Prost.“', 'Die Leber hat länger durchgehalten als erwartet.'],
+    felix: ['Pünktlich gestorben. Immerhin.', 'Wurde übersehen. Diesmal von der Rettung.'],
+    jason: ['Fatal Error. Kein Backup.', 'Hat es aus-, aber nicht wieder eingeschaltet.'],
+    brian: ['Hinterlässt eine Büchse und sehr viele enttäuschte Mütter.', 'Sein Browserverlauf wurde leider nicht gelöscht.'],
+  };
+
+  return { QUIPS, TAUNTS, EPITAPHS, EVENTS, CHARACTERS, CARDS, CARD_LIST, RELICS, ENEMIES, ACTS, FLOORS_PER_ACT, STATUS };
 })();
 
 if (typeof module !== 'undefined') module.exports = Data;
