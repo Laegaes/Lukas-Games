@@ -85,7 +85,7 @@ const Data = (() => {
     c('f_ordnung', 'Ordnung muss sein', 'felix', 'rare', 'power', [3, 2], [{ k: 'power', p: 'energyPerTurn', v: 1 }]),
 
     // Jason
-    c('s_bug', 'Skarabäus', 'jason', 'start', 'skill', 1, [{ k: 'foe', s: 'bug', v: [4, 6] }], T),
+    c('s_bug', 'Skarabäus', 'jason', 'start', 'skill', 1, [{ k: 'foe', s: 'bug', v: [5, 8] }], T),
     c('s_debug', 'Fehlersuche', 'jason', 'start', 'atk', 1, [{ k: 'dmg', v: [6, 8] }, { k: 'draw', v: 1 }], T),
     c('s_firewall', 'Feuerwall', 'jason', 'common', 'skill', 1, [{ k: 'block', v: [8, 11] }]),
     c('s_ctrlz', 'Zeit zurückdrehen', 'jason', 'common', 'skill', 1, [{ k: 'block', v: [5, 7] }, { k: 'draw', v: [1, 2] }]),
@@ -150,6 +150,42 @@ const Data = (() => {
     c('n_arschtritt', 'Arschtritt', 'neutral', 'uncommon', 'atk', 2, [{ k: 'dmg', v: [15, 20] }, { k: 'draw', v: 1 }], T),
     c('n_nippel', 'Nippelzwirbler', 'neutral', 'uncommon', 'skill', 1, [{ k: 'foe', s: 'weak', v: [2, 3] }, { k: 'foe', s: 'vuln', v: [2, 3] }], T),
     c('n_tiefschlag', 'Tiefschlag', 'neutral', 'rare', 'atk', 2, [{ k: 'dmg', v: [12, 16] }, { k: 'foe', s: 'weak', v: 3 }], T),
+    // Deck-Typen: Karten, die sich gegenseitig stark machen
+    // Lukas – Block-Festung und Wut
+    c('l_schildstoss', 'Schildstoss', 'lukas', 'common', 'atk', 1, [{ k: 'dmgFromBlock' }], T),
+    c('l_eidgenosse', 'Eidgenosse', 'lukas', 'uncommon', 'skill', 1, [{ k: 'block', v: [8, 11] }, { k: 'self', s: 'str', v: 1 }]),
+    c('l_stachel', 'Stacheldraht', 'lukas', 'uncommon', 'power', 1, [{ k: 'power', p: 'thorns', v: [3, 5] }]),
+    c('l_urschrei', 'Urschrei', 'lukas', 'uncommon', 'skill', 0, [{ k: 'self', s: 'str', v: [2, 3] }, { k: 'selfDmg', v: 3 }], X),
+    c('l_hammer', 'Vorschlaghammer', 'lukas', 'uncommon', 'atk', 3, [{ k: 'dmg', v: [26, 34] }], T),
+    c('l_barrikade', 'Barrikade', 'lukas', 'rare', 'power', [2, 1], [{ k: 'power', p: 'keepBlock', v: 1 }]),
+    // Jan – Promille stapeln und ausgeben
+    c('j_sliwo', 'Sliwowitz', 'jan', 'common', 'skill', 1, [{ k: 'self', s: 'prom', v: [3, 4] }]),
+    c('j_kater', 'Katerfrühstück', 'jan', 'common', 'skill', 1, [{ k: 'heal', v: [3, 4] }, { k: 'block', v: [5, 7] }]),
+    c('j_kampftrinker', 'Kampftrinker', 'jan', 'uncommon', 'atk', 2, [{ k: 'dmgAllPerProm', v: [3, 4] }]),
+    c('j_trinkspruch', 'Trinkspruch', 'jan', 'uncommon', 'power', 1, [{ k: 'power', p: 'onSkillBlock', v: [2, 3] }]),
+    c('j_pegel', 'Pegel halten', 'jan', 'rare', 'power', [2, 1], [{ k: 'power', p: 'promKeep', v: 1 }]),
+    c('j_filmriss', 'Filmriss', 'jan', 'rare', 'skill', 1, [{ k: 'doubleProm' }, { k: 'selfDmg', v: [4, 2] }], X),
+    // Felix – viele billige Karten pro Zug
+    c('f_nadel', 'Nadelstich', 'felix', 'common', 'atk', 0, [{ k: 'dmg', v: [3, 4] }, { k: 'draw', v: 1 }], T),
+    c('f_reflex', 'Reflexe', 'felix', 'common', 'skill', 0, [{ k: 'block', v: [3, 5] }]),
+    c('f_endspurt', 'Endspurt', 'felix', 'uncommon', 'atk', 1, [{ k: 'dmg', v: [5, 7], n: 2 }], T),
+    c('f_uhr', 'Taschenuhr', 'felix', 'uncommon', 'skill', 1, [{ k: 'energy', v: 1 }, { k: 'draw', v: [2, 3] }]),
+    c('f_akkord', 'Akkordarbeit', 'felix', 'rare', 'power', 1, [{ k: 'power', p: 'onPlayDmg', v: [2, 3] }]),
+    c('f_finale', 'Grosses Finale', 'felix', 'rare', 'atk', 2, [{ k: 'dmgPerPlayed', v: [6, 10], per: 5 }], T),
+    // Jason – Käfer züchten
+    c('s_larven', 'Larven', 'jason', 'common', 'skill', 0, [{ k: 'foe', s: 'bug', v: [2, 3] }], T),
+    c('s_schadcode', 'Schadcode', 'jason', 'common', 'atk', 1, [{ k: 'dmg', v: [5, 7] }, { k: 'foe', s: 'bug', v: [2, 3] }], T),
+    c('s_kokon', 'Kokon', 'jason', 'common', 'skill', 1, [{ k: 'block', v: [6, 8] }, { k: 'foe', s: 'bug', v: [2, 3] }], T),
+    c('s_infektion', 'Infektion', 'jason', 'uncommon', 'power', 1, [{ k: 'power', p: 'bugBonus', v: [1, 2] }]),
+    c('s_schwarmangriff', 'Schwarmangriff', 'jason', 'uncommon', 'atk', 1, [{ k: 'dmgPerBug', v: [1, 1.5] }], T),
+    c('s_metamorph', 'Metamorphose', 'jason', 'rare', 'power', [2, 1], [{ k: 'power', p: 'bugKeep', v: 1 }]),
+    // Brian – Angeschlagen ausnutzen, grosse Einzeltreffer
+    c('b_markieren', 'Markieren', 'brian', 'common', 'skill', 0, [{ k: 'foe', s: 'vuln', v: [2, 3] }], T),
+    c('b_bourbon', 'Bourbon', 'brian', 'uncommon', 'skill', 0, [{ k: 'self', s: 'str', v: [1, 2] }, { k: 'selfDmg', v: 2 }], X),
+    c('b_kopfgeld', 'Kopfgeld', 'brian', 'uncommon', 'atk', 1, [{ k: 'dmg', v: [9, 12] }, { k: 'goldOnKill', v: [12, 18] }], T),
+    c('b_nachladen', 'Nachladen', 'brian', 'uncommon', 'skill', [1, 0], [{ k: 'doubleNext' }]),
+    c('b_sperrfeuer', 'Sperrfeuer', 'brian', 'rare', 'atk', 2, [{ k: 'dmgAll', v: [7, 9] }, { k: 'foeAll', s: 'vuln', v: 1 }]),
+    c('b_zielfernrohr', 'Zielfernrohr', 'brian', 'rare', 'power', 1, [{ k: 'power', p: 'vulnBonus', v: 1 }]),
   ];
   const CARDS = Object.fromEntries(CARD_LIST.map((x) => [x.id, x]));
 
@@ -158,7 +194,7 @@ const Data = (() => {
     sackmesser: { name: 'Sackmesser', icon: 'knife', color: '#d94b3d', desc: 'Zugbeginn: 3 Block.', starter: true },
     bierkrug: { name: 'Ewiger Humpen', icon: 'mug', color: '#f2b63c', desc: 'Zugbeginn: 1 Promille.', starter: true },
     terminkalender: { name: 'Stundenglas', icon: 'hourglass', color: '#8fd0ff', desc: 'Die erste Karte jedes Zuges kostet 0.', starter: true },
-    laptop: { name: 'Runentafel', icon: 'rune', color: '#7ee0a0', desc: 'Kampfbeginn: 3 Käfer auf alle Gegner.', starter: true },
+    laptop: { name: 'Runentafel', icon: 'rune', color: '#7ee0a0', desc: 'Kampfbeginn: 4 Käfer auf alle Gegner.', starter: true },
     truckerkappe: { name: 'Jägerhut', icon: 'hat', color: '#c98a4b', desc: 'Nach jedem Kampf: heile 6 LP.', starter: true },
     // Allgemein
     bierdeckel: { name: 'Holzschild', icon: 'shield', color: '#b98552', desc: 'Kampfbeginn: 6 Block.' },
@@ -175,7 +211,13 @@ const Data = (() => {
     dornenweste: { name: 'Dornenweste', icon: 'crack', color: '#9ad06a', desc: 'Wer dich trifft, verliert 3 LP pro Treffer.' },
     feilscher: { name: 'Feilscherbörse', icon: 'bag', color: '#e9b44c', desc: 'Beim Händler ist alles 20 % billiger.' },
     proviant: { name: 'Proviant', icon: 'camp', color: '#ff9d3c', desc: 'Ausruhen heilt 15 LP mehr.' },
-    krone: { name: 'Verfluchte Krone', icon: 'crown', color: '#c79bff', desc: 'Jeden Zug +1 Energie, aber 1 Karte weniger.' },
+    // Boss-Artefakte: nur als Wahl zu Beginn von Akt 2 und 3
+    krone: { name: 'Verfluchte Krone', icon: 'crown', color: '#c79bff', boss: true, desc: 'Jeden Zug +1 Energie, aber 1 Karte weniger.' },
+    fass: { name: 'Bodenloses Fass', icon: 'mug', color: '#f2b63c', boss: true, desc: 'Jeden Zug +1 Energie, aber an Rastplätzen kannst du nicht mehr heilen.' },
+    kette: { name: 'Protzige Goldkette', icon: 'coin', color: '#ffd04a', boss: true, desc: 'Jeden Zug +1 Energie, aber Kämpfe bringen kein Gold mehr.' },
+    herz: { name: 'Trollherz', icon: 'heart', color: '#e0465a', boss: true, desc: '+25 maximale LP und volle Heilung.' },
+    kompendium: { name: 'Verbotenes Kompendium', icon: 'book', color: '#9aa7ff', boss: true, desc: 'Jeden Zug 2 Karten mehr, aber du beginnst jeden Kampf 2 Züge angeschlagen.' },
+    hammer: { name: 'Runenhammer', icon: 'star', color: '#ffb03c', boss: true, desc: 'Alle deine Hiebe und Deckungen werden sofort verbessert.' },
     phoenix: { name: 'Phönixfeder', icon: 'flame', color: '#ffb03c', desc: 'Einmal pro Lauf: statt zu sterben, stehst du mit 30 % LP wieder auf.' },
     banner: { name: 'Kriegsbanner', icon: 'star', color: '#ff7a5a', desc: 'Nach jedem Elite- und Bosskampf: +5 maximale LP.' },
     kelch: { name: 'Blutkelch', icon: 'heart', color: '#e0465a', desc: 'Jeder besiegte Gegner heilt dich um 2 LP.' },
@@ -227,7 +269,7 @@ const Data = (() => {
       encounters: [['wecker', 'pendler'], ['beamter'], ['pendler', 'pendler', 'pendler'], ['mailflut', 'pendler'], ['beamter', 'pendler'], ['wecker', 'mailflut'], ['gargoyle', 'pendler'], ['gargoyle', 'gargoyle']],
     },
   ];
-  const FLOORS_PER_ACT = 7;
+  const FLOORS_PER_ACT = 16; // 15 Räume plus Boss
 
   const STATUS = {
     str: { name: 'Wut', icon: 'flame', color: '#ff7a3d', desc: '+1 Schaden pro Angriff je Stapel.' },
@@ -365,7 +407,28 @@ const Data = (() => {
     brian: ['Hinterlässt eine Büchse und sehr viele enttäuschte Mütter.', 'Sein Browserverlauf wurde leider nicht gelöscht.'],
   };
 
-  return { QUIPS, TAUNTS, EPITAPHS, EVENTS, CHARACTERS, CARDS, CARD_LIST, RELICS, ENEMIES, ACTS, FLOORS_PER_ACT, STATUS };
+  const POTIONS = {
+    heil: { name: 'Heiltrank', color: '#e0465a', desc: 'Heile 15 LP. Geht auch ausserhalb von Kämpfen.', anytime: true, ops: [{ k: 'heal', v: 15 }] },
+    feuer: { name: 'Feuerwasser', color: '#ff7a2a', desc: '10 Schaden an ALLEN Gegnern.', ops: [{ k: 'dmgAll', v: 10 }] },
+    panzer: { name: 'Panzertrank', color: '#5b9bd5', desc: '12 Block.', ops: [{ k: 'block', v: 12 }] },
+    kraft: { name: 'Krafttrunk', color: '#ff5a3a', desc: '+2 Wut für diesen Kampf.', ops: [{ k: 'self', s: 'str', v: 2 }] },
+    wach: { name: 'Wachmacher', color: '#f2d21d', desc: '+2 Energie.', ops: [{ k: 'energy', v: 2 }] },
+    weisheit: { name: 'Trank der Einsicht', color: '#b98cff', desc: 'Ziehe 3 Karten.', ops: [{ k: 'draw', v: 3 }] },
+    schlaf: { name: 'Schlummertrunk', color: '#9fb4ff', desc: '3 Müde auf ALLE Gegner.', ops: [{ k: 'foeAll', s: 'weak', v: 3 }] },
+    kaefer: { name: 'Käferglas', color: '#8fd14f', desc: '6 Käfer auf ALLE Gegner.', ops: [{ k: 'foeAll', s: 'bug', v: 6 }] },
+  };
+  // Gaben zum Start eines Laufs: drei davon stehen zur Wahl
+  const BOONS = [
+    { label: 'Deftige Brotzeit', hint: '+8 maximale LP', ops: [{ k: 'maxHp', v: 8 }] },
+    { label: 'Prall gefüllter Beutel', hint: '+100 Gold', ops: [{ k: 'gold', v: 100 }] },
+    { label: 'Ein guter Rat', hint: 'Verbessere 2 zufällige Karten', ops: [{ k: 'upgrade', v: 2 }] },
+    { label: 'Ballast abwerfen', hint: 'Entferne 2 zufällige Hiebe oder Deckungen', ops: [{ k: 'removeBasic' }, { k: 'removeBasic' }] },
+    { label: 'Ein Geheimtipp', hint: 'Erhalte eine seltene Karte', ops: [{ k: 'card', rarity: 'rare' }] },
+    { label: 'Das Zeug unterm Tresen', hint: '−7 LP: erhalte ein Artefakt', hp: 7, ops: [{ k: 'relic' }] },
+    { label: 'Zwei alte Rezepte', hint: 'Erhalte 2 ungewöhnliche Karten', ops: [{ k: 'card', rarity: 'uncommon' }, { k: 'card', rarity: 'uncommon' }] },
+  ];
+
+  return { POTIONS, BOONS, QUIPS, TAUNTS, EPITAPHS, EVENTS, CHARACTERS, CARDS, CARD_LIST, RELICS, ENEMIES, ACTS, FLOORS_PER_ACT, STATUS };
 })();
 
 if (typeof module !== 'undefined') module.exports = Data;

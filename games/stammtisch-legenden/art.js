@@ -357,5 +357,18 @@ const Art = (() => {
     return s + '<rect y="640" width="1600" height="260" fill="url(#floor)"/></svg>';
   }
 
-  return { icon, hero, heroHeight, monster, scene, file };
+  // ---------- Symbole der Reisekarte: mehrfarbig, mit Tuschekontur ----------
+  const MAP_ICONS = {
+    fight: '<path d="M11 17 L6 4 L19 11 Z M37 17 L42 4 L29 11 Z" fill="#efe2c4"/><circle cx="24" cy="27" r="16" fill="#c0442f"/><circle cx="18" cy="26" r="3.200" fill="#fff"/><circle cx="30" cy="26" r="3.200" fill="#fff"/><path d="M12 19 l9 4 M36 19 l-9 4" fill="none"/><path d="M15 33 h18 l-3 6 l-3 -5 l-3 5 l-3 -5 l-3 5 z" fill="#fff"/>',
+    elite: '<path d="M24 1 q7 6 3 12 q-3 -1 -3 -5 q-4 3 -3 7 q-6 -6 3 -14 z" fill="#ff8a2a"/><path d="M11 20 Q2 12 6 2 Q10 10 19 12 Z M37 20 Q46 12 42 2 Q38 10 29 12 Z" fill="#efe2c4"/><circle cx="24" cy="29" r="16" fill="#7a3fa0"/><circle cx="18" cy="28" r="3.400" fill="#ffd84a"/><circle cx="30" cy="28" r="3.400" fill="#ffd84a"/><path d="M12 21 l9 4 M36 21 l-9 4" fill="none"/><path d="M15 35 h18 l-3 6 l-3 -5 l-3 5 l-3 -5 l-3 5 z" fill="#fff"/>',
+    boss: '<path d="M10 15 L7 2 l9 7 l8 -9 l8 9 l9 -7 l-3 13 z" fill="#f2b21d"/><path d="M24 13 a15 13 0 0 1 15 13 c0 5 -2 8 -5 10 v6 h-20 v-6 c-3 -2 -5 -5 -5 -10 a15 13 0 0 1 15 -13 z" fill="#f3ead2"/><ellipse cx="17.500" cy="26" rx="4" ry="5" fill="#17100b"/><ellipse cx="30.500" cy="26" rx="4" ry="5" fill="#17100b"/><path d="M24 30 l2.500 5 h-5 z" fill="#17100b"/><path d="M19 37 v5 M24 37 v5 M29 37 v5" fill="none"/>',
+    rest: '<path d="M24 3 c3 8 13 11 13 21 a13 13 0 0 1 -26 0 c0 -6 4 -8 5 -14 c3 2 5 5 5 8 c3 -4 4 -9 3 -15 z" fill="#ff7a2a"/><path d="M24 20 c2 4 7 5 7 10 a7 7 0 0 1 -14 0 c0 -3 3 -5 7 -10 z" fill="#ffd84a"/><path d="M6 44 l34 -9 l2 6 l-34 9 z M42 44 l-34 -9 l-2 6 l34 9 z" fill="#8a5a2e"/>',
+    shop: '<path d="M17 14 q7 4 14 0 l3 -9 q-5 3 -10 0 q-5 3 -10 0 z" fill="#c9a05a"/><path d="M17 14 q-12 9 -10 22 q1 9 17 9 q16 0 17 -9 q2 -13 -10 -22 q-7 4 -14 0 z" fill="#d9b06a"/><circle cx="24" cy="30" r="8" fill="#f2c21d"/><path d="M24 25 v10 M21 28 h5 a2 2 0 0 1 0 4 h-4" fill="none"/>',
+    treasure: '<path d="M5 23 a9 11 0 0 1 9 -11 h20 a9 11 0 0 1 9 11 v2 H5 z" fill="#8a5a2e"/><rect x="5" y="25" width="38" height="17" fill="#a56a35"/><rect x="19" y="12" width="10" height="30" fill="#f2c21d"/><circle cx="24" cy="27" r="4" fill="#efe2c4"/>',
+    event: '<path d="M14 16 a10 10 0 1 1 15 9 q-3 2 -3 6 h-7 q0 -7 5 -10 a3.500 3.500 0 1 0 -4 -5 z" fill="#f2c21d"/><circle cx="22.500" cy="39" r="4.500" fill="#f2c21d"/>',
+  };
+  const mapIcon = (type) => `<svg class="mapic" viewBox="-2 -2 52 52" stroke="#17100b" stroke-width="2.800" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${MAP_ICONS[type]}</svg>`;
+  const potionIcon = (color) => `<svg class="mapic" viewBox="0 0 24 24" stroke="#17100b" stroke-width="1.600" stroke-linejoin="round" aria-hidden="true"><path d="M9.500 2.500 h5 v2 h-1 v4 l4.300 7.600 A3 3 0 0 1 15.200 20.500 h-6.400 A3 3 0 0 1 6.200 16.100 L10.500 8.500 v-4 h-1 z" fill="#efe9dc"/><path d="M8.300 13.500 h7.400 l1.600 2.800 a2.200 2.200 0 0 1 -1.900 3.300 h-6.800 a2.200 2.200 0 0 1 -1.900 -3.300 z" fill="${color}"/><rect x="9" y="1.500" width="6" height="2.200" rx="0.6" fill="#a56a35"/></svg>`;
+
+  return { icon, mapIcon, potionIcon, hero, heroHeight, monster, scene, file };
 })();

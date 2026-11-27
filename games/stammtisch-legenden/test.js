@@ -59,6 +59,7 @@ function checkZones(run, expected) {
 }
 function playRun(charId, seed, trace, level = 0) {
   const run = E.newRun(charId, seed, level);
+  E.startChoice(run, 'start');
   let actions = 0;
   while (run.phase !== 'dead' && run.phase !== 'won') {
     assert.ok(actions++ < 20000, 'Endlosschleife');
@@ -73,6 +74,7 @@ function playRun(charId, seed, trace, level = 0) {
     } else if (run.phase === 'combat') {
       const c = run.combat;
       const total = run.deck.length;
+      if (run.potions.length && (run.hp < run.maxHp * 0.5 || c.type !== 'fight')) E.usePotion(run, 0);
       for (let guard = 0; guard < 60 && run.phase === 'combat'; guard++) {
         let best = -1, bestScore = 0;
         c.hand.forEach((card, i) => {
@@ -92,16 +94,18 @@ function playRun(charId, seed, trace, level = 0) {
       E.takeReward(run, !cards.length || run.deck.length > 22 ? null : Math.max(0, i));
     } else if (run.phase === 'rest') {
       const card = run.deck.find((x) => !x.up && D.CARDS[x.id].rarity !== 'start') || run.deck.find((x) => !x.up);
-      if (run.hp < run.maxHp * 0.6 || !card) E.restHeal(run); else E.restUpgrade(run, card.uid);
+      if (!((run.hp < run.maxHp * 0.6 || !card) && E.restHeal(run)) && !(card && E.restUpgrade(run, card.uid))) E.restLeave(run);
     } else if (run.phase === 'event') {
       const ev = E.eventDef(run);
-      const i = ev.choices.findIndex((ch) => E.eventChoiceOk(run, ch) && !(ch.hp && run.hp < 25));
-      assert.ok(E.chooseEvent(run, i >= 0 ? i : ev.choices.length - 1), 'Ereignis ' + ev.id);
+      let i = ev.choices.findIndex((ch) => E.eventChoiceOk(run, ch) && !(ch.hp && run.hp < 25));
+      if (i < 0) i = ev.choices.findIndex((ch) => E.eventChoiceOk(run, ch));
+      assert.ok(E.chooseEvent(run, i), 'Ereignis ' + ev.title);
       assert.ok(!E.chooseEvent(run, 0), 'Ereignis nur einmal wählbar');
       assert.ok(run.event.lines.length > 0);
       assert.ok(E.leaveEvent(run));
     } else if (run.phase === 'shop') {
       E.buyRelic(run);
+      E.buyPotion(run, 0);
       const hieb = run.deck.find((x) => x.id === 'hieb');
       if (hieb) E.removeCard(run, hieb.uid);
       run.shop.cards.forEach((_, i) => E.buyCard(run, i));
@@ -194,14 +198,16 @@ for (let i = 0; i < 300; i++) {
   for (run.act = 0; run.act < D.ACTS.length; run.act++) {
     const rows = E.actMap(run).rows;
     assert.strictEqual(rows.length, D.FLOORS_PER_ACT);
-    assert.deepStrictEqual(rows[6].map((n) => n.type), ['boss']);
+    const LAST = D.FLOORS_PER_ACT - 1;
+    assert.deepStrictEqual(rows[LAST].map((n) => n.type), ['boss']);
+    assert.ok(rows[8].every((n) => n.type === 'treasure'));
     assert.ok(rows[0].every((n) => n.type === 'fight'));
-    assert.ok(rows[5].some((n) => n.type === 'rest'));
+    assert.ok(rows[LAST - 1].every((n) => n.type === 'rest'));
     rows.forEach((row, f) => {
-      row.forEach((node) => { if (f < 6) { assert.ok(node.next.length > 0); node.next.forEach((j) => assert.ok(rows[f + 1][j])); } });
+      row.forEach((node) => { if (f < LAST) { assert.ok(node.next.length > 0); node.next.forEach((j) => assert.ok(rows[f + 1][j])); } });
       if (f > 0) row.forEach((_, j) => assert.ok(rows[f - 1].some((n) => n.next.includes(j)), 'unerreichbare Station'));
       // keine Kreuzungen: Ziele wachsen von links nach rechts
-      for (let a = 0; a + 1 < row.length && f < 6; a++) assert.ok(Math.max(...row[a].next) <= Math.min(...row[a + 1].next) + 0, 'Wege kreuzen sich');
+      for (let a = 0; a + 1 < row.length && f < LAST; a++) assert.ok(Math.max(...row[a].next) <= Math.min(...row[a + 1].next) + 0, 'Wege kreuzen sich');
     });
   }
 }
@@ -228,13 +234,13 @@ for (let i = 0; i < 300; i++) {
 }
 
 // --- Balance: Bot spielt N Läufe je Charakter
-const N = 300;
+const N = Number(process.env.SL_N || 300);
 console.log(`Bot-Simulation, ${N} Läufe je Charakter:`);
 for (const id of Object.keys(D.CHARACTERS)) {
   let wins = 0, floors = 0, act1 = 0;
   for (let i = 0; i < N; i++) {
     const run = playRun(id, 'sim-' + i);
-    if (run.phase === 'won') { wins++; floors += 21; act1++; } else { floors += E.floorNumber(run); if (run.act > 0) act1++; }
+    if (run.phase === 'won') { wins++; floors += 48; act1++; } else { floors += E.floorNumber(run); if (run.act > 0) act1++; }
   }
   console.log(`  ${id.padEnd(6)} Siege ${(100 * wins / N).toFixed(0).padStart(3)} %  Akt 1 geschafft ${(100 * act1 / N).toFixed(0).padStart(3)} %  Ø Etappe ${(floors / N).toFixed(1)}`);
   assert.ok(act1 > 0, id + ' kommt nie über Akt 1');
@@ -245,3 +251,30 @@ for (const id of Object.keys(D.CHARACTERS)) {
   console.log('  felix auf Fluchstufe 5: Siege ' + wins + ' %');
 }
 console.log('ALLE TESTS OK');
+
+// --- Auswahl zum Start und zu Aktbeginn, Tränke
+{
+  const run = E.newRun('jan', 'boon');
+  assert.ok(E.startChoice(run, 'start'));
+  assert.strictEqual(run.phase, 'event');
+  assert.strictEqual(E.eventDef(run).choices.length, 3);
+  const back = E.loadRun(E.serialize(run));
+  assert.strictEqual(back.phase, 'event', 'offene Auswahl überlebt das Speichern');
+  assert.deepStrictEqual(E.eventDef(back).choices.map((x) => x.label), E.eventDef(run).choices.map((x) => x.label));
+  const i = E.eventDef(run).choices.findIndex((ch) => E.eventChoiceOk(run, ch));
+  assert.ok(E.chooseEvent(run, i));
+  assert.strictEqual(E.loadRun(E.serialize(run)).phase, 'map', 'getroffene Wahl wird nicht erneut angeboten');
+  assert.ok(E.leaveEvent(run));
+  assert.deepStrictEqual([run.phase, run.floor], ['map', 0]);
+  run.potions = ['heil', 'feuer'];
+  run.hp = 20;
+  assert.ok(E.usePotion(run, 0), 'Heiltrank geht auf der Karte');
+  assert.strictEqual(run.hp, 35);
+  assert.ok(!E.usePotion(run, 0), 'Feuerwasser nur im Kampf');
+  E.chooseNode(run, 0);
+  const hp = run.combat.enemies.map((e) => e.hp);
+  assert.ok(E.usePotion(run, 0));
+  assert.ok(run.combat.enemies.every((e, k) => e.hp === Math.max(0, hp[k] - 10)));
+  assert.strictEqual(run.potions.length, 0);
+}
+console.log('AUSWAHL UND TRÄNKE OK');

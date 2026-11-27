@@ -51,7 +51,7 @@
   }
   // Der Lauf wird nur zwischen den Etappen gesichert; ein Tod löscht ihn (Permadeath).
   function afterAction(wasCombat) {
-    if (run && run.phase === 'map') store(RUN_KEY, E.serialize(run));
+    if (run && (run.phase === 'map' || (run.phase === 'event' && run.event && run.event.stay))) store(RUN_KEY, E.serialize(run));
     if (run && (run.phase === 'dead' || run.phase === 'won') && !run.counted) {
       run.counted = true;
       store(RUN_KEY, null);
@@ -65,7 +65,7 @@
     }
     if (wasCombat && run && run.combat && run.phase !== 'combat') {
       ending = true; // Todesstoss noch ausspielen
-      setTimeout(() => { ending = false; announce(true); render(); }, 1100 * speed());
+      setTimeout(() => { ending = false; announce(true); render(); }, 1500 * speed());
     } else if (!wasCombat) announce(false);
     render();
   }
@@ -162,9 +162,15 @@
       <span class="who">${ch.name} · ${ch.title}</span>
       <span class="stat">${A.icon('heart', '#ff6a5a')} ${run.hp}/${run.maxHp}</span>
       <span class="stat">${A.icon('coin', '#ffd04a')} ${run.gold}</span>
-      <span class="muted small">Akt ${run.act + 1} · ${D.ACTS[run.act].name} · Etappe ${run.floor + 1}/${D.FLOORS_PER_ACT}</span>
+      <span class="muted small">Akt ${run.act + 1} · ${D.ACTS[run.act].name} · Raum ${run.floor + 1}/${D.FLOORS_PER_ACT}</span>
       ${run.level ? `<span class="tag" data-tip="${levelText(run.level)}">${A.icon('skull', '#c79bff')}${run.level}</span>` : ''}
       <span class="relics">${run.relics.map((id) => relicHtml(id)).join('')}</span>
+      <span class="potions">${Array.from({ length: E.POTION_SLOTS }, (_, i) => {
+        const def = D.POTIONS[run.potions[i]];
+        if (!def) return '<span class="potion empty" data-tip="Leerer Trankplatz"></span>';
+        const ok = E.canUsePotion(run, i) && !ending && !busy;
+        return `<button class="potion ${ok ? '' : 'off'}" data-a="potion" data-i="${i}" data-tip="${def.name}: ${def.desc}${ok ? ' (Klick: trinken)' : ''}">${A.potionIcon(def.color)}</button>`;
+      }).join('')}</span>
       <span class="spacer"></span>
       <button class="btn" data-a="modal" data-m="deck">Deck (${run.deck.length})</button>
       <button class="btn" data-a="modal" data-m="settings">Optionen</button>
@@ -226,14 +232,14 @@
       const sub = node.enc ? node.enc.map((id) => D.ENEMIES[id].name).join(', ') : NODE_SUB[node.type];
       const cls = done ? 'done' : optIdx >= 0 ? 'avail' : f < run.floor ? 'missed' : 'later';
       nodes += `<button class="mnode ${cls} ${node.type}" style="left:${node.x * 100}%;bottom:${((f + 0.5) / rows.length) * 100}%;--c:${col}"
-        ${optIdx >= 0 ? `data-a="node" data-i="${optIdx}"` : 'disabled'} data-tip="${title}: ${sub}${node.type === 'elite' ? ' · Belohnung: Artefakt' : ''}">${done ? '✓' : A.icon(ic)}</button>`;
+        ${optIdx >= 0 ? `data-a="node" data-i="${optIdx}"` : 'disabled'} data-tip="${title}: ${sub}${node.type === 'elite' ? ' · Belohnung: Artefakt' : ''}">${A.mapIcon(node.type)}${done ? '<i class="tick">✓</i>' : ''}</button>`;
     }));
     const acts = D.ACTS.map((a, i) => `<span class="${i === run.act ? 'now' : i < run.act ? 'past' : ''}">${i + 1}. ${a.name}</span>`).join('<i>›</i>');
-    const legend = Object.values(NODE).map(([ic, title, col]) => `<span style="color:${col}">${A.icon(ic)}</span> ${title}`).join(' &nbsp; ');
+    const legend = Object.entries(NODE).map(([type, [, title]]) => `<span class="leg">${A.mapIcon(type)} ${title}</span>`).join('');
     return `<div class="screen"><div class="parchment mapsheet">
       <div class="acts">${acts}</div>
       <h2>Akt ${run.act + 1} – ${D.ACTS[run.act].name}</h2><div class="lead">Wähle deinen Weg nach oben · Etappe ${run.floor + 1} von ${rows.length}</div>
-      <div class="actmap" style="height:${rows.length * 86}px">
+      <div class="actmap" style="height:${rows.length * 82}px">
         <svg viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${nodes}
       </div>
       <div class="legend">${legend}</div></div></div>`;
@@ -316,6 +322,7 @@
     const lines = [`${A.icon('coin', '#ffd04a')} +${rw.gold} Gold`];
     if (rw.healed) lines.push(`${A.icon('heart', '#ff6a5a')} +${rw.healed} LP geheilt`);
     if (rw.relic) lines.push('Neues Artefakt: ' + relicLine(rw.relic));
+    if (rw.potion) lines.push(`Trank gefunden: <span class="potion inline">${A.potionIcon(D.POTIONS[rw.potion].color)}</span><b>${D.POTIONS[rw.potion].name}</b> – ${D.POTIONS[rw.potion].desc}`);
     const cards = rw.cards.map((id, i) => cardHtml({ id, up: false }, { attrs: `data-a="reward" data-i="${i}"`, cls: 'rise', style: `--i:${i}` })).join('');
     return `<div class="screen"><div class="banner">${rw.title}</div>
       <div class="panel loot">${lines.join('<br>')}</div>
@@ -326,11 +333,11 @@
   function restScreen() {
     return `<div class="screen"><h2>Rast am Lagerfeuer</h2><p class="muted">${profile.settings.crude ? 'Kurz durchatmen, pinkeln, Wunden lecken. Was tust du?' : 'Kurz durchatmen. Was tust du?'}</p>
       <div class="options">
-        <button class="option" data-a="heal" style="--c:#ff6a5a">${A.icon('heart')}<span class="title">Ausruhen</span>
-          <span class="small muted">Heile ${E.restHealAmount(run)} LP</span></button>
+        <button class="option" data-a="heal" style="--c:#ff6a5a" ${E.restHealAmount(run) > 0 ? '' : 'disabled'}>${A.icon('heart')}<span class="title">Ausruhen</span>
+          <span class="small muted">${E.restHealAmount(run) > 0 ? `Heile ${E.restHealAmount(run)} LP` : 'Das Bodenlose Fass lässt dich nicht schlafen'}</span></button>
         <button class="option" data-a="modal" data-m="upgrade" style="--c:#8fe06a">${A.icon('star')}<span class="title">Üben</span>
           <span class="small muted">Verbessere eine Karte dauerhaft</span></button>
-      </div></div>`;
+      </div><button class="btn ghost" data-a="restleave">Ohne Rast weiterziehen</button></div>`;
   }
 
   function eventScreen() {
@@ -354,6 +361,8 @@
     return `<div class="screen"><h2>Fahrender Händler</h2>
       <div class="cards shopcards">${cards || '<span class="muted">Ausverkauft.</span>'}</div>
       <div class="panel">${relic}
+        ${s.potions.map((it, i) => it.sold ? '' : `<div class="shoprow"><span><span class="potion inline">${A.potionIcon(D.POTIONS[it.id].color)}</span><b>${D.POTIONS[it.id].name}</b> – ${D.POTIONS[it.id].desc}</span>
+          <button class="btn" data-a="buypotion" data-i="${i}" ${run.gold < it.price || run.potions.length >= E.POTION_SLOTS ? 'disabled' : ''}>${A.icon('coin', '#ffd04a')} ${it.price}</button></div>`).join('')}
         <div class="shoprow"><span><b>Karte entfernen</b> – ein schlankes Deck zieht seine besten Karten öfter.</span>
           <button class="btn" data-a="modal" data-m="remove" ${s.removed || run.gold < s.removePrice ? 'disabled' : ''}>${s.removed ? 'Erledigt' : A.icon('coin', '#ffd04a') + ' ' + s.removePrice}</button></div>
       </div>
@@ -494,7 +503,7 @@
   }
   // Sprechblase über einer Figur (Helden-Sprüche, Boss-Ansagen)
   const said = {}; // letzter Spruch je Art, damit sich nichts direkt wiederholt
-  function say(who, text, ms = 2300) {
+  function say(who, text, ms = 4200) {
     if (!profile.settings.crude || !text) return;
     setTimeout(() => {
       const el = document.getElementById('u-' + who);
@@ -565,6 +574,7 @@
           floater(el, `+${ev.v} ${D.STATUS[ev.status].name}`, good ? 'buff' : 'debuff', n);
           Sound.play(ev.status === 'bug' ? 'bug' : good ? 'buff' : 'debuff');
         } else if (ev.power) { vfx(el, 'glow purple'); Sound.play('upgrade'); }
+        else if (ev.gold) { floater(el, '+' + ev.gold + ' Gold', 'buff', n); Sound.play('coin'); }
         else if (ev.dmg != null) {
           const special = ev.bug || ev.thorns;
           const attacker = special || ev.src == null ? null : document.getElementById('u-' + ev.src);
@@ -646,13 +656,13 @@
     const step = () => {
       if (!run || !run.combat) { busy = false; return; } // Lauf wurde inzwischen aufgegeben
       const more = E.stepEnemy(run);
-      if (more) { render(); setTimeout(step, 700 * speed()); return; }
+      if (more) { render(); setTimeout(step, 1100 * speed()); return; }
       busy = false;
       if (run.phase === 'combat') { dealing = true; showBanner('Dein Zug'); Sound.play('turn'); }
       afterAction(true);
       dealing = false;
     };
-    setTimeout(step, 750 * speed());
+    setTimeout(step, 950 * speed());
   }
 
   // ---------- Eingaben ----------
@@ -662,6 +672,7 @@
     new: (d) => {
       if (savedRun() && !confirm('Der gespeicherte Lauf geht dabei verloren. Neu starten?')) return;
       run = E.newRun(d.c, Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), level);
+      E.startChoice(run, 'start');
       shownHp.clear();
       afterAction();
     },
@@ -710,7 +721,7 @@
         else {
           const boss = run.combat.enemies.find((e) => D.TAUNTS[e.id]);
           setTimeout(() => quip('start'), 900);
-          if (boss) setTimeout(() => say(boss.key, D.TAUNTS[boss.id], 2600), 2300);
+          if (boss) setTimeout(() => say(boss.key, D.TAUNTS[boss.id], 4500), 3200);
         }
       }
       afterAction();
@@ -735,7 +746,15 @@
     },
     end: () => { if (!locked() && run.phase === 'combat') { peek = null; enemyPhase(); } },
     reward: (d) => { E.takeReward(run, d.i == null ? null : Number(d.i)); afterAction(); },
-    heal: () => { E.restHeal(run); Sound.play('heal'); afterAction(); },
+    heal: () => { if (E.restHeal(run)) Sound.play('heal'); afterAction(); },
+    restleave: () => { E.restLeave(run); afterAction(); },
+    potion: (d) => {
+      const inFight = run.phase === 'combat';
+      if (locked() || !E.usePotion(run, Number(d.i))) return;
+      Sound.play('heal');
+      afterAction(inFight);
+    },
+    buypotion: (d) => { if (E.buyPotion(run, Number(d.i))) Sound.play('coin'); afterAction(); },
     upgrade: (d) => { if (E.restUpgrade(run, Number(d.u))) { modal = null; Sound.play('upgrade'); } afterAction(); },
     event: (d) => { if (E.chooseEvent(run, Number(d.i))) Sound.play('coin'); afterAction(); },
     eventleave: () => { E.leaveEvent(run); afterAction(); },
