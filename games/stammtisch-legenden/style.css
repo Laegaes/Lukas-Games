@@ -793,3 +793,9 @@ body.lowhp::before { content: ""; position: fixed; inset: 0; z-index: 59; pointe
   .mnode.boss { width: 64px; height: 64px; margin: 0 0 -32px -32px; }
   .potion { width: 26px; height: 28px; }
 }
+
+/* Zielpfeil */
+#aim { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 85; pointer-events: none; display: none; overflow: visible; }
+#aim .shaft { fill: none; stroke: var(--ink); stroke-width: 13; stroke-linecap: round; stroke-dasharray: 2 20; }
+#aim .head { fill: var(--red); stroke: var(--ink); stroke-width: 4; stroke-linejoin: round; }
+@media (hover: none) { #aim { display: none !important; } }

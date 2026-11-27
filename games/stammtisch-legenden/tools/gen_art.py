@@ -26,7 +26,8 @@ ASSETS = ROOT / "assets"
 LOOK = (", 2D hand drawn cartoon video game art, thick uneven black ink outlines, flat cel shaded colors with simple hard shadows, "
         "limited muted color palette, simple chunky shapes, slightly crude charming indie game style, no gradients, no photorealism, "
         "no 3d render, no text")
-CHAR_STYLE = "full body cartoon character {facing}, {subject}, standing, single figure, plain flat white background" + LOOK
+CHAR_STYLE = ("full body cartoon character {facing}, {subject}, standing, single figure, chunky cartoon proportions with a big head, "
+              "bright saturated colors, clearly lit, plain flat white background" + LOOK)
 CREATURE_STYLE = "cartoon monster facing left, {subject}, the whole creature visible, single creature, plain flat white background" + LOOK
 CARD_STYLE = "{subject}, large and centered, bright saturated colors, simple flat colored background" + LOOK
 # Karten, deren erstes Bild das Motiv verfehlt hat: anderer Seed

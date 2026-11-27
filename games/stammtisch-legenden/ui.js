@@ -468,6 +468,7 @@
     if (fighting && splats.length) { const arena = app.querySelector('.arena'); if (arena) arena.insertAdjacentHTML('afterbegin', splats.join('')); }
     document.body.classList.toggle('lowhp', fighting && profile.settings.crude && run.hp > 0 && run.hp * 10 < run.maxHp * 3);
     if (fighting) showEvents(run.combat);
+    if (selected != null && fighting) drawAim(mouse[0], mouse[1]); else aim.style.display = 'none';
   }
 
   // ---------- Kampf-Effekte ----------
@@ -636,6 +637,45 @@
     anim.onfinish = () => ghost.remove();
     setTimeout(() => ghost.remove(), 1000); // falls die Animation nie endet (Tab im Hintergrund)
   }
+  // Zugende: die Handkarten fliegen auf den Ablagestapel
+  function discardFly() {
+    const pileEl = app.querySelector('[data-p="discard"]');
+    if (!pileEl) return;
+    const to = pileEl.getBoundingClientRect();
+    app.querySelectorAll('.hand .card').forEach((cardEl, i) => {
+      if (!cardEl.animate) return;
+      const from = cardEl.getBoundingClientRect();
+      const ghost = cardEl.cloneNode(true);
+      ghost.className = ghost.className.replace(/\b(sel|deal|off|peek)\b/g, '') + ' ghost';
+      Object.assign(ghost.style, { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' });
+      document.body.appendChild(ghost);
+      const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
+      const anim = ghost.animate([
+        { transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1 },
+        { transform: `translate(${dx}px, ${dy}px) rotate(${200 + i * 30}deg) scale(0.12)`, opacity: 0.6 },
+      ], { duration: 380 * speed(), delay: i * 45 * speed(), easing: 'ease-in', fill: 'both' });
+      anim.onfinish = () => ghost.remove();
+      setTimeout(() => ghost.remove(), 1500);
+    });
+  }
+  // Zielpfeil von der gewählten Karte zum Mauszeiger
+  const aim = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  aim.setAttribute('id', 'aim');
+  aim.innerHTML = '<path class="shaft"/><path class="head"/>';
+  document.body.appendChild(aim);
+  function drawAim(x, y) {
+    const cardEl = selected != null && app.querySelector(`.hand .card[data-i="${selected}"]`);
+    if (!cardEl) { aim.style.display = 'none'; return; }
+    const r = cardEl.getBoundingClientRect();
+    const x0 = r.left + r.width / 2, y0 = r.top + 6;
+    const cx = x0 + (x - x0) * 0.15, cy = Math.min(y0, y) - 160;
+    const ang = Math.atan2(y - cy, x - cx);
+    aim.style.display = 'block';
+    aim.querySelector('.shaft').setAttribute('d', `M${x0} ${y0} Q${cx} ${cy} ${x - Math.cos(ang) * 16} ${y - Math.sin(ang) * 16}`);
+    aim.querySelector('.head').setAttribute('d', `M${x} ${y} L${x - Math.cos(ang - 0.5) * 30} ${y - Math.sin(ang - 0.5) * 30} L${x - Math.cos(ang + 0.5) * 30} ${y - Math.sin(ang + 0.5) * 30} Z`);
+  }
+  let mouse = [innerWidth / 2, innerHeight / 3];
+  addEventListener('mousemove', (ev) => { mouse = [ev.clientX, ev.clientY]; if (selected != null) drawAim(ev.clientX, ev.clientY); });
   function play(i, targetKey) {
     const c = run.combat;
     const def = D.CARDS[c.hand[i].id];
@@ -744,7 +784,7 @@
       selected = null;
       play(i, Number(d.k));
     },
-    end: () => { if (!locked() && run.phase === 'combat') { peek = null; enemyPhase(); } },
+    end: () => { if (!locked() && run.phase === 'combat') { peek = null; discardFly(); enemyPhase(); } },
     reward: (d) => { E.takeReward(run, d.i == null ? null : Number(d.i)); afterAction(); },
     heal: () => { if (E.restHeal(run)) Sound.play('heal'); afterAction(); },
     restleave: () => { E.restLeave(run); afterAction(); },
