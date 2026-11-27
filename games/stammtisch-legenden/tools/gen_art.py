@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""Erzeugt die gemalte Grafik für Stammtisch-Legenden.
+
+Bilder kommen vom freien Dienst pollinations.ai (Modell "sana"), werden freigestellt
+(rembg), zugeschnitten und als WebP nach assets/ geschrieben. Rohbilder liegen im
+Cache-Ordner und werden nicht erneut geladen.
+
+  python3 tools/gen_art.py --cache /pfad/zum/cache [--only heroes,monsters,bgs,cards] [--ids jan,wirt]
+"""
+import argparse
+import hashlib
+import io
+import json
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+ASSETS = ROOT / "assets"
+
+CHAR_STYLE = ("hand painted dark fantasy game character art, full body from head to boots, {subject}, standing, {facing}, "
+              "rough expressive brush strokes, bold dark outlines, muted earthy colors, dramatic warm rim light, "
+              "plain flat light grey studio background, centered, single figure, no text")
+CARD_STYLE = ("hand painted dark fantasy trading card illustration, {subject}, dynamic close-up composition, rough expressive "
+              "brush strokes, bold dark outlines, muted palette with one strong accent color, dark moody background, no text, no border")
+BG_STYLE = ("wide hand painted background for a dark fantasy card battle game, {subject}, empty flat ground in the lower third, "
+            "no people, no creatures, no text, atmospheric depth, rough painterly brush strokes, muted colors")
+
+# Helden: nur Aussehen, keine Namen. seed wählt die beste von mehreren Varianten.
+HEROES = {
+    "lukas": dict(seed=3, subject="a tall strong broad-shouldered young mountain guardsman, short brown hair, round glasses, calm clever face, red tabard with a white cross over steel plate armor, holding a tall halberd"),
+    "jan": dict(seed=3, subject="a tall pale young man with short straight blond hair, a small blond chin beard, thin rectangular metal glasses, strong build with a slight beer belly, teal functional outdoor softshell jacket with zipper and grey trekking trousers, holding a big wooden beer tankard, cheerful tipsy scholar"),
+    "felix": dict(seed=3, subject="a short small young man with messy bright red hair and round glasses, nimble rogue in a green hooded cloak and leather vest, holding a dagger, mischievous grin"),
+    "jason": dict(seed=3, subject="a tall slim young korean man with short black hair, smart focused face, rune mage in a long dark indigo robe with glowing teal runes, holding a wooden staff with a glowing teal crystal"),
+    "brian": dict(seed=3, subject="a tall rugged frontier hunter with a thick brown beard, wide brimmed leather hat, red plaid shirt and suspenders, holding a blunderbuss gun, cocky smirk"),
+}
+MONSTERS = {
+    "tourist": "a drunk staggering mercenary swordsman with a red nose, dented armor, bottle in one hand and sword in the other",
+    "dart": "a small green goblin with yellow eyes and big ears holding throwing knives, ragged leather vest",
+    "taube": "a large sinister black crow monster with glowing red eyes and half spread wings",
+    "ratte": "a giant mangy sewer rat monster with red eyes and long sharp teeth",
+    "karaoke": "a wailing pale blue ghost bard with a wide open screaming mouth holding a lute",
+    "tuersteher": "a huge muscular grey green ogre bouncer with tusks holding a spiked wooden club",
+    "koch": "a furious fat tavern cook with a bloodstained apron and chef hat swinging a giant meat cleaver",
+    "wirt": "a massive horned demonic innkeeper with a huge black beard, leather apron, glowing red eyes, holding a giant beer keg over his shoulder",
+    "kontrolleur": "a hooded highwayman bandit in a dark green cloak holding a curved sword, yellow eyes glowing in the shadow of the hood",
+    "scooter": "a floating will-o-wisp spirit made of teal ghostly flame with a mischievous glowing face",
+    "musiker": "a mushroom shaman creature with a big purple spotted mushroom cap for a head, small gnarled body, holding a staff with green glow",
+    "waschbaer": "a snarling shadow wolf with dark blue black fur and glowing blue eyes",
+    "baer": "a huge brown cave bear rearing up on its hind legs and roaring",
+    "polizist": "a towering black knight in dark spiked plate armor with a red plume, glowing red visor, holding a sword and a shield",
+    "hexe": "an old green skinned swamp witch with a crooked pointed hat, tattered purple robe, gnarled staff with green glow",
+    "kater": "a gigantic monstrous orange tabby tomcat beast with glowing green eyes, long fangs, arched back and puffed tail, very grumpy",
+    "wecker": "a bronze clockwork golem shaped like a huge bell with a clock face on its chest and hammer arms",
+    "beamter": "a gaunt sinister tax collector in purple robes with small spectacles, holding a very long scroll and a quill, glowing eyes",
+    "pendler": "a hurried hooded messenger running with a leather satchel and a dagger, cloak flying",
+    "mailflut": "a swirling swarm of ghostly flying letters and scrolls forming a screaming face",
+    "gargoyle": "a crouching grey stone gargoyle with bat wings, horns and glowing blue eyes",
+    "chef": "a cruel castle steward lord in dark crimson armor with a golden crown and black beard, pointing a sword forward",
+    "inquisitor": "a tall grand inquisitor in crimson hooded robes with golden armor plates, holding a burning staff",
+    "montag": "a towering dark lord of dawn, shadowy purple skin, black robes with glowing orange trim, a crown shaped like a rising sun, glowing orange eyes, holding a staff",
+}
+BGS = {
+    "bg0": "a torch lit stone tavern cellar with brick arches, wooden barrels and kegs, warm orange light, wooden plank floor",
+    "bg1": "a dark misty night forest with tall pine trees, a big pale full moon, blue moonlight and fireflies, mossy forest ground",
+    "bg2": "the courtyard of a gothic citadel at sunrise, dark towers and battlements against an orange and purple dawn sky, stone tile floor",
+}
+CARDS = {
+    "hieb": "a steel sword slashing diagonally with a bright arc of motion",
+    "deckung": "a battered round wooden shield raised against incoming blows, sparks",
+    "l_praezision": "the spear tip of a halberd thrusting precisely at a glowing weak point",
+    "l_fondue": "a bubbling pot of cheese fondue over a flame with bread on long forks",
+    "l_festung": "a stone fortress on a snowy mountain peak, unbreakable",
+    "l_alphorn": "a huge alpine horn blasting a visible shockwave of sound across a valley",
+    "l_schoggi": "a bar of chocolate with a bite taken, glowing warmly",
+    "l_kraftakt": "a muscular arm flexing with red glowing veins, raw power",
+    "l_hosenlupf": "two wrestlers in a sawdust ring, one throwing the other over his hip",
+    "l_uhrwerk": "intricate brass clockwork gears forming a protective shield",
+    "l_durchblick": "round glasses reflecting a glowing weak spot, analytical gaze",
+    "l_neutral": "a white cross emblem on a red shield standing calm amid a storm of arrows",
+    "l_lawine": "a gigantic avalanche of snow thundering down a mountain",
+    "l_stich": "a halberd thrust combined with a shield block, sparks flying",
+    "l_raclette": "melted raclette cheese scraped onto a plate by a warm fire",
+    "l_schwinger": "a huge wrestler lifting an opponent high overhead about to slam him down",
+    "l_bollwerk": "massive alpine stone ramparts doubling in a mirror like glow",
+    "j_pivo": "a foaming glass mug of golden beer raised in a toast",
+    "j_wissen": "an open ancient book with glowing letters floating out of it",
+    "j_torkel": "a drunken wild swinging punch, blurred double vision",
+    "j_bierbauch": "a big round belly deflecting a sword like a shield",
+    "j_schnaps": "a small bottle of green herbal liquor glowing, corked",
+    "j_knedlik": "round dumplings flying through the air like cannonballs",
+    "j_vortrag": "a tipsy scholar lecturing with a raised finger while listeners fall asleep",
+    "j_bauchklatscher": "a heavy man belly flopping onto an enemy from above",
+    "j_doppelt": "two overlapping ghostly fists punching, double vision effect",
+    "j_philosophie": "a candle lit tavern table with books, beer mugs and a thinking skull",
+    "j_runde": "a tray full of foaming beer mugs carried through a cheering tavern",
+    "j_fass": "a wooden beer barrel being tapped, beer spraying out in golden jets",
+    "j_absacker": "a last small glass on a bar counter at night, cozy glow",
+    "j_schnapsidee": "a glowing lightbulb shaped bottle exploding with a crazy idea",
+    "j_streit": "two scholars hitting each other with heavy books",
+    "j_vollrausch": "a spinning tavern room seen through a haze, swirling golden beer vortex",
+    "f_tritt": "a fast flying kick with motion lines, small boot",
+    "f_wut": "a furious small red haired fighter surrounded by flames of rage",
+    "f_ducken": "a small agile figure ducking under a huge sword swing",
+    "f_schienbein": "a boot kicking an armored shin three times, pain stars",
+    "f_effizienz": "a tidy desk with perfectly ordered scrolls and a ticking pocket watch",
+    "f_weizen": "a tall glass of wheat beer with a thick foam crown",
+    "f_puenktlich": "a golden pocket watch striking exactly twelve, glowing",
+    "f_buero": "a towering stack of stamped paper forms burying a knight",
+    "f_klein": "a tiny warrior landing a giant uppercut on a huge ogre",
+    "f_wirbel": "a spinning whirlwind of daggers and green cloak",
+    "f_plan": "a detailed battle map with pins, strings and a dagger stuck in it",
+    "f_ordnung": "perfectly aligned rows of labelled potion bottles on a shelf, glowing order",
+    "f_konter": "a dagger parrying a sword and striking back in one motion",
+    "f_zettel": "a wooden card index box bursting with flying paper notes",
+    "f_hektik": "hands frantically drawing many cards at once, motion blur",
+    "f_doppel": "two daggers striking at the same moment in an x shape",
+    "s_bug": "a glowing teal scarab beetle crawling into a crack in armor",
+    "s_debug": "a mage inspecting a glowing rune through a magnifying glass, sparks",
+    "s_firewall": "a wall of roaring fire forming a protective barrier",
+    "s_ctrlz": "an hourglass with sand flowing upward, time reversing, teal glow",
+    "s_kimchi": "a clay jar of red kimchi steaming with magical energy",
+    "s_brute": "a giant stone fist smashing through a wooden door",
+    "s_virus": "a cloud of green plague spores spreading between figures",
+    "s_ddos": "a storm of thousands of glowing beetles engulfing a battlefield",
+    "s_phishing": "a glowing fishing hook with a shiny lure dangling in the dark",
+    "s_overclock": "a mage crackling with dangerous teal lightning, overloaded",
+    "s_overflow": "a nest overflowing with hundreds of hatching glowing beetles",
+    "s_botnet": "a web of glowing teal threads connecting many beetles into one mind",
+    "s_panzer": "a suit of armor made of shiny beetle shells",
+    "s_schluepfen": "glowing beetles bursting out of cracking eggs",
+    "s_blitz": "chain lightning arcing between three targets, teal",
+    "s_plage": "a sky darkened by a plague of locusts over a field",
+    "b_flinte": "a blunderbuss gun firing a wide blast of fire and pellets",
+    "b_spruch": "a bearded man winking and tipping his hat with a cheeky grin, hearts floating",
+    "b_truck": "a huge wooden battering ram wagon crashing through a gate",
+    "b_bbq": "a big roast of meat on a spit over a campfire",
+    "b_bart": "a comb and scissors grooming a magnificent thick beard",
+    "b_dosenbier": "a drinking horn overflowing with mead",
+    "b_klebeband": "a wounded arm hastily wrapped in bandages",
+    "b_yeehaw": "a cowboy hat thrown in the air with a triumphant shout, fiery glow",
+    "b_charme": "a bearded hunter holding a red rose with a smug irresistible smile",
+    "b_doppellauf": "a double barreled gun firing both barrels at once, huge muzzle flash",
+    "b_stiernacken": "a bull necked brawler headbutting while bracing behind his shoulder",
+    "b_freiheit": "an eagle soaring over a campfire at sunset, tattered banner flying",
+    "b_falle": "a rusty iron bear trap snapping shut",
+    "b_lasso": "a spinning rope lasso catching a monster",
+    "b_blattschuss": "a bullet hitting the exact center of a glowing target on a beast",
+    "b_feuerwerk": "fireworks exploding in the night sky over a battlefield",
+    "n_rundum": "a warrior spinning with a sword hitting enemies all around",
+    "n_kopfnuss": "a brutal headbutt with stars and cracks",
+    "n_deckel": "a round wooden barrel lid used as an improvised shield",
+    "n_flasche": "a clay jug flying through the air about to shatter on a helmet",
+    "n_espresso": "a small steaming cup of magical black potion, energizing sparks",
+    "n_hilfe": "a red healing potion bottle with a glowing heart inside",
+    "n_luft": "a tired warrior taking a deep breath, wind swirling around him, renewed",
+    "n_schrei": "a warrior roaring a battle cry, visible shockwave",
+    "n_tat": "a desperate bloodied warrior making an all or nothing lunge",
+}
+
+
+def fetch(prompt, width, height, seed, cache, key):
+    raw = cache / f"{key}_{seed}.jpg"
+    if raw.exists() and raw.stat().st_size > 5000:
+        return raw
+    url = "https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt) + "?" + urllib.parse.urlencode(
+        dict(width=width, height=height, seed=seed, nologo="true", model="sana"))
+    for attempt in range(6):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "game-art-pipeline"})
+            with urllib.request.urlopen(req, timeout=120) as r:
+                data = r.read()
+            Image.open(io.BytesIO(data)).verify()
+            raw.write_bytes(data)
+            return raw
+        except Exception as e:  # Dienst drosselt oder hakt: warten und erneut versuchen
+            print(f"  {key}: Versuch {attempt + 1} fehlgeschlagen ({e})", flush=True)
+            time.sleep(8 + attempt * 8)
+    return None
+
+
+def cut_out(raw, out, height, flip, session):
+    from rembg import remove
+    img = remove(Image.open(raw).convert("RGB"), session=session)
+    box = img.getchannel("A").point(lambda a: 255 if a > 24 else 0).getbbox()
+    if box:
+        img = img.crop(box)
+    if flip:
+        img = img.transpose(Image.FLIP_LEFT_RIGHT)
+    w = round(img.width * height / img.height)
+    img.resize((w, height), Image.LANCZOS).save(out, "WEBP", quality=88, method=6)
+
+
+def crop_scene(raw, out, size, quality):
+    img = Image.open(raw).convert("RGB")
+    img = img.crop((0, 0, img.width, round(img.height * 0.92)))  # Rand mit Dienst-Logo weg; Quelle steht in CREDITS
+    tw, th = size
+    k = max(tw / img.width, th / img.height)
+    img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
+    left, top = (img.width - tw) // 2, (img.height - th) // 2
+    img.crop((left, top, left + tw, top + th)).save(out, "WEBP", quality=quality, method=6)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cache", required=True)
+    ap.add_argument("--only", default="heroes,monsters,bgs,cards")
+    ap.add_argument("--ids", default="")
+    ap.add_argument("--seeds", default="", help="z. B. 1,2,3: Varianten nur in den Cache laden, nichts verarbeiten")
+    args = ap.parse_args()
+    cache = Path(args.cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    ASSETS.mkdir(exist_ok=True)
+    only = set(args.only.split(","))
+    ids = set(filter(None, args.ids.split(",")))
+    variants = [int(s) for s in args.seeds.split(",") if s]
+    seed_of = lambda key: int(hashlib.md5(key.encode()).hexdigest()[:6], 16) % 100000
+    session = None
+    jobs = []
+    if "heroes" in only:
+        for k, v in HEROES.items():
+            jobs.append(("char", "hero_" + k, CHAR_STYLE.format(subject=v["subject"], facing="body turned to the right"), v["seed"], v.get("flip", False), 560))
+    if "monsters" in only:
+        for k, v in MONSTERS.items():
+            v = v if isinstance(v, dict) else dict(subject=v)
+            jobs.append(("char", "mon_" + k, CHAR_STYLE.format(subject=v["subject"], facing="body turned to the left, menacing"), v.get("seed", seed_of(k)), v.get("flip", False), 560))
+    if "bgs" in only:
+        for k, v in BGS.items():
+            jobs.append(("bg", k, BG_STYLE.format(subject=v), seed_of(k), False, 0))
+    if "cards" in only:
+        for k, v in CARDS.items():
+            v = v if isinstance(v, dict) else dict(subject=v)
+            jobs.append(("card", "card_" + k, CARD_STYLE.format(subject=v["subject"]), v.get("seed", seed_of(k)), False, 0))
+    done = 0
+    for kind, key, prompt, seed, flip, height in jobs:
+        short = key.split("_", 1)[-1]
+        if ids and short not in ids and key not in ids:
+            continue
+        size = (768, 1024) if kind == "char" else (1344, 768) if kind == "bg" else (768, 576)
+        for s in variants or [seed]:
+            raw = fetch(prompt, size[0], size[1], s, cache, key)
+            if not raw:
+                print("FEHLT", key, flush=True)
+                continue
+            if variants:
+                continue
+            out = ASSETS / f"{key}.webp"
+            if kind == "char":
+                if session is None:
+                    from rembg import new_session
+                    session = new_session("u2net")
+                cut_out(raw, out, height, flip, session)
+            elif kind == "bg":
+                crop_scene(raw, out, (1600, 820), 82)
+            else:
+                crop_scene(raw, out, (360, 232), 80)
+            done += 1
+            print("ok", key, flush=True)
+        time.sleep(1.5)
+    print("fertig:", done, "Bilder", flush=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

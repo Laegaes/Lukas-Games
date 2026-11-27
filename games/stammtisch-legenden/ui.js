@@ -111,7 +111,7 @@
     return `<${tag} class="card t-${def.type} r-${def.rarity} ${card.up ? 'up' : ''} ${o.cls || ''}" style="--hue:${HUE[def.owner]};${o.style || ''}" ${o.attrs || ''}>
       <span class="cost ${shown < base ? 'free' : ''}">${shown}</span>
       <span class="cname" lang="de">${def.name}${card.up ? '+' : ''}</span>
-      <span class="cart">${A.icon(cardIcon(def))}</span>
+      <span class="cart">${A.file('card_' + def.id) ? `<img src="${A.file('card_' + def.id)}" alt="" draggable="false" loading="lazy">` : A.icon(cardIcon(def))}</span>
       <span class="ctype">${TYPE_NAME[def.type]} · ${RARITY_NAME[def.rarity]}</span>
       <span class="ctext"><span>${markup(E.describe(card, o.combat))}</span></span>${o.extra || ''}</${tag}>`;
   }
@@ -144,7 +144,8 @@
     bg.dataset.act = act;
     let embers = '';
     for (let i = 0; i < 18; i++) embers += `<i class="ember" style="left:${(i * 61) % 100}%;animation-duration:${7 + (i % 5) * 2}s;animation-delay:-${(i * 1.7) % 9}s"></i>`;
-    bg.innerHTML = A.scene(act) + embers;
+    const painted = A.file('bg' + act);
+    bg.innerHTML = (painted ? `<div class="bgimg" style="background-image:url(${painted})"></div>` : A.scene(act)) + embers;
   }
 
   const levelText = (n) => n ? `Fluchstufe ${n}: Gegner haben ${n * 10} % mehr LP${n >= 2 ? `, +${Math.floor(n / 2)} Schaden` : ''}${n >= 4 ? ', Rast heilt weniger' : ''}.` : 'Normale Schwierigkeit.';
@@ -250,7 +251,7 @@
       const m = A.monster(e.id);
       const dead = e.hp <= 0;
       return `<button class="unit enemy ${m.size >= 190 ? 'big' : ''} ${dead && !fresh.has(e.key) ? 'dead' : ''} ${selected != null && !dead ? 'can' : ''}"
-        id="u-${e.key}" data-a="target" data-k="${e.key}" data-dead="${dead ? 1 : ''}" style="--w:${Math.min(Math.round(m.size * 1.5), 310)}px">
+        id="u-${e.key}" data-a="target" data-k="${e.key}" data-dead="${dead ? 1 : ''}" style="--w:${Math.min(Math.round(m.size * 1.5), 310)}px;--h:${m.h}px">
         ${dead ? '' : intentHtml(c, e)}${m.svg}${plate(e.key, e.name, e.hp, e.maxHp, e.block, statusTags(e.st))}</button>`;
     }).join('');
     const powers = Object.keys(c.pw).length ? `<span class="tag" data-tip="Aktive Dauerhaft-Karten">${A.icon('star', '#c79bff')}${Object.keys(c.pw).length}</span>` : '';
@@ -268,7 +269,7 @@
     const hint = busy ? 'Die Gegner sind am Zug …' : ending ? '' : selected != null ? 'Wähle ein Ziel' : c.energy > 0 ? 'Spiele Karten aus deiner Hand' : 'Keine Energie mehr – beende deinen Zug';
     return `<div class="screen">
       <div class="arena">
-        <div class="unit player" id="u-player">${A.hero(run.charId, true)}${plate('player', ch.name, run.hp, run.maxHp, c.block, statusTags(c.st) + powers)}</div>
+        <div class="unit player" id="u-player" style="--h:${A.heroHeight(run.charId)}px">${A.hero(run.charId, true)}${plate('player', ch.name, run.hp, run.maxHp, c.block, statusTags(c.st) + powers)}</div>
         <div class="enemies">${enemies}</div>
       </div>
       <div class="controls">
@@ -385,6 +386,7 @@
         <li>Stirbst du, ist der Lauf vorbei. Gespeichert wird zwischen den Etappen.</li>
         <li>Nach einem Sieg schaltest du die nächste Fluchstufe frei: härtere Gegner für den nächsten Lauf.</li>
         <li>Tasten: 1–9 spielt eine Karte, E beendet den Zug, Esc bricht ab.</li></ul>
+        <p class="muted small">Illustrationen: KI-generiert mit pollinations.ai. Musik und Effekte werden im Browser erzeugt.</p>
         <h3>Zustände</h3><ul>${Object.values(D.STATUS).map((s) => `<li>${A.icon(s.icon, s.color)} <b>${s.name}</b>: ${s.desc}</li>`).join('')}</ul>`;
     }
     return `<div class="overlay" data-a="close"><div class="modal">${body}
@@ -615,7 +617,7 @@
 
   // Kampfgrössen an die Fensterhöhe anpassen, damit Arena und Hand ohne Scrollen passen
   function fit() {
-    document.documentElement.style.setProperty('--k', Math.max(0.5, Math.min(1.15, innerHeight / 860)).toFixed(3));
+    document.documentElement.style.setProperty('--k', Math.max(0.42, Math.min(1.15, innerHeight / 860, innerWidth / 1050)).toFixed(3));
   }
   addEventListener('resize', fit);
   fit();

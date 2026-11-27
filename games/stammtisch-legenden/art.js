@@ -264,7 +264,12 @@ const Art = (() => {
   const humanTop = (p) => Math.max(-8, Math.round(150 - 86 * (p.h || 1) - 2 * (p.headR || 13) - 34));
   const TOPS = new Map([[beast, 52], [bird, 74], [ghost, 50], [wisps, 62], [shroom, 22], [golem, 40]]);
   // crop: nur im Kampf; in der Heldenwahl stehen alle auf gleich hoher Fläche
-  const hero = (id, crop) => box(crop ? humanTop(HEROES[id]) : -8, humanoid(HEROES[id]));
+  // Gemalte Bilder (assets.js) haben Vorrang; die gezeichneten Figuren bleiben als Ersatz.
+  const file = (key) => (typeof ArtFiles !== 'undefined' && ArtFiles[key]) || null;
+  const img = (src) => `<img class="fig painted" src="${src}" alt="" draggable="false">`;
+  const HERO_HEIGHT = { lukas: 350, jan: 355, felix: 280, jason: 360, brian: 350 };
+  const heroHeight = (id) => HERO_HEIGHT[id];
+  const hero = (id, crop) => file('hero_' + id) ? img(file('hero_' + id)) : box(crop ? humanTop(HEROES[id]) : -8, humanoid(HEROES[id]));
 
   // Gegner: [Zeichner, Parameter, Breite in px]
   const MONSTERS = {
@@ -295,7 +300,9 @@ const Art = (() => {
   };
   function monster(id) {
     const [fn, p, size] = MONSTERS[id];
-    return { size, svg: box(fn === humanoid ? humanTop(p) : TOPS.get(fn), fn(p)) };
+    const h = Math.max(210, Math.min(430, Math.round(size * 1.75)));
+    if (file('mon_' + id)) return { size, h, svg: img(file('mon_' + id)) };
+    return { size, h, svg: box(fn === humanoid ? humanTop(p) : TOPS.get(fn), fn(p)) };
   }
 
   // ---------- Kulissen ----------
@@ -349,5 +356,5 @@ const Art = (() => {
     return s + '<rect y="640" width="1600" height="260" fill="url(#floor)"/></svg>';
   }
 
-  return { icon, hero, monster, scene };
+  return { icon, hero, heroHeight, monster, scene, file };
 })();
