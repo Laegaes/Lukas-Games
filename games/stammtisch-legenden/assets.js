@@ -15,6 +15,7 @@ const ArtFiles = {
  "card_l_neutral": "assets/card_l_neutral.webp",
  "card_l_praezision": "assets/card_l_praezision.webp",
  "card_l_schoggi": "assets/card_l_schoggi.webp",
+ "card_l_schwinger": "assets/card_l_schwinger.webp",
  "card_l_stich": "assets/card_l_stich.webp",
  "card_l_uhrwerk": "assets/card_l_uhrwerk.webp",
  "hero_brian": "assets/hero_brian.webp",
