@@ -35,7 +35,7 @@ BG_STYLE = ("wide hand painted background for a dark fantasy card battle game, {
 
 # Helden: nur Aussehen, keine Namen. seed wählt die beste von mehreren Varianten.
 HEROES = {
-    "lukas": dict(seed=3, subject="a tall strong broad-shouldered young mountain guardsman, short brown hair, round glasses, calm clever face, red tabard with a white cross over steel plate armor, holding a tall halberd"),
+    "lukas": dict(seed=3, subject="a tall very broad muscular young man with a very short dark brown buzz cut, thick black rectangular glasses, a dark chin goatee with a thin moustache, tanned skin and a calm friendly smile, mountain guardsman in a red tabard with a white cross over steel plate armor, huge shoulders, holding a tall halberd"),
     "jan": dict(seed=3, subject="a tall pale young man with tousled short dark blond hair, soft round friendly face, light blond chin stubble, thin silver angular metal glasses, strong build with a slight beer belly, teal functional outdoor softshell jacket with zipper and grey trekking trousers, holding a big wooden beer tankard, amused sideways glance, cheerful tipsy scholar"),
     "felix": dict(seed=3, subject="a short small young man with short ginger red hair combed up in a quiff, a ginger goatee beard with moustache, freckles, round translucent amber glasses, bright friendly grin, nimble rogue in a green hooded cloak and leather vest, holding a dagger"),
     "jason": dict(seed=3, subject="a tall slim young korean man with short black hair, smart focused face, rune mage in a long dark indigo robe with glowing teal runes, holding a wooden staff with a glowing teal crystal"),
