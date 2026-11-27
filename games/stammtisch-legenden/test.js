@@ -30,11 +30,7 @@ function incoming(run) {
   let sum = 0;
   for (const e of E.alive(c)) {
     const m = E.intent(e);
-    if (!m.dmg) continue;
-    let d = m.dmg + e.st.str;
-    if (e.st.weak > 0) d = Math.floor(d * 0.75);
-    if (c.st.vuln > 0) d = Math.floor(d * 1.5);
-    sum += d * (m.times || 1);
+    if (m.dmg) sum += E.enemyDamage(run, e, m) * (m.times || 1);
   }
   return Math.max(0, sum - c.block);
 }
@@ -61,8 +57,8 @@ function checkZones(run, expected) {
   assert.strictEqual(uids.length, expected, 'Kartenzahl geändert');
   assert.strictEqual(new Set(uids).size, expected, 'Karte in zwei Zonen');
 }
-function playRun(charId, seed, trace) {
-  const run = E.newRun(charId, seed);
+function playRun(charId, seed, trace, level = 0) {
+  const run = E.newRun(charId, seed, level);
   let actions = 0;
   while (run.phase !== 'dead' && run.phase !== 'won') {
     assert.ok(actions++ < 20000, 'Endlosschleife');
@@ -97,6 +93,13 @@ function playRun(charId, seed, trace) {
     } else if (run.phase === 'rest') {
       const card = run.deck.find((x) => !x.up && D.CARDS[x.id].rarity !== 'start') || run.deck.find((x) => !x.up);
       if (run.hp < run.maxHp * 0.6 || !card) E.restHeal(run); else E.restUpgrade(run, card.uid);
+    } else if (run.phase === 'event') {
+      const ev = E.eventDef(run);
+      const i = ev.choices.findIndex((ch) => E.eventChoiceOk(run, ch) && !(ch.hp && run.hp < 25));
+      assert.ok(E.chooseEvent(run, i >= 0 ? i : ev.choices.length - 1), 'Ereignis ' + ev.id);
+      assert.ok(!E.chooseEvent(run, 0), 'Ereignis nur einmal wählbar');
+      assert.ok(run.event.lines.length > 0);
+      assert.ok(E.leaveEvent(run));
     } else if (run.phase === 'shop') {
       E.buyRelic(run);
       const hieb = run.deck.find((x) => x.id === 'hieb');
@@ -143,6 +146,48 @@ function playRun(charId, seed, trace) {
   assert.strictEqual(E.playerDamage(c, 6), 8);
 }
 
+// --- Gegnerphase in Schritten ergibt dasselbe wie endTurn am Stück
+{
+  const a = E.newRun('brian', 'step'), b = E.newRun('brian', 'step');
+  E.chooseNode(a, 0); E.chooseNode(b, 0);
+  E.endTurn(a);
+  assert.ok(E.beginEnemyPhase(b));
+  assert.ok(!E.canPlay(b, 0), 'in der Gegnerphase keine Karten');
+  assert.ok(!E.beginEnemyPhase(b));
+  let steps = 0;
+  while (E.stepEnemy(b)) steps++;
+  assert.ok(steps < 5);
+  assert.deepStrictEqual([b.hp, b.combat.turn, b.combat.hand.map((x) => x.uid)], [a.hp, a.combat.turn, a.combat.hand.map((x) => x.uid)]);
+}
+// --- Fluchstufe macht Gegner zäher; Phönixfeder rettet genau einmal
+{
+  const a = E.newRun('lukas', 'lvl', 0), b = E.newRun('lukas', 'lvl', 5);
+  E.chooseNode(a, 0); E.chooseNode(b, 0);
+  assert.ok(b.combat.enemies[0].maxHp > a.combat.enemies[0].maxHp);
+  const run = E.newRun('lukas', 'phx');
+  run.relics.push('phoenix');
+  E.chooseNode(run, 0);
+  run.hp = 1; run.combat.block = 0;
+  for (let i = 0; i < 12 && !run.phoenix && run.phase === 'combat'; i++) E.endTurn(run);
+  assert.ok(run.phoenix && run.hp > 0 && run.phase === 'combat', 'Phönix hat nicht gerettet');
+  run.hp = 1;
+  for (let i = 0; i < 12 && run.phase === 'combat'; i++) { run.combat.block = 0; E.endTurn(run); }
+  assert.strictEqual(run.phase, 'dead');
+}
+// --- Jede Karte lässt sich spielen, ohne die Regeln zu sprengen
+for (const def of D.CARD_LIST) for (const up of [false, true]) {
+  const run = E.newRun(def.owner === 'neutral' ? 'lukas' : def.owner, 'card-' + def.id);
+  run.deck = [{ uid: 1, id: def.id, up }, ...[2, 3, 4, 5].map((uid) => ({ uid, id: 'deckung', up: false }))];
+  E.chooseNode(run, 0);
+  const c = run.combat;
+  c.energy = 9;
+  const i = c.hand.findIndex((x) => x.id === def.id);
+  assert.ok(i >= 0);
+  assert.ok(E.describe(c.hand[i], c).length > 3);
+  assert.ok(E.playCard(run, i, E.alive(c)[0].key), def.id);
+  if (run.phase === 'combat') assert.strictEqual(new Set(E.zoneUids(run.combat)).size, 5, def.id);
+}
+
 // --- Speichern: Round-Trip, Müll wird abgelehnt, Tod hinterlässt keinen ladbaren Lauf
 {
   const run = E.newRun('jason', 's1');
@@ -175,5 +220,10 @@ for (const id of Object.keys(D.CHARACTERS)) {
   }
   console.log(`  ${id.padEnd(6)} Siege ${(100 * wins / N).toFixed(0).padStart(3)} %  Akt 1 geschafft ${(100 * act1 / N).toFixed(0).padStart(3)} %  Ø Etappe ${(floors / N).toFixed(1)}`);
   assert.ok(act1 > 0, id + ' kommt nie über Akt 1');
+}
+{
+  let wins = 0;
+  for (let i = 0; i < 100; i++) if (playRun('felix', 'hard-' + i, null, 5).phase === 'won') wins++;
+  console.log('  felix auf Fluchstufe 5: Siege ' + wins + ' %');
 }
 console.log('ALLE TESTS OK');

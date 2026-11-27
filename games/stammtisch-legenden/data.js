@@ -120,6 +120,30 @@ const Data = (() => {
     c('n_espresso', 'Wachtrank', 'neutral', 'uncommon', 'skill', 0, [{ k: 'energy', v: 1 }, { k: 'draw', v: [1, 2] }], X),
     c('n_hilfe', 'Heiltrank', 'neutral', 'uncommon', 'skill', 1, [{ k: 'heal', v: [5, 8] }], X),
     c('n_luft', 'Zweite Luft', 'neutral', 'rare', 'skill', 0, [{ k: 'energy', v: [1, 2] }, { k: 'draw', v: 2 }], X),
+
+    // Erweiterung
+    c('l_stich', 'Hellebardenstich', 'lukas', 'common', 'atk', 1, [{ k: 'dmg', v: [5, 7] }, { k: 'block', v: [5, 7] }], T),
+    c('l_raclette', 'Raclette', 'lukas', 'common', 'skill', 1, [{ k: 'block', v: [6, 8] }, { k: 'heal', v: [2, 3] }]),
+    c('l_schwinger', 'Schwingerwurf', 'lukas', 'uncommon', 'atk', 2, [{ k: 'dmgStr', v: [12, 14], mult: [3, 5] }], T),
+    c('l_bollwerk', 'Alpenbollwerk', 'lukas', 'rare', 'skill', [2, 1], [{ k: 'blockDouble' }]),
+    c('j_absacker', 'Absacker', 'jan', 'common', 'skill', 1, [{ k: 'block', v: [5, 7] }, { k: 'self', s: 'prom', v: [2, 3] }]),
+    c('j_schnapsidee', 'Schnapsidee', 'jan', 'uncommon', 'atk', 1, [{ k: 'dmgPerProm', v: [4, 6] }], T),
+    c('j_streit', 'Gelehrtenstreit', 'jan', 'uncommon', 'atk', 1, [{ k: 'dmg', v: [6, 9] }, { k: 'draw', v: 2 }], T),
+    c('j_vollrausch', 'Vollrausch', 'jan', 'rare', 'skill', [1, 0], [{ k: 'self', s: 'prom', v: [5, 7] }, { k: 'selfDmg', v: 3 }], X),
+    c('f_konter', 'Konter', 'felix', 'common', 'atk', 0, [{ k: 'dmg', v: [3, 5] }, { k: 'block', v: [2, 3] }], T),
+    c('f_zettel', 'Zettelkasten', 'felix', 'uncommon', 'atk', 1, [{ k: 'dmgPerHand', v: [3, 4] }], T),
+    c('f_hektik', 'Hektik', 'felix', 'uncommon', 'skill', 0, [{ k: 'draw', v: [2, 3] }], X),
+    c('f_doppel', 'Doppelschlag', 'felix', 'rare', 'atk', 1, [{ k: 'dmg', v: [8, 10], n: 2 }], T),
+    c('s_panzer', 'Chitinpanzer', 'jason', 'common', 'skill', 1, [{ k: 'block', v: [6, 8] }, { k: 'foeAll', s: 'bug', v: [1, 2] }]),
+    c('s_schluepfen', 'Schlüpfen', 'jason', 'uncommon', 'skill', 1, [{ k: 'bugBurst' }, { k: 'draw', v: [0, 1] }], T),
+    c('s_blitz', 'Kettenblitz', 'jason', 'uncommon', 'atk', 2, [{ k: 'dmgRandom', v: [6, 8], n: 3 }]),
+    c('s_plage', 'Heuschreckenplage', 'jason', 'rare', 'skill', 2, [{ k: 'foeAll', s: 'bug', v: [6, 9] }]),
+    c('b_falle', 'Bärenfalle', 'brian', 'common', 'skill', 1, [{ k: 'foe', s: 'vuln', v: [2, 3] }, { k: 'block', v: [4, 5] }], T),
+    c('b_lasso', 'Lasso', 'brian', 'common', 'skill', 1, [{ k: 'foe', s: 'weak', v: 2 }, { k: 'block', v: [5, 7] }], T),
+    c('b_blattschuss', 'Blattschuss', 'brian', 'uncommon', 'atk', 1, [{ k: 'dmgIfVuln', v: [7, 9] }], T),
+    c('b_feuerwerk', 'Vierter Juli', 'brian', 'rare', 'atk', 3, [{ k: 'dmgRandom', v: [7, 9], n: 5 }]),
+    c('n_schrei', 'Kampfschrei', 'neutral', 'uncommon', 'skill', 1, [{ k: 'self', s: 'str', v: [1, 2] }, { k: 'draw', v: 1 }], X),
+    c('n_tat', 'Verzweiflungstat', 'neutral', 'rare', 'atk', 1, [{ k: 'dmg', v: [18, 24] }, { k: 'selfDmg', v: 4 }], T),
   ];
   const CARDS = Object.fromEntries(CARD_LIST.map((x) => [x.id, x]));
 
@@ -141,6 +165,14 @@ const Data = (() => {
     hantel: { name: 'Kriegsamulett', icon: 'amulet', color: '#ff7a5a', desc: 'Kampfbeginn: 1 Wut.' },
     thermoskanne: { name: 'Hexenkessel', icon: 'kettle', color: '#9aa7ff', desc: 'Jeder 3. Zug: +1 Energie.' },
     pflaster: { name: 'Feldverband', icon: 'bandage', color: '#ff9a9a', desc: 'Zugbeginn unter halben LP: 4 Block.' },
+    wetzstein: { name: 'Wetzstein', icon: 'sword', color: '#cfd6dd', desc: 'Dein erster Angriff jedes Kampfes: +8 Schaden pro Treffer.' },
+    dornenweste: { name: 'Dornenweste', icon: 'crack', color: '#9ad06a', desc: 'Wer dich trifft, verliert 3 LP pro Treffer.' },
+    feilscher: { name: 'Feilscherbörse', icon: 'bag', color: '#e9b44c', desc: 'Beim Händler ist alles 20 % billiger.' },
+    proviant: { name: 'Proviant', icon: 'camp', color: '#ff9d3c', desc: 'Ausruhen heilt 15 LP mehr.' },
+    krone: { name: 'Verfluchte Krone', icon: 'crown', color: '#c79bff', desc: 'Jeden Zug +1 Energie, aber 1 Karte weniger.' },
+    phoenix: { name: 'Phönixfeder', icon: 'flame', color: '#ffb03c', desc: 'Einmal pro Lauf: statt zu sterben, stehst du mit 30 % LP wieder auf.' },
+    banner: { name: 'Kriegsbanner', icon: 'star', color: '#ff7a5a', desc: 'Nach jedem Elite- und Bosskampf: +5 maximale LP.' },
+    kelch: { name: 'Blutkelch', icon: 'heart', color: '#e0465a', desc: 'Jeder besiegte Gegner heilt dich um 2 LP.' },
   };
 
   const e = (id, name, icon, hp, moves) => ({ id, name, icon, hp, moves });
@@ -152,6 +184,8 @@ const Data = (() => {
     e('karaoke', 'Heulender Barde', '', [28, 32], [{ vuln: 2 }, { dmg: 8 }, { dmg: 6 }]),
     e('tuersteher', 'Türsteher-Oger', '', [58, 64], [{ block: 8, dmg: 8 }, { dmg: 14 }, { str: 2 }]),
     e('wirt', 'Der Kellermeister', '', [115, 115], [{ dmg: 9, weak: 1 }, { str: 2, block: 10 }, { dmg: 5, times: 3 }, { dmg: 16 }]),
+    e('ratte', 'Riesenratte', '', [16, 19], [{ dmg: 5 }, { dmg: 3, times: 2 }]),
+    e('koch', 'Wütender Koch', '', [52, 58], [{ dmg: 6, times: 2 }, { vuln: 2, dmg: 5 }, { dmg: 12, str: 1 }]),
     // Akt 2 – Der Nachtwald
     e('kontrolleur', 'Wegelagerer', '', [44, 50], [{ dmg: 11 }, { dmg: 6, weak: 2 }, { block: 8, dmg: 7 }]),
     e('scooter', 'Irrlicht', '', [15, 18], [{ dmg: 6 }, { dmg: 3, times: 2 }]),
@@ -159,6 +193,8 @@ const Data = (() => {
     e('waschbaer', 'Schattenwolf', '', [34, 38], [{ dmg: 4, times: 3 }, { block: 10 }, { dmg: 10, vuln: 1 }]),
     e('polizist', 'Schwarzer Ritter', '', [95, 105], [{ dmg: 15 }, { vuln: 2, block: 10 }, { dmg: 8, times: 2 }, { str: 2, block: 8 }]),
     e('kater', 'Der Grosse Kater', '', [175, 175], [{ weak: 2, vuln: 2 }, { dmg: 20 }, { dmg: 7, times: 3 }, { str: 3, block: 15 }]),
+    e('baer', 'Höhlenbär', '', [60, 66], [{ dmg: 13 }, { str: 2, block: 8 }, { dmg: 7, times: 2 }]),
+    e('hexe', 'Sumpfhexe', '', [85, 92], [{ weak: 2, vuln: 1 }, { dmg: 9, times: 2 }, { dmg: 14 }, { block: 14, str: 2 }]),
     // Akt 3 – Die Zitadelle des Morgens
     e('wecker', 'Glockengolem', '', [50, 56], [{ dmg: 7, str: 2 }, { dmg: 5, times: 2 }]),
     e('beamter', 'Steuereintreiber', '', [68, 76], [{ vuln: 2, dmg: 6 }, { dmg: 15 }, { block: 15, dmg: 8 }]),
@@ -166,21 +202,23 @@ const Data = (() => {
     e('mailflut', 'Flüsterschwarm', '', [45, 50], [{ dmg: 3, times: 4 }, { weak: 2, dmg: 6 }]),
     e('chef', 'Der Vogt', '', [140, 150], [{ dmg: 19 }, { weak: 2, dmg: 10 }, { str: 3, block: 12 }, { dmg: 9, times: 2 }]),
     e('montag', 'Der Ewige Montag', '', [245, 245], [{ dmg: 12, weak: 2, vuln: 2 }, { dmg: 24 }, { dmg: 8, times: 3 }, { str: 3, block: 20 }]),
+    e('gargoyle', 'Wasserspeier', '', [58, 64], [{ block: 12, dmg: 6 }, { dmg: 16 }, { dmg: 6, times: 2 }]),
+    e('inquisitor', 'Grossinquisitor', '', [130, 138], [{ vuln: 3 }, { dmg: 11, times: 2 }, { dmg: 20 }, { str: 2, block: 14, weak: 1 }]),
   ];
   const ENEMIES = Object.fromEntries(ENEMY_LIST.map((x) => [x.id, x]));
 
   const ACTS = [
     {
-      name: 'Der Tavernenkeller', boss: ['wirt'], elites: [['tuersteher']],
-      encounters: [['tourist'], ['dart', 'taube'], ['taube', 'taube', 'taube'], ['karaoke'], ['dart', 'dart'], ['tourist', 'taube']],
+      name: 'Der Tavernenkeller', boss: ['wirt'], elites: [['tuersteher'], ['koch']],
+      encounters: [['tourist'], ['dart', 'taube'], ['taube', 'taube', 'taube'], ['karaoke'], ['dart', 'dart'], ['tourist', 'taube'], ['ratte', 'ratte', 'ratte'], ['ratte', 'dart']],
     },
     {
-      name: 'Der Nachtwald', boss: ['kater'], elites: [['polizist']],
-      encounters: [['kontrolleur'], ['scooter', 'scooter', 'scooter'], ['musiker', 'scooter'], ['waschbaer', 'waschbaer'], ['kontrolleur', 'scooter'], ['musiker', 'waschbaer']],
+      name: 'Der Nachtwald', boss: ['kater'], elites: [['polizist'], ['hexe']],
+      encounters: [['kontrolleur'], ['scooter', 'scooter', 'scooter'], ['musiker', 'scooter'], ['waschbaer', 'waschbaer'], ['kontrolleur', 'scooter'], ['musiker', 'waschbaer'], ['baer'], ['waschbaer', 'scooter', 'scooter']],
     },
     {
-      name: 'Die Zitadelle des Morgens', boss: ['montag'], elites: [['chef']],
-      encounters: [['wecker', 'pendler'], ['beamter'], ['pendler', 'pendler', 'pendler'], ['mailflut', 'pendler'], ['beamter', 'pendler'], ['wecker', 'mailflut']],
+      name: 'Die Zitadelle des Morgens', boss: ['montag'], elites: [['chef'], ['inquisitor']],
+      encounters: [['wecker', 'pendler'], ['beamter'], ['pendler', 'pendler', 'pendler'], ['mailflut', 'pendler'], ['beamter', 'pendler'], ['wecker', 'mailflut'], ['gargoyle', 'pendler'], ['gargoyle', 'gargoyle']],
     },
   ];
   const FLOORS_PER_ACT = 7;
@@ -193,7 +231,65 @@ const Data = (() => {
     bug: { name: 'Käfer', icon: 'beetle', color: '#8fd14f', desc: 'Verliert zu Beginn seines Zuges LP in Höhe der Käfer, dann 1 Käfer weniger.' },
   };
 
-  return { CHARACTERS, CARDS, CARD_LIST, RELICS, ENEMIES, ACTS, FLOORS_PER_ACT, STATUS };
+  // Ereignisse: gold/hp sind Kosten der Wahl, ops die Folgen.
+  const EVENTS = [
+    { id: 'stammtisch', title: 'Der verlassene Stammtisch', icon: 'mug',
+      text: 'Ein gedeckter Tisch mitten im Nichts. Die Humpen sind voll, daneben liegt ein Häufchen Trinkgeld.',
+      choices: [
+        { label: 'Einen Humpen leeren', hint: '+7 maximale LP', ops: [{ k: 'maxHp', v: 7 }] },
+        { label: 'Das Trinkgeld einstecken', hint: '+45 Gold, −6 LP (schlechtes Gewissen)', hp: 6, ops: [{ k: 'gold', v: 45 }] },
+      ] },
+    { id: 'wahrsagerin', title: 'Die Wahrsagerin', icon: 'eye',
+      text: '„Ich sehe … Verbesserungspotenzial.“ Sie streckt die Hand nach deinem Geldbeutel aus.',
+      choices: [
+        { label: 'Bezahlen', hint: '−35 Gold: verbessere 2 zufällige Karten', gold: 35, ops: [{ k: 'upgrade', v: 2 }] },
+        { label: 'Dankend ablehnen', hint: 'Nichts passiert', ops: [] },
+      ] },
+    { id: 'schrein', title: 'Schrein der Mässigung', icon: 'leaf',
+      text: 'Ein moosbewachsener Schrein. Eine Inschrift mahnt: „Weniger ist mehr.“',
+      choices: [
+        { label: 'Ballast ablegen', hint: 'Entferne einen zufälligen Hieb oder eine Deckung', ops: [{ k: 'removeBasic' }] },
+        { label: 'Rasten', hint: 'Heile 15 LP', ops: [{ k: 'heal', v: 15 }] },
+      ] },
+    { id: 'kobolde', title: 'Würfelspiel der Kobolde', icon: 'coin',
+      text: 'Drei Kobolde winken dich an ihren Fasstisch. Die Würfel sehen verdächtig abgegriffen aus.',
+      choices: [
+        { label: 'Mitspielen', hint: '−40 Gold: 50 % Chance auf 100 Gold', gold: 40, ops: [{ k: 'gamble', chance: 0.5, win: 100 }] },
+        { label: 'Weitergehen', hint: 'Nichts passiert', ops: [] },
+      ] },
+    { id: 'blutpakt', title: 'Der Blutpakt', icon: 'skull',
+      text: 'Eine Stimme aus dem Dunkel bietet Macht – gegen einen Teil von dir.',
+      choices: [
+        { label: 'Einschlagen', hint: '−8 maximale LP: erhalte ein Artefakt', ops: [{ k: 'maxHp', v: -8 }, { k: 'relic' }] },
+        { label: 'Ablehnen', hint: 'Nichts passiert', ops: [] },
+      ] },
+    { id: 'barde', title: 'Der verirrte Barde', icon: 'scroll',
+      text: 'Ein Barde hat sich verlaufen und bietet dir zum Dank für den Weg ein Lied oder seine letzten Münzen.',
+      choices: [
+        { label: 'Das Lied lernen', hint: 'Erhalte eine zufällige ungewöhnliche Karte', ops: [{ k: 'card', rarity: 'uncommon' }] },
+        { label: 'Die Münzen nehmen', hint: '+30 Gold', ops: [{ k: 'gold', v: 30 }] },
+      ] },
+    { id: 'quelle', title: 'Die Heilquelle', icon: 'potion',
+      text: 'Klares Wasser sprudelt aus dem Fels. Es schmeckt nach Minze und zweiter Chance.',
+      choices: [
+        { label: 'Trinken', hint: 'Heile 25 LP', ops: [{ k: 'heal', v: 25 }] },
+        { label: 'Baden', hint: '+4 maximale LP', ops: [{ k: 'maxHp', v: 4 }] },
+      ] },
+    { id: 'schmied', title: 'Der fahrende Schmied', icon: 'sword',
+      text: 'Funken stieben. „Für ein paar Münzen mach ich aus Schrott was Scharfes.“',
+      choices: [
+        { label: 'Schmieden lassen', hint: '−25 Gold: verbessere 1 zufällige Karte', gold: 25, ops: [{ k: 'upgrade', v: 1 }] },
+        { label: 'Am Amboss helfen', hint: '−5 LP: +35 Gold', hp: 5, ops: [{ k: 'gold', v: 35 }] },
+      ] },
+    { id: 'truhe', title: 'Die verfluchte Truhe', icon: 'chest',
+      text: 'Die Truhe knurrt. Etwas Seltenes klappert darin.',
+      choices: [
+        { label: 'Hineingreifen', hint: '−9 LP: erhalte eine seltene Karte', hp: 9, ops: [{ k: 'card', rarity: 'rare' }] },
+        { label: 'Lieber nicht', hint: 'Nichts passiert', ops: [] },
+      ] },
+  ];
+
+  return { EVENTS, CHARACTERS, CARDS, CARD_LIST, RELICS, ENEMIES, ACTS, FLOORS_PER_ACT, STATUS };
 })();
 
 if (typeof module !== 'undefined') module.exports = Data;

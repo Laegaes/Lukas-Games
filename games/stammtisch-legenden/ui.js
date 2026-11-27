@@ -1,4 +1,4 @@
-// Stammtisch-Legenden – Oberfläche. Regeln: engine.js, Inhalte: data.js, Grafik: art.js.
+// Stammtisch-Legenden – Oberfläche. Regeln: engine.js, Inhalte: data.js, Grafik: art.js, Klang: audio.js.
 (() => {
   const E = Engine;
   const D = Data;
@@ -7,13 +7,20 @@
   const PROFILE_KEY = 'stammtisch.profile';
   const app = document.getElementById('app');
   const bg = document.getElementById('bg');
+  const TOTAL_FLOORS = D.ACTS.length * D.FLOORS_PER_ACT;
 
   let run = null;
   let selected = null; // Index der gewählten Handkarte, die noch ein Ziel braucht
-  let modal = null; // 'deck' | 'help' | 'upgrade' | 'remove'
+  let modal = null; // 'deck' | 'help' | 'upgrade' | 'remove' | 'pile' | 'settings'
+  let pile = null; // Inhalt für das Stapel-Fenster
   let ending = false; // letzter Kampfmoment wird noch gezeigt, bevor der nächste Bildschirm kommt
+  let busy = false; // Gegner sind am Zug
+  let dealing = false; // neue Hand wird ausgeteilt
   let lastScreen = '';
+  let level = 0; // gewählte Fluchstufe für den nächsten Lauf
+  const shownHp = new Map(); // zuletzt gezeigte LP je Figur, für die nachlaufende Leiste
   let profile = loadProfile();
+  const speed = () => (profile.settings.fast ? 0.5 : 1);
 
   // ---------- Speichern ----------
   function store(key, value) {
@@ -25,13 +32,14 @@
     try { return localStorage.getItem(key); } catch { return null; }
   }
   function loadProfile() {
-    const base = { version: 1, runs: 0, best: 0, wins: {} };
+    const base = { version: 1, runs: 0, best: 0, wins: {}, maxLevel: 0, settings: { sfx: true, music: true, fast: false } };
     try {
       const p = JSON.parse(read(PROFILE_KEY));
-      if (p && p.version === 1) return { ...base, ...p, wins: { ...p.wins } };
+      if (p && p.version === 1) return { ...base, ...p, wins: { ...p.wins }, settings: { ...base.settings, ...p.settings } };
     } catch { /* beschädigt: neu anfangen */ }
     return base;
   }
+  const saveProfile = () => store(PROFILE_KEY, JSON.stringify(profile));
   function savedRun() {
     try { return E.loadRun(read(RUN_KEY)); } catch { return null; }
   }
@@ -42,47 +50,75 @@
       run.counted = true;
       store(RUN_KEY, null);
       profile.runs++;
-      const reached = run.phase === 'won' ? D.ACTS.length * D.FLOORS_PER_ACT : E.floorNumber(run);
-      profile.best = Math.max(profile.best, reached);
-      if (run.phase === 'won') profile.wins[run.charId] = (profile.wins[run.charId] || 0) + 1;
-      store(PROFILE_KEY, JSON.stringify(profile));
+      profile.best = Math.max(profile.best, run.phase === 'won' ? TOTAL_FLOORS : E.floorNumber(run));
+      if (run.phase === 'won') {
+        profile.wins[run.charId] = (profile.wins[run.charId] || 0) + 1;
+        profile.maxLevel = Math.max(profile.maxLevel, Math.min(E.MAX_LEVEL, run.level + 1));
+      }
+      saveProfile();
     }
     if (wasCombat && run && run.combat && run.phase !== 'combat') {
       ending = true; // Todesstoss noch ausspielen
-      setTimeout(() => { ending = false; render(); }, 950);
-    }
+      setTimeout(() => { ending = false; announce(true); render(); }, 1100 * speed());
+    } else if (!wasCombat) announce(false);
     render();
+  }
+  // Klang zum Bildschirmwechsel
+  function announce(fromCombat) {
+    if (!run) return;
+    if (run.phase === 'reward') Sound.play(fromCombat ? 'win' : 'coin');
+    else if (run.phase === 'won') Sound.play('win');
+    else if (run.phase === 'dead') Sound.play('lose');
+  }
+  function updateMusic() {
+    if (!run || run.phase === 'dead' || run.phase === 'won') Sound.music('title');
+    else if (run.combat && run.combat.type === 'boss' && (run.phase === 'combat' || ending)) Sound.music('boss');
+    else Sound.music('act' + Math.min(run.act, D.ACTS.length - 1));
   }
 
   // ---------- Bausteine ----------
   const HUE = { lukas: '#d2402f', jan: '#e0a02c', felix: '#3fb45c', jason: '#3fd0b8', brian: '#d9743a', neutral: '#8f97a8' };
   const TYPE_NAME = { atk: 'Angriff', skill: 'Fertigkeit', power: 'Dauerhaft' };
+  const RARITY_NAME = { start: 'Basis', common: 'Gewöhnlich', uncommon: 'Ungewöhnlich', rare: 'Selten' };
   const OP_ICON = {
     dmg: 'sword', dmgAll: 'swords', dmgRandom: 'swords', dmgRange: 'sword', dmgFromBlock: 'shield', dmgPerPlayed: 'flame',
-    block: 'shield', draw: 'scroll', energy: 'bolt', heal: 'potion', selfDmg: 'bolt', doubleBug: 'beetle', power: 'star',
+    dmgStr: 'flame', dmgPerProm: 'mug', dmgPerHand: 'scroll', dmgIfVuln: 'crack', bugBurst: 'beetle',
+    block: 'shield', blockDouble: 'shield', draw: 'scroll', energy: 'bolt', heal: 'potion', selfDmg: 'bolt', doubleBug: 'beetle', power: 'star',
+  };
+  const CARD_ART = {
+    l_fondue: 'kettle', l_raclette: 'kettle', l_schoggi: 'heart', l_uhrwerk: 'hourglass', l_durchblick: 'eye', l_lawine: 'star', l_stich: 'knife',
+    j_wissen: 'book', j_streit: 'book', j_philosophie: 'book', j_schnaps: 'potion', j_knedlik: 'coin',
+    f_tritt: 'boot', f_schienbein: 'boot', f_puenktlich: 'hourglass', f_weizen: 'mug', f_buero: 'scroll', f_plan: 'book', f_ordnung: 'hourglass', f_konter: 'knife',
+    s_firewall: 'flame', s_ctrlz: 'hourglass', s_kimchi: 'leaf', s_overclock: 'bolt', s_botnet: 'rune', s_phishing: 'eye', s_blitz: 'bolt', s_debug: 'rune',
+    b_flinte: 'bolt', b_bbq: 'camp', b_bart: 'hat', b_dosenbier: 'mug', b_klebeband: 'bandage', b_yeehaw: 'hat', b_charme: 'heart', b_feuerwerk: 'star', b_lasso: 'amulet',
+    n_espresso: 'potion', n_hilfe: 'potion', n_deckel: 'shield', n_schrei: 'flame', n_tat: 'skull',
   };
   function cardIcon(def) {
+    if (CARD_ART[def.id]) return CARD_ART[def.id];
     const op = def.ops[0];
     if (op.k === 'self' || op.k === 'foe' || op.k === 'foeAll') return D.STATUS[op.s].icon;
     if (def.type === 'power') return 'star';
     return OP_ICON[op.k] || 'star';
   }
-  const KEYWORDS = new RegExp(`(\\d+(?:–\\d+)?(?:× \\d+)?|Block|${Object.values(D.STATUS).map((s) => s.name).join('|')}|Einmalig)`, 'g');
-  function cardHtml(card, attrs = '', extra = '', cost = null, cls = '', style = '') {
+  const KEYWORDS = new RegExp(`(\\[[+-]\\d+\\]|\\d+(?:–\\d+)?(?:× \\d+)?|Block|${Object.values(D.STATUS).map((s) => s.name).join('|')}|Einmalig)`, 'g');
+  const markup = (text) => text.replace(KEYWORDS, (m) =>
+    m[0] === '[' ? `<b class="${m[1] === '+' ? 'more' : 'less'}">${m.slice(2, -1)}</b>` : `<b>${m}</b>`);
+  function cardHtml(card, o = {}) {
     const def = D.CARDS[card.id];
     const base = E.val(def.cost, card.up);
-    const shown = cost == null ? base : cost;
-    const tag = attrs ? 'button' : 'div';
-    return `<${tag} class="card t-${def.type} r-${def.rarity} ${card.up ? 'up' : ''} ${cls}" style="--hue:${HUE[def.owner]};${style}" ${attrs}>
+    const shown = o.cost == null ? base : o.cost;
+    const tag = o.attrs ? 'button' : 'div';
+    return `<${tag} class="card t-${def.type} r-${def.rarity} ${card.up ? 'up' : ''} ${o.cls || ''}" style="--hue:${HUE[def.owner]};${o.style || ''}" ${o.attrs || ''}>
       <span class="cost ${shown < base ? 'free' : ''}">${shown}</span>
       <span class="cname" lang="de">${def.name}${card.up ? '+' : ''}</span>
       <span class="cart">${A.icon(cardIcon(def))}</span>
-      <span class="ctype">${TYPE_NAME[def.type]}</span>
-      <span class="ctext"><span>${E.describe(card).replace(KEYWORDS, '<b>$1</b>')}</span></span>${extra}</${tag}>`;
+      <span class="ctype">${TYPE_NAME[def.type]} · ${RARITY_NAME[def.rarity]}</span>
+      <span class="ctext"><span>${markup(E.describe(card, o.combat))}</span></span>${o.extra || ''}</${tag}>`;
   }
   const relicHtml = (id, cls = '') => {
     const r = D.RELICS[id];
-    return `<span class="relic ${cls}" data-tip="${r.name}: ${r.desc}">${A.icon(r.icon, r.color)}</span>`;
+    const spent = id === 'phoenix' && run && run.phoenix;
+    return `<span class="relic ${cls} ${spent ? 'spent' : ''}" data-tip="${r.name}: ${r.desc}${spent ? ' (verbraucht)' : ''}">${A.icon(r.icon, r.color)}</span>`;
   };
   const relicLine = (id) => `${relicHtml(id, 'inline')}<b>${D.RELICS[id].name}</b> – ${D.RELICS[id].desc}`;
   function statusTags(st) {
@@ -91,9 +127,13 @@
       return `<span class="tag" data-tip="${s.name}: ${s.desc}">${A.icon(s.icon, s.color)}${st[k]}</span>`;
     }).join('');
   }
-  function plate(name, hp, max, block, tags) {
+  function plate(key, name, hp, max, block, tags) {
+    const pct = (100 * hp) / max;
+    const id = run.stats.fights + ':' + key;
+    const prev = shownHp.has(id) ? shownHp.get(id) : pct;
+    shownHp.set(id, pct);
     return `<div class="plate"><span class="uname">${name}</span>
-      <div class="hpwrap"><div class="hp ${block ? 'shielded' : ''}"><i style="width:${(100 * hp) / max}%"></i><span>${hp} / ${max}</span></div>
+      <div class="hpwrap"><div class="hp ${block ? 'shielded' : ''}"><u style="width:${prev}%" data-to="${pct}"></u><i style="width:${pct}%"></i><span>${hp} / ${max}</span></div>
       ${block ? `<span class="blockbadge" data-tip="Block fängt Schaden ab und verfällt zu Zugbeginn.">${A.icon('shield')}<b>${block}</b></span>` : ''}</div>
       <span class="tags">${tags}</span></div>`;
   }
@@ -103,10 +143,11 @@
     if (bg.dataset.act === String(act)) return;
     bg.dataset.act = act;
     let embers = '';
-    for (let i = 0; i < 16; i++) embers += `<i class="ember" style="left:${(i * 61) % 100}%;animation-duration:${7 + (i % 5) * 2}s;animation-delay:-${(i * 1.7) % 9}s"></i>`;
+    for (let i = 0; i < 18; i++) embers += `<i class="ember" style="left:${(i * 61) % 100}%;animation-duration:${7 + (i % 5) * 2}s;animation-delay:-${(i * 1.7) % 9}s"></i>`;
     bg.innerHTML = A.scene(act) + embers;
   }
 
+  const levelText = (n) => n ? `Fluchstufe ${n}: Gegner haben ${n * 10} % mehr LP${n >= 2 ? `, +${Math.floor(n / 2)} Schaden` : ''}${n >= 4 ? ', Rast heilt weniger' : ''}.` : 'Normale Schwierigkeit.';
   function topbar() {
     const ch = D.CHARACTERS[run.charId];
     return `<div class="topbar">
@@ -114,11 +155,11 @@
       <span class="stat">${A.icon('heart', '#ff6a5a')} ${run.hp}/${run.maxHp}</span>
       <span class="stat">${A.icon('coin', '#ffd04a')} ${run.gold}</span>
       <span class="muted small">Akt ${run.act + 1} · ${D.ACTS[run.act].name} · Etappe ${run.floor + 1}/${D.FLOORS_PER_ACT}</span>
+      ${run.level ? `<span class="tag" data-tip="${levelText(run.level)}">${A.icon('skull', '#c79bff')}${run.level}</span>` : ''}
       <span class="relics">${run.relics.map((id) => relicHtml(id)).join('')}</span>
       <span class="spacer"></span>
       <button class="btn" data-a="modal" data-m="deck">Deck (${run.deck.length})</button>
-      <button class="btn" data-a="modal" data-m="help">Regeln</button>
-      <button class="btn ghost" data-a="quit">Aufgeben</button>
+      <button class="btn" data-a="modal" data-m="settings">Optionen</button>
     </div>`;
   }
 
@@ -134,22 +175,29 @@
         <span class="style">${ch.style}</span>
         <span class="meta">${A.icon('heart', '#ff6a5a')} ${ch.hp} LP · ${D.RELICS[ch.relic].name}<br>Siege: ${profile.wins[ch.id] || 0}</span>
       </button>`).join('');
+    let levels = '';
+    if (profile.maxLevel > 0) {
+      levels = '<div class="levels"><span class="muted small">Fluchstufe</span>';
+      for (let i = 0; i <= profile.maxLevel; i++) levels += `<button class="btn ${i === level ? 'primary' : 'ghost'}" data-a="level" data-l="${i}" data-tip="${levelText(i)}">${i}</button>`;
+      levels += '</div>';
+    }
     return `<div class="screen">
       <div class="logo"><h1>Stammtisch-<br>Legenden</h1><div class="rule"></div>
         <div class="sub">Fünf Gefährten · Eine verfluchte Nacht</div></div>
       ${saved ? `<button class="btn primary big" data-a="continue">Lauf fortsetzen – ${D.CHARACTERS[saved.charId].name}, Etappe ${E.floorNumber(saved)}</button>` : ''}
-      <h3>Wähle deinen Helden</h3>
+      <h3>Wähle deinen Helden</h3>${levels}
       <div class="chars">${chars}</div>
-      <p class="muted small">Läufe: ${profile.runs} · Beste Etappe: ${profile.best}/${D.ACTS.length * D.FLOORS_PER_ACT}
-        &nbsp; <button class="btn ghost small" data-a="modal" data-m="help">Spielregeln</button></p>
+      <p class="muted small">Läufe: ${profile.runs} · Beste Etappe: ${profile.best}/${TOTAL_FLOORS} &nbsp;
+        <button class="btn ghost small" data-a="modal" data-m="help">Spielregeln</button>
+        <button class="btn ghost small" data-a="modal" data-m="settings">Optionen</button></p>
     </div>`;
   }
 
   const NODE = {
     fight: ['swords', 'Kampf', '#d9533f'], elite: ['skull', 'Elitekampf', '#b05ad6'], boss: ['crown', 'Bosskampf', '#ff8a2a'],
-    rest: ['camp', 'Rast', '#ff9d3c'], shop: ['bag', 'Händler', '#e9b44c'], treasure: ['chest', 'Schatz', '#4fd0a0'],
+    rest: ['camp', 'Rast', '#ff9d3c'], shop: ['bag', 'Händler', '#e9b44c'], treasure: ['chest', 'Schatz', '#4fd0a0'], event: ['eye', 'Ereignis', '#6aa8ff'],
   };
-  const NODE_SUB = { rest: 'Heilen oder eine Karte verbessern', shop: 'Karten, Artefakte, Karte entfernen', treasure: 'Gold und ein Artefakt' };
+  const NODE_SUB = { rest: 'Heilen oder eine Karte verbessern', shop: 'Karten, Artefakte, Karte entfernen', treasure: 'Gold und ein Artefakt', event: 'Unbekannt – Chance und Risiko' };
   function mapScreen() {
     const opts = E.mapOptions(run).map((o, i) => {
       const [ic, title, col] = NODE[o.type];
@@ -162,10 +210,12 @@
     for (let i = 0; i < D.FLOORS_PER_ACT; i++) {
       if (i) trail += `<span class="link ${i <= run.floor ? 'done' : ''}"></span>`;
       if (i === run.floor) trail += `<div class="choices">${opts}</div>`;
-      else if (i === D.FLOORS_PER_ACT - 1) trail += `<span class="stop boss">${A.icon('crown')}</span>`;
-      else trail += `<span class="stop ${i < run.floor ? 'done' : ''}">${i < run.floor ? '✓' : '?'}</span>`;
+      else if (i === D.FLOORS_PER_ACT - 1) trail += `<span class="stop boss" data-tip="Boss: ${D.ENEMIES[D.ACTS[run.act].boss[0]].name}">${A.icon('crown')}</span>`;
+      else trail += `<span class="stop ${i < run.floor ? 'done' : ''}">${i < run.floor ? '✓' : i === 5 ? A.icon('camp') : '?'}</span>`;
     }
+    const acts = D.ACTS.map((a, i) => `<span class="${i === run.act ? 'now' : i < run.act ? 'past' : ''}">${i + 1}. ${a.name}</span>`).join('<i>›</i>');
     return `<div class="screen"><div class="parchment">
+      <div class="acts">${acts}</div>
       <h2>Akt ${run.act + 1} – ${D.ACTS[run.act].name}</h2><div class="lead">Wähle deinen Weg</div>
       <div class="trail">${trail}</div></div></div>`;
   }
@@ -174,9 +224,7 @@
     const m = E.intent(e);
     const parts = [], tips = [];
     if (m.dmg) {
-      let d = m.dmg + e.st.str;
-      if (e.st.weak > 0) d = Math.floor(d * 0.75);
-      if (c.st.vuln > 0) d = Math.floor(d * 1.5);
+      const d = E.enemyDamage(run, e, m);
       parts.push(`${A.icon('sword')}${d}${m.times > 1 ? '×' + m.times : ''}`);
       tips.push(`Greift an: ${d} Schaden${m.times > 1 ? ', ' + m.times + '-mal' : ''}.`);
     }
@@ -187,38 +235,51 @@
     return `<span class="intent ${m.dmg ? 'atk' : ''}" data-tip="${tips.join(' ')}">${parts.join(' ')}</span>`;
   }
   const needsTarget = (c, card) => D.CARDS[card.id].target && E.alive(c).length > 1;
+  function incomingDamage(c) {
+    let sum = 0;
+    for (const e of E.alive(c)) { const m = E.intent(e); if (m.dmg) sum += E.enemyDamage(run, e, m) * (m.times || 1); }
+    return sum;
+  }
 
   function combatScreen() {
     const c = run.combat;
     const ch = D.CHARACTERS[run.charId];
+    const lock = ending || busy;
     const fresh = new Set(c.events.map((ev) => ev.who)); // eben getroffen: erst nach der Animation ausblenden
     const enemies = c.enemies.map((e) => {
       const m = A.monster(e.id);
       const dead = e.hp <= 0;
       return `<button class="unit enemy ${m.size >= 190 ? 'big' : ''} ${dead && !fresh.has(e.key) ? 'dead' : ''} ${selected != null && !dead ? 'can' : ''}"
         id="u-${e.key}" data-a="target" data-k="${e.key}" data-dead="${dead ? 1 : ''}" style="--w:${Math.min(Math.round(m.size * 1.5), 310)}px">
-        ${dead ? '' : intentHtml(c, e)}${m.svg}${plate(e.name, e.hp, e.maxHp, e.block, statusTags(e.st))}</button>`;
+        ${dead ? '' : intentHtml(c, e)}${m.svg}${plate(e.key, e.name, e.hp, e.maxHp, e.block, statusTags(e.st))}</button>`;
     }).join('');
     const powers = Object.keys(c.pw).length ? `<span class="tag" data-tip="Aktive Dauerhaft-Karten">${A.icon('star', '#c79bff')}${Object.keys(c.pw).length}</span>` : '';
     const n = c.hand.length, mid = (n - 1) / 2;
     const ov = n > 8 ? -0.26 : n > 6 ? -0.19 : n > 5 ? -0.13 : -0.07;
     const hand = c.hand.map((card, i) => {
-      const ok = E.canPlay(run, i) && !ending;
-      const st = `--r:${(i - mid) * 3.5}deg;--y:${Math.pow(Math.abs(i - mid), 2) * 4}px;--ov:${ov}`;
-      return cardHtml(card, `data-a="card" data-i="${i}"`, '', E.cardCost(c, card), (ok ? '' : 'off ') + (selected === i ? 'sel' : ''), st);
+      const ok = E.canPlay(run, i) && !lock;
+      const st = `--r:${(i - mid) * 3.5}deg;--y:${Math.pow(Math.abs(i - mid), 2) * 4}px;--ov:${ov};--i:${i}`;
+      return cardHtml(card, { attrs: `data-a="card" data-i="${i}"`, cost: E.cardCost(c, card), combat: c, style: st,
+        cls: (ok ? '' : 'off ') + (selected === i ? 'sel ' : '') + (dealing ? 'deal' : '') });
     }).join('');
-    const hint = ending ? '' : selected != null ? 'Wähle ein Ziel' : c.energy > 0 ? 'Spiele Karten aus deiner Hand' : 'Keine Energie mehr – beende deinen Zug';
+    const inc = incomingDamage(c), gap = Math.max(0, inc - c.block);
+    const threat = lock || !inc ? ''
+      : `<span class="threat ${gap ? 'bad' : 'ok'}" data-tip="Angekündigter Schaden aller Gegner abzüglich deines Blocks.">${A.icon(gap ? 'sword' : 'shield')} ${gap ? `Es drohen ${gap} Schaden` : 'Angriff vollständig geblockt'}</span>`;
+    const hint = busy ? 'Die Gegner sind am Zug …' : ending ? '' : selected != null ? 'Wähle ein Ziel' : c.energy > 0 ? 'Spiele Karten aus deiner Hand' : 'Keine Energie mehr – beende deinen Zug';
     return `<div class="screen">
       <div class="arena">
-        <div class="unit player" id="u-player">${A.hero(run.charId, true)}${plate(ch.name, run.hp, run.maxHp, c.block, statusTags(c.st) + powers)}</div>
+        <div class="unit player" id="u-player">${A.hero(run.charId, true)}${plate('player', ch.name, run.hp, run.maxHp, c.block, statusTags(c.st) + powers)}</div>
         <div class="enemies">${enemies}</div>
       </div>
       <div class="controls">
         <div class="energy ${c.energy ? '' : 'empty'}" data-tip="Energie: damit bezahlst du Karten. Füllt sich jeden Zug auf.">${c.energy}</div>
-        <div class="piles"><span class="pile" data-tip="Nachziehstapel">${A.icon('scroll', '#e9cf96')} ${c.draw.length}</span>
-          <span class="pile" data-tip="Ablagestapel – wird neu gemischt, wenn der Nachziehstapel leer ist.">${A.icon('book', '#b9a281')} ${c.discard.length}</span></div>
-        <div class="hint">${hint}</div>
-        <button class="btn primary big" data-a="end" ${ending ? 'disabled' : ''}>Zug beenden</button>
+        <div class="piles">
+          <button class="pile" data-a="pile" data-p="draw" data-tip="Nachziehstapel ansehen">${A.icon('scroll', '#e9cf96')} ${c.draw.length}</button>
+          <button class="pile" data-a="pile" data-p="discard" data-tip="Ablagestapel ansehen">${A.icon('book', '#b9a281')} ${c.discard.length}</button>
+          ${c.exhaust.length ? `<button class="pile" data-a="pile" data-p="exhaust" data-tip="Für diesen Kampf verbrauchte Karten">${A.icon('flame', '#8a7a6a')} ${c.exhaust.length}</button>` : ''}
+        </div>
+        <div class="hint">${hint}<br>${threat}</div>
+        <button class="btn primary big ${!lock && c.energy === 0 ? 'pulse' : ''}" data-a="end" ${lock ? 'disabled' : ''}>Zug beenden</button>
       </div>
       <div class="hand">${hand}</div>
     </div>`;
@@ -229,7 +290,7 @@
     const lines = [`${A.icon('coin', '#ffd04a')} +${rw.gold} Gold`];
     if (rw.healed) lines.push(`${A.icon('heart', '#ff6a5a')} +${rw.healed} LP geheilt`);
     if (rw.relic) lines.push('Neues Artefakt: ' + relicLine(rw.relic));
-    const cards = rw.cards.map((id, i) => cardHtml({ id, up: false }, `data-a="reward" data-i="${i}"`)).join('');
+    const cards = rw.cards.map((id, i) => cardHtml({ id, up: false }, { attrs: `data-a="reward" data-i="${i}"`, cls: 'rise', style: `--i:${i}` })).join('');
     return `<div class="screen"><div class="banner">${rw.title}</div>
       <div class="panel loot">${lines.join('<br>')}</div>
       ${cards ? `<h3>Wähle eine Karte für dein Deck</h3><div class="cards">${cards}</div>` : ''}
@@ -246,11 +307,21 @@
       </div></div>`;
   }
 
+  function eventScreen() {
+    const ev = E.eventDef(run);
+    const body = run.event.done
+      ? `<div class="loot">${run.event.lines.join('<br>')}</div><div class="options"><button class="btn primary big" data-a="eventleave">Weiter</button></div>`
+      : `<div class="options">${ev.choices.map((ch, i) => `<button class="option wide" data-a="event" data-i="${i}" style="--c:#6aa8ff" ${E.eventChoiceOk(run, ch) ? '' : 'disabled'}>
+          <span class="title">${ch.label}</span><span class="small muted">${ch.hint}</span></button>`).join('')}</div>`;
+    return `<div class="screen"><div class="panel eventpanel"><div class="eventicon">${A.icon(ev.icon)}</div>
+      <h2>${ev.title}</h2><p class="eventtext">${ev.text}</p>${body}</div></div>`;
+  }
+
   function shopScreen() {
     const s = run.shop;
     const price = (p) => `<span class="price">${A.icon('coin', '#ffd04a')} ${p}</span>`;
     const cards = s.cards.map((it, i) => it.sold ? '' :
-      cardHtml({ id: it.id, up: false }, `data-a="buy" data-i="${i}"`, price(it.price), null, run.gold < it.price ? 'off' : '')).join('');
+      cardHtml({ id: it.id, up: false }, { attrs: `data-a="buy" data-i="${i}"`, extra: price(it.price), cls: run.gold < it.price ? 'off' : '' })).join('');
     const relic = s.relic && !s.relic.sold
       ? `<div class="shoprow"><span>${relicLine(s.relic.id)}</span>
           <button class="btn" data-a="buyrelic" ${run.gold < s.relic.price ? 'disabled' : ''}>${A.icon('coin', '#ffd04a')} ${s.relic.price}</button></div>` : '';
@@ -266,37 +337,53 @@
   function endScreen() {
     const won = run.phase === 'won';
     const ch = D.CHARACTERS[run.charId];
+    const st = run.stats;
+    const unlocked = won && run.level < E.MAX_LEVEL && profile.maxLevel === run.level + 1;
+    const cell = (label, v) => `<div><b>${v}</b><span>${label}</span></div>`;
     return `<div class="screen">
       <div class="banner ${won ? '' : 'dead'}">${won ? 'Sieg!' : 'Gefallen'}</div>
       <div class="endfig">${A.hero(run.charId)}</div>
       <div class="panel loot">
         ${won ? `${ch.name}, ${ch.title}, hat die verfluchte Nacht überstanden und den Ewigen Montag bezwungen.`
           : `${ch.name} fiel in Akt ${run.act + 1} (${D.ACTS[run.act].name}), Etappe ${run.floor + 1}.<br>Bezwungen von: <b>${run.cause}</b>`}
-        <br>Besiegte Gegner: ${run.kills} · Deck: ${run.deck.length} Karten · Gold: ${run.gold}
-        <br><span class="muted small">Seed: ${run.seed}</span>
+        ${unlocked ? `<br><b class="unlock">Neue Fluchstufe ${run.level + 1} freigeschaltet!</b>` : ''}
+        <div class="stats">${cell('Etappe', won ? TOTAL_FLOORS : E.floorNumber(run) + ' / ' + TOTAL_FLOORS)}${cell('Besiegte Gegner', run.kills)}${cell('Schaden verursacht', st.dealt)}
+          ${cell('Schaden erlitten', st.taken)}${cell('Karten gespielt', st.played)}${cell('Züge', st.turns)}${cell('Deckgrösse', run.deck.length)}${cell('Artefakte', run.relics.length)}</div>
+        <span class="muted small">Seed: ${run.seed}${run.level ? ' · Fluchstufe ' + run.level : ''}</span>
       </div>
       <button class="btn primary big" data-a="title">Neuer Lauf</button></div>`;
   }
 
   function modalHtml() {
     let body = '';
-    const sorted = () => run.deck.slice().sort((a, b) => D.CARDS[a.id].name.localeCompare(D.CARDS[b.id].name, 'de'));
+    const byName = (list) => list.slice().sort((a, b) => D.CARDS[a.id].name.localeCompare(D.CARDS[b.id].name, 'de'));
+    const toggle = (key, label) => `<button class="btn ${profile.settings[key] ? 'primary' : 'ghost'}" data-a="setting" data-s="${key}">${label}: ${profile.settings[key] ? 'An' : 'Aus'}</button>`;
     if (modal === 'deck') {
-      body = `<h2>Dein Deck (${run.deck.length})</h2><div class="cards">${sorted().map((x) => cardHtml(x)).join('')}</div>`;
+      body = `<h2>Dein Deck (${run.deck.length})</h2><div class="cards">${byName(run.deck).map((x) => cardHtml(x)).join('')}</div>
+        <h3>Artefakte</h3><div class="reliclist">${run.relics.map((id) => `<div>${relicLine(id)}</div>`).join('')}</div>`;
+    } else if (modal === 'pile') {
+      body = `<h2>${pile.title} (${pile.cards.length})</h2>${pile.note ? `<p class="muted small">${pile.note}</p>` : ''}
+        <div class="cards">${byName(pile.cards).map((x) => cardHtml(x)).join('') || '<span class="muted">Leer.</span>'}</div>`;
     } else if (modal === 'upgrade') {
-      const list = sorted().filter((x) => !x.up);
+      const list = byName(run.deck).filter((x) => !x.up);
       body = `<h2>Welche Karte verbessern?</h2><p class="muted small">Gezeigt wird die verbesserte Fassung.</p>
-        <div class="cards">${list.map((x) => cardHtml({ ...x, up: true }, `data-a="upgrade" data-u="${x.uid}"`)).join('') || 'Alles schon verbessert.'}</div>`;
+        <div class="cards">${list.map((x) => cardHtml({ ...x, up: true }, { attrs: `data-a="upgrade" data-u="${x.uid}"` })).join('') || 'Alles schon verbessert.'}</div>`;
     } else if (modal === 'remove') {
-      body = `<h2>Welche Karte entfernen?</h2><div class="cards">${sorted().map((x) => cardHtml(x, `data-a="remove" data-u="${x.uid}"`)).join('')}</div>`;
+      body = `<h2>Welche Karte entfernen?</h2><div class="cards">${byName(run.deck).map((x) => cardHtml(x, { attrs: `data-a="remove" data-u="${x.uid}"` })).join('')}</div>`;
+    } else if (modal === 'settings') {
+      body = `<h2>Optionen</h2><div class="options">${toggle('music', 'Musik')}${toggle('sfx', 'Soundeffekte')}${toggle('fast', 'Schnelle Animationen')}</div>
+        <div class="options"><button class="btn" data-a="modal" data-m="help">Spielregeln</button>
+        ${run ? '<button class="btn ghost" data-a="quit">Lauf aufgeben</button>' : ''}</div>`;
     } else if (modal === 'help') {
       body = `<h2>Spielregeln</h2><ul>
         <li>Jeden Zug ziehst du 5 Karten und hast 3 Energie. Karten kosten Energie (Kristall oben links).</li>
         <li>Am Zugende wandert die Hand auf die Ablage; ist der Nachziehstapel leer, wird die Ablage neu gemischt.</li>
         <li>Über jedem Gegner steht, was er als Nächstes vorhat – plane deinen Block danach.</li>
         <li>Block fängt Schaden ab und verfällt zu Beginn deines nächsten Zuges.</li>
+        <li>Grüne Zahlen auf Karten sind durch Wut oder Promille erhöht, rote durch Müde gesenkt.</li>
         <li>„Einmalig“-Karten und Dauerhaft-Karten sind nach dem Ausspielen für diesen Kampf weg.</li>
         <li>Stirbst du, ist der Lauf vorbei. Gespeichert wird zwischen den Etappen.</li>
+        <li>Nach einem Sieg schaltest du die nächste Fluchstufe frei: härtere Gegner für den nächsten Lauf.</li>
         <li>Tasten: 1–9 spielt eine Karte, E beendet den Zug, Esc bricht ab.</li></ul>
         <h3>Zustände</h3><ul>${Object.values(D.STATUS).map((s) => `<li>${A.icon(s.icon, s.color)} <b>${s.name}</b>: ${s.desc}</li>`).join('')}</ul>`;
     }
@@ -306,108 +393,215 @@
 
   function render() {
     setBackground();
-    document.body.classList.toggle('fight', !!run && (run.phase === 'combat' || ending));
+    updateMusic();
+    const fighting = !!run && !!run.combat && (run.phase === 'combat' || ending);
+    document.body.classList.toggle('fight', fighting);
+    if (!fighting) document.querySelectorAll('.turnbanner').forEach((b) => b.remove());
     let html = '', key = 'title';
     if (!run) html = titleScreen();
-    else if (ending) { html = topbar() + combatScreen(); key = 'combat'; }
+    else if (fighting) { html = topbar() + combatScreen(); key = 'combat' + run.stats.fights; }
     else if (run.phase === 'dead' || run.phase === 'won') { html = endScreen(); key = 'end'; }
     else {
-      const screens = { map: mapScreen, combat: combatScreen, reward: rewardScreen, rest: restScreen, shop: shopScreen };
+      const screens = { map: mapScreen, reward: rewardScreen, rest: restScreen, shop: shopScreen, event: eventScreen };
       html = topbar() + screens[run.phase]();
       key = run.phase + (run.phase === 'map' ? run.act * 10 + run.floor : '');
     }
-    if (modal && (run || modal === 'help')) html += modalHtml();
+    if (modal && (run || modal === 'help' || modal === 'settings')) html += modalHtml();
     app.innerHTML = html;
     if (key !== lastScreen) {
       lastScreen = key;
       const el = app.querySelector('.screen');
       if (el) el.classList.add('enter');
     }
-    if (run && run.combat && (run.phase === 'combat' || ending)) showEvents(run.combat);
+    // nachlaufende LP-Leisten
+    requestAnimationFrame(() => app.querySelectorAll('.hp u').forEach((u) => (u.style.width = u.dataset.to + '%')));
+    if (fighting) showEvents(run.combat);
   }
 
-  // Treffer-Feedback: Ausfallschritt des Angreifers, Aufblitzen, schwebende Zahlen
+  // ---------- Kampf-Effekte ----------
+  function replay(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+  function floater(el, text, cls, n) {
+    const f = document.createElement('span');
+    f.className = 'float ' + cls;
+    f.textContent = text;
+    f.style.marginLeft = ((n % 3) - 1) * 34 + 'px';
+    el.appendChild(f);
+    f.addEventListener('animationend', () => f.remove());
+  }
+  function vfx(el, cls) {
+    const v = document.createElement('span');
+    v.className = 'vfx ' + cls;
+    v.style.setProperty('--rot', Math.round(Math.random() * 70 - 35) + 'deg');
+    el.appendChild(v);
+    v.addEventListener('animationend', () => v.remove());
+  }
   function showEvents(c) {
     const events = c.events.splice(0);
-    const player = document.getElementById('u-player');
+    const gap = 150 * speed();
     events.forEach((ev, n) => {
-      const el = document.getElementById('u-' + ev.who);
-      if (!el) return;
-      const delay = n * 140;
       setTimeout(() => {
-        if (!el.isConnected) return;
-        const attacker = ev.who === 'player' ? document.getElementById('u-' + ev.src) : ev.bug || ev.heal != null ? null : player;
-        if (attacker && ev.heal == null) {
-          const cls = ev.who === 'player' ? 'lunge-l' : 'lunge-r';
-          attacker.classList.remove(cls); void attacker.offsetWidth; attacker.classList.add(cls);
+        const el = document.getElementById('u-' + ev.who);
+        if (!el || !el.isConnected) return;
+        if (ev.heal != null) {
+          if (ev.heal > 0 || ev.revive) { floater(el, ev.revive ? 'Phönix!' : '+' + ev.heal, 'heal', n); vfx(el, 'glow green'); Sound.play('heal'); }
+        } else if (ev.block != null) { floater(el, '+' + ev.block + ' Block', 'blockup', n); vfx(el, 'glow blue'); Sound.play('shield'); }
+        else if (ev.status) {
+          const good = (ev.who === 'player') === (ev.status === 'str' || ev.status === 'prom');
+          floater(el, `+${ev.v} ${D.STATUS[ev.status].name}`, good ? 'buff' : 'debuff', n);
+          Sound.play(ev.status === 'bug' ? 'bug' : good ? 'buff' : 'debuff');
+        } else if (ev.power) { vfx(el, 'glow purple'); Sound.play('upgrade'); }
+        else if (ev.dmg != null) {
+          const special = ev.bug || ev.thorns;
+          const attacker = special || ev.src == null ? null : document.getElementById('u-' + ev.src);
+          if (attacker) replay(attacker, ev.who === 'player' ? 'lunge-l' : 'lunge-r');
+          if (ev.dmg > 0) {
+            floater(el, ev.dmg, special ? 'bug' : '', n);
+            replay(el, 'hit');
+            vfx(el, special ? 'glow green' : 'slash');
+            Sound.play(ev.bug ? 'bug' : 'hit', ev.dmg);
+            if (ev.who === 'player') replay(app, 'shake');
+          } else { floater(el, 'Geblockt', 'blocked', n); vfx(el, 'glow blue'); Sound.play('block'); }
         }
-        const f = document.createElement('span');
-        f.className = 'float';
-        if (ev.heal != null) { f.textContent = '+' + ev.heal; f.classList.add('heal'); }
-        else if (ev.dmg > 0) {
-          f.textContent = ev.dmg;
-          if (ev.bug) f.classList.add('bug');
-          el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
-        } else { f.textContent = 'Geblockt'; f.classList.add('blocked'); }
-        f.style.marginLeft = ((n % 3) - 1) * 30 + 'px';
-        el.appendChild(f);
-        f.addEventListener('animationend', () => f.remove());
-      }, delay);
+      }, n * gap);
     });
     setTimeout(() => {
-      app.querySelectorAll('.enemy[data-dead="1"]').forEach((el) => el.classList.add('dead'));
-    }, events.length * 140 + 200);
+      app.querySelectorAll('.enemy[data-dead="1"]:not(.dead)').forEach((el) => { el.classList.add('dead'); Sound.play('die'); });
+    }, events.length * gap + 220);
+  }
+  function showBanner(text, cls = '') {
+    document.querySelectorAll('.turnbanner').forEach((b) => b.remove());
+    const b = document.createElement('div');
+    b.className = 'turnbanner ' + cls;
+    b.textContent = text;
+    document.body.appendChild(b);
+    b.addEventListener('animationend', () => b.remove());
+  }
+  // Gespielte Karte fliegt zum Ziel
+  function flyCard(cardEl, targetEl) {
+    if (!cardEl || !cardEl.animate) return;
+    const from = cardEl.getBoundingClientRect();
+    const ghost = cardEl.cloneNode(true);
+    ghost.className = ghost.className.replace(/\b(sel|deal|off)\b/g, '') + ' ghost';
+    Object.assign(ghost.style, { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' });
+    document.body.appendChild(ghost);
+    const to = (targetEl || app).getBoundingClientRect();
+    const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+    const dy = to.top + to.height * 0.45 - (from.top + from.height / 2);
+    const anim = ghost.animate([
+      { transform: 'translate(0,0) scale(1.1)', opacity: 1 },
+      { transform: `translate(${dx * 0.5}px, ${dy * 0.7 - 40}px) scale(0.8) rotate(8deg)`, opacity: 1, offset: 0.55 },
+      { transform: `translate(${dx}px, ${dy}px) scale(0.25) rotate(20deg)`, opacity: 0 },
+    ], { duration: 420 * speed(), easing: 'ease-in' });
+    anim.onfinish = () => ghost.remove();
+    setTimeout(() => ghost.remove(), 1000); // falls die Animation nie endet (Tab im Hintergrund)
+  }
+  function play(i, targetKey) {
+    const c = run.combat;
+    const def = D.CARDS[c.hand[i].id];
+    const cardEl = app.querySelector(`.hand .card[data-i="${i}"]`);
+    const key = targetKey != null ? targetKey : def.target ? E.alive(c)[0].key : null;
+    if (!E.playCard(run, i, targetKey)) return;
+    Sound.play('card');
+    afterAction(true);
+    flyCard(cardEl, document.getElementById(key != null ? 'u-' + key : 'u-player'));
+  }
+  function enemyPhase() {
+    if (!E.beginEnemyPhase(run)) return;
+    busy = true; selected = null;
+    Sound.play('enemy');
+    showBanner('Gegnerzug', 'foe');
+    render();
+    const step = () => {
+      if (!run || !run.combat) { busy = false; return; } // Lauf wurde inzwischen aufgegeben
+      const more = E.stepEnemy(run);
+      if (more) { render(); setTimeout(step, 700 * speed()); return; }
+      busy = false;
+      if (run.phase === 'combat') { dealing = true; showBanner('Dein Zug'); Sound.play('turn'); }
+      afterAction(true);
+      dealing = false;
+    };
+    setTimeout(step, 750 * speed());
   }
 
   // ---------- Eingaben ----------
+  const locked = () => ending || busy;
   const actions = {
     new: (d) => {
       if (savedRun() && !confirm('Der gespeicherte Lauf geht dabei verloren. Neu starten?')) return;
-      run = E.newRun(d.c, Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36));
+      run = E.newRun(d.c, Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), level);
+      shownHp.clear();
       afterAction();
     },
-    continue: () => { run = savedRun(); render(); },
+    level: (d) => { level = Number(d.l); render(); },
+    continue: () => { run = savedRun(); shownHp.clear(); render(); },
     title: () => { run = null; modal = null; render(); },
     quit: () => {
       if (!confirm('Lauf wirklich aufgeben? Er zählt als Niederlage.')) return;
-      run.combat = null; run.phase = 'dead'; run.cause = 'Aufgegeben'; modal = null; selected = null;
+      run.combat = null; run.phase = 'dead'; run.cause = 'Aufgegeben'; modal = null; selected = null; busy = false; ending = false;
       afterAction();
     },
     modal: (d) => { modal = d.m; render(); },
+    pile: (d) => {
+      const c = run.combat;
+      pile = {
+        draw: { title: 'Nachziehstapel', cards: c.draw, note: 'Alphabetisch sortiert – die echte Reihenfolge bleibt geheim.' },
+        discard: { title: 'Ablagestapel', cards: c.discard },
+        exhaust: { title: 'Verbraucht', cards: c.exhaust, note: 'Diese Karten sind bis zum Kampfende aus dem Spiel.' },
+      }[d.p];
+      modal = 'pile'; render();
+    },
+    setting: (d) => {
+      profile.settings[d.s] = !profile.settings[d.s];
+      saveProfile();
+      Sound.set({ sfx: profile.settings.sfx, music: profile.settings.music });
+      render();
+    },
     close: (d, ev) => {
       if (!d.force && ev.target.closest('.modal')) return; // Klick ins Fenster schliesst nicht
       modal = null; render();
     },
-    node: (d) => { selected = null; E.chooseNode(run, Number(d.i)); afterAction(); },
+    node: (d) => {
+      selected = null;
+      if (!E.chooseNode(run, Number(d.i))) return;
+      if (run.phase === 'combat') {
+        const type = run.combat.type;
+        dealing = true;
+        showBanner(type === 'boss' ? 'Bosskampf!' : type === 'elite' ? 'Elitekampf!' : 'Kampf!', type === 'fight' ? '' : 'foe');
+        Sound.play('turn');
+      }
+      afterAction();
+      dealing = false;
+    },
     card: (d) => {
       const i = Number(d.i);
       const c = run.combat;
-      if (ending || !E.canPlay(run, i)) return;
-      if (selected === i) selected = null;
-      else if (needsTarget(c, c.hand[i])) selected = i;
-      else { selected = null; E.playCard(run, i); }
-      afterAction(true);
+      if (locked() || !E.canPlay(run, i)) return;
+      if (selected === i) { selected = null; render(); }
+      else if (needsTarget(c, c.hand[i])) { selected = i; render(); }
+      else { selected = null; play(i); }
     },
     target: (d) => {
-      if (selected == null || ending) return;
+      if (selected == null || locked()) return;
       const i = selected;
       selected = null;
-      E.playCard(run, i, Number(d.k));
-      afterAction(true);
+      play(i, Number(d.k));
     },
-    end: () => { if (ending) return; selected = null; E.endTurn(run); afterAction(true); },
+    end: () => { if (!locked() && run.phase === 'combat') enemyPhase(); },
     reward: (d) => { E.takeReward(run, d.i == null ? null : Number(d.i)); afterAction(); },
-    heal: () => { E.restHeal(run); afterAction(); },
-    upgrade: (d) => { if (E.restUpgrade(run, Number(d.u))) modal = null; afterAction(); },
-    buy: (d) => { E.buyCard(run, Number(d.i)); afterAction(); },
-    buyrelic: () => { E.buyRelic(run); afterAction(); },
-    remove: (d) => { if (E.removeCard(run, Number(d.u))) modal = null; afterAction(); },
+    heal: () => { E.restHeal(run); Sound.play('heal'); afterAction(); },
+    upgrade: (d) => { if (E.restUpgrade(run, Number(d.u))) { modal = null; Sound.play('upgrade'); } afterAction(); },
+    event: (d) => { if (E.chooseEvent(run, Number(d.i))) Sound.play('coin'); afterAction(); },
+    eventleave: () => { E.leaveEvent(run); afterAction(); },
+    buy: (d) => { if (E.buyCard(run, Number(d.i))) Sound.play('coin'); afterAction(); },
+    buyrelic: () => { if (E.buyRelic(run)) Sound.play('coin'); afterAction(); },
+    remove: (d) => { if (E.removeCard(run, Number(d.u))) { modal = null; Sound.play('coin'); } afterAction(); },
     leave: () => { E.leaveShop(run); afterAction(); },
   };
 
   app.addEventListener('click', (ev) => {
     const el = ev.target.closest('[data-a]');
     if (!el || el.disabled) return;
+    if (el.tagName === 'BUTTON' && !el.classList.contains('card') && !el.classList.contains('enemy')) Sound.play('click');
     actions[el.dataset.a](el.dataset, ev);
   });
 
@@ -417,6 +611,7 @@
     if (ev.key === 'e' || ev.key === 'E') actions.end();
     else if (/^[1-9]$/.test(ev.key) && run.combat.hand[Number(ev.key) - 1]) actions.card({ i: Number(ev.key) - 1 });
   });
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => Sound.unlock());
 
   // Kampfgrössen an die Fensterhöhe anpassen, damit Arena und Hand ohne Scrollen passen
   function fit() {
@@ -425,6 +620,7 @@
   addEventListener('resize', fit);
   fit();
 
+  Sound.set({ sfx: profile.settings.sfx, music: profile.settings.music });
   render();
-  window.__game = { get run() { return run; }, get busy() { return ending; }, render };
+  window.__game = { get run() { return run; }, get busy() { return ending || busy; }, render };
 })();

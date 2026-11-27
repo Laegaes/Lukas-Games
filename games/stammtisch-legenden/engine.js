@@ -5,6 +5,7 @@ const Engine = (() => {
   const HAND_SIZE = 5;
   const HAND_CAP = 10;
   const BASE_ENERGY = 3;
+  const MAX_LEVEL = 5;
 
   // ---------- Zufall: eigener PRNG, pro Zweck ein abgeleiteter Strom ----------
   function hash(str) {
@@ -48,12 +49,13 @@ const Engine = (() => {
   const has = (run, relic) => run.relics.includes(relic);
 
   // ---------- Lauf ----------
-  function newRun(charId, seed) {
+  function newRun(charId, seed, level = 0) {
     const ch = D.CHARACTERS[charId];
     const run = {
-      version: SAVE_VERSION, seed: String(seed), charId,
+      version: SAVE_VERSION, seed: String(seed), charId, level: Math.max(0, Math.min(MAX_LEVEL, level | 0)),
       hp: ch.hp, maxHp: ch.hp, gold: 50, deck: [], relics: [ch.relic],
-      act: 0, floor: 0, nextUid: 1, phase: 'map', kills: 0, combat: null,
+      act: 0, floor: 0, nextUid: 1, phase: 'map', kills: 0, phoenix: false, combat: null,
+      stats: { dealt: 0, taken: 0, turns: 0, played: 0, fights: 0 },
     };
     for (const id of ch.deck) addCard(run, id);
     return run;
@@ -81,7 +83,7 @@ const Engine = (() => {
     const encs = shuffle(r, act.encounters.slice());
     if (run.floor === 0) return [{ type: 'fight', enc: encs[0] }, { type: 'fight', enc: encs[1] }];
     const opts = [{ type: 'fight', enc: encs[0] }];
-    const table = [['fight', 30], ['rest', 20], ['shop', 16], ['treasure', 12]];
+    const table = [['fight', 26], ['rest', 18], ['shop', 15], ['treasure', 9], ['event', 20]];
     if (run.floor >= 2) table.push(['elite', 22]);
     let fights = 1;
     while (opts.length < 3) {
@@ -101,51 +103,63 @@ const Engine = (() => {
     if (opt.enc) startCombat(run, opt);
     else if (opt.type === 'rest') run.phase = 'rest';
     else if (opt.type === 'shop') { run.shop = makeShop(run); run.phase = 'shop'; }
-    else if (opt.type === 'treasure') {
+    else if (opt.type === 'event') {
+      const r = rngFor(run.seed, 'event', run.act, run.floor);
+      run.event = { id: D.EVENTS[rint(r, D.EVENTS.length)].id, done: false, lines: [] };
+      run.phase = 'event';
+    } else if (opt.type === 'treasure') {
       const r = rngFor(run.seed, 'treasure', run.act, run.floor);
       const gold = range(r, 25, 40);
       run.gold += gold;
       const relic = rollRelic(r, run);
       if (relic) gainRelic(run, relic);
-      run.reward = { title: 'Fundsache', gold, relic, cards: [] };
+      run.reward = { title: 'Schatz!', gold, relic, cards: [] };
       run.phase = 'reward';
     }
     return true;
   }
 
   function advance(run) {
-    run.reward = null; run.shop = null; run.combat = null;
+    run.reward = null; run.shop = null; run.combat = null; run.event = null;
     run.floor++;
     if (run.floor >= D.FLOORS_PER_ACT) { run.floor = 0; run.act++; }
     run.phase = run.act >= D.ACTS.length ? 'won' : 'map';
   }
 
   // ---------- Kampf ----------
-  function makeEnemy(id, r, key) {
+  function makeEnemy(run, id, r, key) {
     const def = D.ENEMIES[id];
-    const hp = range(r, def.hp[0], def.hp[1]);
+    const hp = Math.round(range(r, def.hp[0], def.hp[1]) * (1 + 0.1 * run.level));
     return {
-      key, id, name: def.name, icon: def.icon, hp, maxHp: hp, block: 0,
+      key, id, name: def.name, hp, maxHp: hp, block: 0,
       st: { str: 0, weak: 0, vuln: 0, bug: 0 },
       mi: def.moves.length > 3 ? 0 : rint(r, def.moves.length), // Bosse starten immer gleich
     };
   }
   const intent = (enemy) => D.ENEMIES[enemy.id].moves[enemy.mi];
   const alive = (c) => c.enemies.filter((e) => e.hp > 0);
+  // Schaden eines Treffers, wie er beim Spieler ankommt (vor Block).
+  function enemyDamage(run, e, m) {
+    let d = m.dmg + e.st.str + Math.floor(run.level / 2);
+    if (e.st.weak > 0) d = Math.floor(d * 0.75);
+    if (run.combat.st.vuln > 0) d = Math.floor(d * 1.5);
+    return d;
+  }
 
   function startCombat(run, opt) {
     const ra = rngFor(run.seed, 'ai', run.act, run.floor);
     const c = {
-      type: opt.type, turn: 0, energy: 0, block: 0, played: 0, freeCard: false,
+      type: opt.type, turn: 0, energy: 0, block: 0, played: 0, freeCard: false, bonus: 0, phase: 'player', ei: 0,
       st: { str: 0, prom: 0, weak: 0, vuln: 0 }, pw: {},
       draw: shuffle(rngFor(run.seed, 'deck', run.act, run.floor), run.deck.map((x) => ({ ...x }))),
       hand: [], discard: [], exhaust: [], limbo: [],
-      enemies: opt.enc.map((id, i) => makeEnemy(id, ra, i)),
+      enemies: opt.enc.map((id, i) => makeEnemy(run, id, ra, i)),
       rs: rngFor(run.seed, 'shuffle', run.act, run.floor),
-      events: [], log: [], over: null,
+      whet: has(run, 'wetzstein'), events: [], over: null,
     };
     run.combat = c;
     run.phase = 'combat';
+    run.stats.fights++;
     if (has(run, 'hantel')) c.st.str += 1;
     if (has(run, 'sonnenbrille')) c.enemies.forEach((e) => (e.st.vuln += 1));
     if (has(run, 'laptop')) c.enemies.forEach((e) => (e.st.bug += 3));
@@ -154,10 +168,12 @@ const Engine = (() => {
 
   function startTurn(run) {
     const c = run.combat;
+    c.phase = 'player';
     c.turn++;
+    run.stats.turns++;
     c.played = 0;
     c.block = c.pw.blockPerTurn || 0;
-    c.energy = BASE_ENERGY + (c.pw.energyPerTurn || 0);
+    c.energy = BASE_ENERGY + (c.pw.energyPerTurn || 0) + (has(run, 'krone') ? 1 : 0);
     if (has(run, 'energydrink') && c.turn === 1) c.energy++;
     if (has(run, 'thermoskanne') && c.turn % 3 === 0) c.energy++;
     if (has(run, 'sackmesser')) c.block += 3;
@@ -167,7 +183,7 @@ const Engine = (() => {
     c.st.prom += (c.pw.promPerTurn || 0) + (has(run, 'bierkrug') ? 1 : 0);
     if (c.pw.bugPerTurn) alive(c).forEach((e) => (e.st.bug += c.pw.bugPerTurn));
     c.freeCard = has(run, 'terminkalender');
-    drawCards(c, HAND_SIZE + (c.pw.drawPerTurn || 0) + (has(run, 'notizbuch') && c.turn === 1 ? 2 : 0));
+    drawCards(c, HAND_SIZE + (c.pw.drawPerTurn || 0) + (has(run, 'notizbuch') && c.turn === 1 ? 2 : 0) - (has(run, 'krone') ? 1 : 0));
   }
 
   function drawCards(c, n) {
@@ -185,54 +201,74 @@ const Engine = (() => {
   const cardCost = (c, card) => (c.freeCard ? 0 : val(D.CARDS[card.id].cost, card.up));
 
   function playerDamage(c, base) {
-    let d = base + c.st.str + c.st.prom;
+    let d = base + c.bonus + c.st.str + c.st.prom;
     if (c.st.weak > 0) d = Math.floor(d * 0.75);
     return Math.max(0, d);
   }
-  function hitEnemy(c, e, dmg) {
+  function onKill(run, e) {
+    if (has(run, 'kelch')) run.combat.events.push({ who: 'player', heal: heal(run, 2) });
+  }
+  function loseHp(run, e, amount, extra) { // direkter LP-Verlust, ignoriert Block
+    if (e.hp <= 0 || amount <= 0) return;
+    e.hp = Math.max(0, e.hp - amount);
+    run.combat.events.push({ who: e.key, dmg: amount, blocked: 0, ...extra });
+    if (e.hp <= 0) onKill(run, e);
+  }
+  function hitEnemy(run, e, dmg) {
+    const c = run.combat;
     if (e.hp <= 0) return;
     if (e.st.vuln > 0) dmg = Math.floor(dmg * 1.5);
     const blocked = Math.min(e.block, dmg);
     e.block -= blocked;
     e.hp = Math.max(0, e.hp - (dmg - blocked));
-    c.events.push({ who: e.key, dmg: dmg - blocked, blocked });
+    run.stats.dealt += dmg - blocked;
+    c.events.push({ who: e.key, dmg: dmg - blocked, blocked, src: 'player' });
+    if (e.hp <= 0) onKill(run, e);
   }
-  function hitPlayer(run, dmg, src) {
+  function hitPlayer(run, dmg, e) {
     const c = run.combat;
-    if (c.st.vuln > 0) dmg = Math.floor(dmg * 1.5);
     const blocked = Math.min(c.block, dmg);
     c.block -= blocked;
     run.hp = Math.max(0, run.hp - (dmg - blocked));
-    c.events.push({ who: 'player', dmg: dmg - blocked, blocked, src });
+    run.stats.taken += dmg - blocked;
+    c.events.push({ who: 'player', dmg: dmg - blocked, blocked, src: e.key });
+    if (has(run, 'dornenweste')) loseHp(run, e, 3, { thorns: true });
   }
 
   function runOp(run, op, up, target, playedBefore) {
     const c = run.combat;
     const v = val(op.v, up);
+    const status = (e, s, n) => { if (e.hp > 0) { e.st[s] += n; c.events.push({ who: e.key, status: s, v: n }); } };
     switch (op.k) {
       case 'dmg':
-        for (let i = 0; i < (op.n || 1); i++) hitEnemy(c, target, playerDamage(c, v));
+        for (let i = 0; i < (op.n || 1); i++) hitEnemy(run, target, playerDamage(c, v));
         break;
-      case 'dmgAll': alive(c).forEach((e) => hitEnemy(c, e, playerDamage(c, v))); break;
+      case 'dmgAll': alive(c).forEach((e) => hitEnemy(run, e, playerDamage(c, v))); break;
       case 'dmgRandom':
         for (let i = 0; i < op.n; i++) {
           const pool = alive(c);
-          if (pool.length) hitEnemy(c, pool[rint(c.rs, pool.length)], playerDamage(c, v));
+          if (pool.length) hitEnemy(run, pool[rint(c.rs, pool.length)], playerDamage(c, v));
         }
         break;
-      case 'dmgRange': hitEnemy(c, target, playerDamage(c, range(c.rs, val(op.lo, up), val(op.hi, up)))); break;
-      case 'dmgFromBlock': hitEnemy(c, target, playerDamage(c, c.block)); break;
-      case 'dmgPerPlayed': hitEnemy(c, target, playerDamage(c, v + op.per * playedBefore)); break;
-      case 'block': c.block += v; break;
+      case 'dmgRange': hitEnemy(run, target, playerDamage(c, range(c.rs, val(op.lo, up), val(op.hi, up)))); break;
+      case 'dmgFromBlock': hitEnemy(run, target, playerDamage(c, c.block)); break;
+      case 'dmgPerPlayed': hitEnemy(run, target, playerDamage(c, v + op.per * playedBefore)); break;
+      case 'dmgStr': hitEnemy(run, target, playerDamage(c, v + c.st.str * (val(op.mult, up) - 1))); break;
+      case 'dmgPerProm': hitEnemy(run, target, playerDamage(c, v * c.st.prom)); break;
+      case 'dmgPerHand': hitEnemy(run, target, playerDamage(c, v * c.hand.length)); break;
+      case 'dmgIfVuln': hitEnemy(run, target, playerDamage(c, v) * (target.st.vuln > 0 ? 2 : 1)); break;
+      case 'bugBurst': loseHp(run, target, target.st.bug, { bug: true }); break;
+      case 'block': c.block += v; c.events.push({ who: 'player', block: v }); break;
+      case 'blockDouble': c.events.push({ who: 'player', block: c.block }); c.block *= 2; break;
       case 'draw': drawCards(c, v); break;
       case 'energy': c.energy += v; break;
       case 'heal': c.events.push({ who: 'player', heal: heal(run, v) }); break;
       case 'selfDmg': run.hp = Math.max(0, run.hp - v); c.events.push({ who: 'player', dmg: v, blocked: 0 }); break;
-      case 'self': c.st[op.s] += v; break;
-      case 'foe': if (target.hp > 0) target.st[op.s] += v; break;
-      case 'foeAll': alive(c).forEach((e) => (e.st[op.s] += v)); break;
-      case 'doubleBug': if (target.hp > 0) target.st.bug *= 2; break;
-      case 'power': c.pw[op.p] = (c.pw[op.p] || 0) + v; break;
+      case 'self': c.st[op.s] += v; c.events.push({ who: 'player', status: op.s, v }); break;
+      case 'foe': status(target, op.s, v); break;
+      case 'foeAll': alive(c).forEach((e) => status(e, op.s, v)); break;
+      case 'doubleBug': if (target.hp > 0) status(target, 'bug', target.st.bug); break;
+      case 'power': c.pw[op.p] = (c.pw[op.p] || 0) + v; c.events.push({ who: 'player', power: true }); break;
       default: throw new Error('Unbekannter Effekt: ' + op.k);
     }
   }
@@ -240,7 +276,7 @@ const Engine = (() => {
   // Erst prüfen, dann bezahlen. Die Karte liegt während der Auflösung in "limbo".
   function canPlay(run, handIdx) {
     const c = run.combat;
-    const card = c && !c.over && c.hand[handIdx];
+    const card = c && !c.over && c.phase === 'player' && c.hand[handIdx];
     return !!card && c.energy >= cardCost(c, card);
   }
   function playCard(run, handIdx, targetKey) {
@@ -258,64 +294,89 @@ const Engine = (() => {
     c.freeCard = false;
     c.hand.splice(handIdx, 1);
     c.limbo.push(card);
+    if (def.type === 'atk' && c.whet) { c.bonus = 8; c.whet = false; }
     const playedBefore = c.played;
     for (const op of def.ops) runOp(run, op, card.up, target, playedBefore);
+    c.bonus = 0;
     c.played++;
+    run.stats.played++;
     c.limbo.pop();
     (def.exhaust || def.type === 'power' ? c.exhaust : c.discard).push(card);
-    c.log.push(`Du spielst ${def.name}.`);
     checkEnd(run);
     return true;
   }
 
-  function endTurn(run) {
+  // Gegnerphase in Schritten, damit die Oberfläche jeden Gegner einzeln zeigen kann.
+  function beginEnemyPhase(run) {
     const c = run.combat;
-    if (!c || c.over) return false;
+    if (!c || c.over || c.phase !== 'player') return false;
     c.discard.push(...c.hand);
     c.hand = [];
     c.st.prom = Math.max(0, c.st.prom - 1);
     c.st.weak = Math.max(0, c.st.weak - 1);
     c.st.vuln = Math.max(0, c.st.vuln - 1);
-    for (const e of c.enemies) {
-      if (e.hp <= 0) continue;
-      e.block = 0;
-      if (e.st.bug > 0) {
-        e.hp = Math.max(0, e.hp - e.st.bug);
-        c.events.push({ who: e.key, dmg: e.st.bug, blocked: 0, bug: true });
-        e.st.bug--;
-        if (e.hp <= 0) continue;
-      }
-      const m = intent(e);
-      if (m.block) e.block += m.block;
-      if (m.dmg) {
-        let d = m.dmg + e.st.str;
-        if (e.st.weak > 0) d = Math.floor(d * 0.75);
-        for (let i = 0; i < (m.times || 1); i++) hitPlayer(run, d, e.key);
-        c.log.push(`${e.name} greift an.`);
-      }
-      if (m.str) e.st.str += m.str;
-      if (m.weak) c.st.weak += m.weak;
-      if (m.vuln) c.st.vuln += m.vuln;
-      e.st.weak = Math.max(0, e.st.weak - 1);
-      e.st.vuln = Math.max(0, e.st.vuln - 1);
-      e.mi = (e.mi + 1) % D.ENEMIES[e.id].moves.length;
-      if (run.hp <= 0) { c.killer = e.name; break; }
+    c.phase = 'enemy';
+    c.ei = 0;
+    return true;
+  }
+  function enemyAct(run, e) {
+    const c = run.combat;
+    e.block = 0;
+    if (e.st.bug > 0) {
+      const n = e.st.bug;
+      e.st.bug--;
+      loseHp(run, e, n, { bug: true });
+      if (e.hp <= 0) return;
+    }
+    const m = intent(e);
+    if (m.block) { e.block += m.block; c.events.push({ who: e.key, block: m.block }); }
+    if (m.dmg) {
+      const d = enemyDamage(run, e, m);
+      for (let i = 0; i < (m.times || 1) && e.hp > 0 && run.hp > 0; i++) hitPlayer(run, d, e);
+      if (run.hp <= 0) c.killer = e.name;
+    }
+    if (m.str) { e.st.str += m.str; c.events.push({ who: e.key, status: 'str', v: m.str }); }
+    if (m.weak) { c.st.weak += m.weak; c.events.push({ who: 'player', status: 'weak', v: m.weak }); }
+    if (m.vuln) { c.st.vuln += m.vuln; c.events.push({ who: 'player', status: 'vuln', v: m.vuln }); }
+    e.st.weak = Math.max(0, e.st.weak - 1);
+    e.st.vuln = Math.max(0, e.st.vuln - 1);
+    e.mi = (e.mi + 1) % D.ENEMIES[e.id].moves.length;
+  }
+  // Lässt den nächsten lebenden Gegner handeln; sind alle durch, beginnt dein Zug. true = weiter aufrufen.
+  function stepEnemy(run) {
+    const c = run.combat;
+    if (!c || c.phase !== 'enemy') return false;
+    while (c.ei < c.enemies.length && c.enemies[c.ei].hp <= 0) c.ei++;
+    if (c.ei < c.enemies.length) {
+      enemyAct(run, c.enemies[c.ei++]);
+      return !checkEnd(run); // der Zugwechsel folgt im nächsten Schritt
     }
     if (!checkEnd(run)) startTurn(run);
+    return false;
+  }
+  function endTurn(run) {
+    if (!beginEnemyPhase(run)) return false;
+    while (stepEnemy(run));
     return true;
   }
 
   function checkEnd(run) {
     const c = run.combat;
     if (c.over) return true;
+    if (run.hp <= 0 && has(run, 'phoenix') && !run.phoenix) {
+      run.phoenix = true;
+      run.hp = Math.max(1, Math.floor(run.maxHp * 0.3));
+      c.killer = null;
+      c.events.push({ who: 'player', revive: true, heal: run.hp });
+    }
     if (run.hp <= 0) {
-      c.over = 'lose';
+      c.over = 'lose'; c.phase = 'over';
       run.phase = 'dead';
-      run.cause = c.killer || 'eigene Karte';
+      run.cause = c.killer || 'die eigene Karte';
       return true;
     }
     if (alive(c).length) return false;
-    c.over = 'win';
+    c.over = 'win'; c.phase = 'over';
     run.kills += c.enemies.length;
     finishCombat(run);
     return true;
@@ -328,8 +389,9 @@ const Engine = (() => {
     boss: [['common', 0], ['uncommon', 50], ['rare', 50]],
     shop: [['common', 45], ['uncommon', 40], ['rare', 15]],
   };
+  const cardPool = (run) => D.CARD_LIST.filter((x) => x.rarity !== 'start' && (x.owner === run.charId || x.owner === 'neutral'));
   function rollCards(r, run, n, kind) {
-    const pool = D.CARD_LIST.filter((x) => x.rarity !== 'start' && (x.owner === run.charId || x.owner === 'neutral'));
+    const pool = cardPool(run);
     const picks = [];
     for (let guard = 0; picks.length < n && guard < 200; guard++) {
       const rarity = weighted(r, RARITY[kind]);
@@ -349,6 +411,7 @@ const Engine = (() => {
     let healed = 0;
     if (has(run, 'kaugummi')) healed += heal(run, 4);
     if (has(run, 'truckerkappe')) healed += heal(run, 6);
+    if (c.type !== 'fight' && has(run, 'banner')) { run.maxHp += 5; run.hp += 5; }
     if (c.type === 'boss' && run.act === D.ACTS.length - 1) { advance(run); return; }
     let gold = c.type === 'boss' ? range(r, 55, 70) : c.type === 'elite' ? range(r, 30, 40) : range(r, 12, 20);
     if (has(run, 'gluecksrappen')) gold += 12;
@@ -359,7 +422,7 @@ const Engine = (() => {
     }
     if (c.type === 'boss') healed += heal(run, Math.floor(run.maxHp / 2));
     run.gold += gold;
-    run.reward = { title: 'Sieg!', gold, relic, healed, cards: rollCards(r, run, 3, c.type) };
+    run.reward = { title: c.type === 'boss' ? 'Boss bezwungen!' : 'Sieg!', gold, relic, healed, cards: rollCards(r, run, 3, c.type) };
     run.phase = 'reward';
   }
 
@@ -375,7 +438,7 @@ const Engine = (() => {
   }
 
   // ---------- Rast ----------
-  const restHealAmount = (run) => Math.floor(run.maxHp * 0.3);
+  const restHealAmount = (run) => Math.floor(run.maxHp * (run.level >= 4 ? 0.25 : 0.3)) + (has(run, 'proviant') ? 15 : 0);
   function restHeal(run) {
     if (run.phase !== 'rest') return false;
     heal(run, restHealAmount(run));
@@ -390,15 +453,16 @@ const Engine = (() => {
     return true;
   }
 
-  // ---------- Laden ----------
+  // ---------- Händler ----------
   const PRICE = { common: 45, uncommon: 70, rare: 110 };
   function makeShop(run) {
     const r = rngFor(run.seed, 'shop', run.act, run.floor);
+    const k = has(run, 'feilscher') ? 0.8 : 1;
     const relic = rollRelic(r, run);
     return {
-      cards: rollCards(r, run, 4, 'shop').map((id) => ({ id, price: PRICE[D.CARDS[id].rarity] + range(r, -5, 5), sold: false })),
-      relic: relic && { id: relic, price: 130 + range(r, -10, 10), sold: false },
-      removePrice: 60, removed: false,
+      cards: rollCards(r, run, 4, 'shop').map((id) => ({ id, price: Math.round((PRICE[D.CARDS[id].rarity] + range(r, -5, 5)) * k), sold: false })),
+      relic: relic && { id: relic, price: Math.round((130 + range(r, -10, 10)) * k), sold: false },
+      removePrice: Math.round(60 * k), removed: false,
     };
   }
   function buyCard(run, idx) {
@@ -426,9 +490,63 @@ const Engine = (() => {
     return true;
   }
 
+  // ---------- Ereignisse ----------
+  const eventDef = (run) => D.EVENTS.find((x) => x.id === run.event.id);
+  function eventChoiceOk(run, choice) {
+    return run.gold >= (choice.gold || 0) && run.hp > (choice.hp || 0);
+  }
+  function chooseEvent(run, idx) {
+    if (run.phase !== 'event' || run.event.done) return false;
+    const choice = eventDef(run).choices[idx];
+    if (!choice || !eventChoiceOk(run, choice)) return false;
+    const r = rngFor(run.seed, 'eventroll', run.act, run.floor, idx);
+    const lines = run.event.lines;
+    if (choice.gold) { run.gold -= choice.gold; lines.push(`−${choice.gold} Gold`); }
+    if (choice.hp) { run.hp -= choice.hp; lines.push(`−${choice.hp} LP`); }
+    for (const op of choice.ops || []) {
+      if (op.k === 'gold') { run.gold += op.v; lines.push(`+${op.v} Gold`); }
+      else if (op.k === 'heal') lines.push(`+${heal(run, op.v)} LP geheilt`);
+      else if (op.k === 'maxHp') { run.maxHp = Math.max(10, run.maxHp + op.v); run.hp = Math.max(1, Math.min(run.maxHp, run.hp + Math.max(0, op.v))); lines.push(`${op.v > 0 ? '+' : '−'}${Math.abs(op.v)} maximale LP`); }
+      else if (op.k === 'relic') {
+        const id = rollRelic(r, run);
+        if (id) { gainRelic(run, id); lines.push(`Artefakt: ${D.RELICS[id].name} – ${D.RELICS[id].desc}`); } else { run.gold += 50; lines.push('+50 Gold'); }
+      } else if (op.k === 'card') {
+        const options = cardPool(run).filter((x) => x.rarity === op.rarity);
+        const id = options[rint(r, options.length)].id;
+        addCard(run, id);
+        lines.push(`Neue Karte: ${D.CARDS[id].name}`);
+      } else if (op.k === 'upgrade') {
+        for (let i = 0; i < op.v; i++) {
+          const options = run.deck.filter((x) => !x.up);
+          if (!options.length) break;
+          const card = options[rint(r, options.length)];
+          card.up = true;
+          lines.push(`Verbessert: ${D.CARDS[card.id].name}+`);
+        }
+      } else if (op.k === 'removeBasic') {
+        const options = run.deck.filter((x) => D.CARDS[x.id].rarity === 'start' && D.CARDS[x.id].owner === 'neutral');
+        if (options.length && run.deck.length > 5) {
+          const card = options[rint(r, options.length)];
+          run.deck.splice(run.deck.indexOf(card), 1);
+          lines.push(`Entfernt: ${D.CARDS[card.id].name}`);
+        } else lines.push('Nichts zu entfernen.');
+      } else if (op.k === 'gamble') {
+        if (r() < op.chance) { run.gold += op.win; lines.push(`Gewonnen! +${op.win} Gold`); } else lines.push('Verloren. Die Kobolde kichern.');
+      }
+    }
+    if (!lines.length) lines.push('Du ziehst weiter.');
+    run.event.done = true;
+    return true;
+  }
+  function leaveEvent(run) {
+    if (run.phase !== 'event' || !run.event.done) return false;
+    advance(run);
+    return true;
+  }
+
   // ---------- Speichern: nur zwischen den Etappen (Phase "map") ----------
   function serialize(run) {
-    const { combat, reward, shop, ...rest } = run;
+    const { combat, reward, shop, event, ...rest } = run;
     return JSON.stringify(rest);
   }
   function loadRun(raw) {
@@ -439,8 +557,9 @@ const Engine = (() => {
     const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
     if (!ch || !int(d.act, 0, D.ACTS.length - 1) || !int(d.floor, 0, D.FLOORS_PER_ACT - 1)) throw new Error('Spielstand beschädigt');
     if (!int(d.maxHp, 1, 9999) || !int(d.hp, 1, d.maxHp) || !int(d.gold, 0, 1e9) || !Array.isArray(d.deck)) throw new Error('Spielstand beschädigt');
-    const run = newRun(d.charId, String(d.seed));
-    Object.assign(run, { hp: d.hp, maxHp: d.maxHp, gold: d.gold, act: d.act, floor: d.floor, kills: int(d.kills, 0, 1e6) ? d.kills : 0 });
+    const run = newRun(d.charId, String(d.seed), int(d.level, 0, MAX_LEVEL) ? d.level : 0);
+    Object.assign(run, { hp: d.hp, maxHp: d.maxHp, gold: d.gold, act: d.act, floor: d.floor, kills: int(d.kills, 0, 1e6) ? d.kills : 0, phoenix: !!d.phoenix });
+    for (const k of Object.keys(run.stats)) if (d.stats && int(d.stats[k], 0, 1e9)) run.stats[k] = d.stats[k];
     run.deck = []; run.nextUid = 1;
     for (const card of d.deck) if (card && D.CARDS[card.id]) addCard(run, card.id, !!card.up);
     if (run.deck.length < 1) throw new Error('Spielstand beschädigt');
@@ -449,19 +568,32 @@ const Engine = (() => {
   }
 
   // ---------- Kartentext ----------
-  function describe(card) {
+  // Mit Kampfzustand c werden Schadenswerte ausgerechnet und als [+12] / [-4] markiert.
+  function describe(card, c) {
     const def = D.CARDS[card.id];
     const S = D.STATUS;
+    const up = card.up;
+    const dv = (base) => {
+      if (!c) return String(base);
+      const d = playerDamage(c, base);
+      return d > base ? `[+${d}]` : d < base ? `[-${d}]` : String(d);
+    };
     const parts = def.ops.map((op) => {
-      const v = val(op.v, card.up);
+      const v = val(op.v, up);
       switch (op.k) {
-        case 'dmg': return op.n > 1 ? `${op.n}× ${v} Schaden.` : `${v} Schaden.`;
-        case 'dmgAll': return `${v} Schaden an ALLEN Gegnern.`;
-        case 'dmgRandom': return `${op.n}× ${v} Schaden an zufälligen Gegnern.`;
-        case 'dmgRange': return `${val(op.lo, card.up)}–${val(op.hi, card.up)} Schaden (zufällig).`;
-        case 'dmgFromBlock': return 'Schaden in Höhe deines Blocks.';
-        case 'dmgPerPlayed': return `${v} Schaden, +${op.per} je zuvor in diesem Zug gespielter Karte.`;
+        case 'dmg': return op.n > 1 ? `${op.n}× ${dv(v)} Schaden.` : `${dv(v)} Schaden.`;
+        case 'dmgAll': return `${dv(v)} Schaden an ALLEN Gegnern.`;
+        case 'dmgRandom': return `${op.n}× ${dv(v)} Schaden an zufälligen Gegnern.`;
+        case 'dmgRange': return `${dv(val(op.lo, up))}–${dv(val(op.hi, up))} Schaden (zufällig).`;
+        case 'dmgFromBlock': return c ? `${dv(c.block)} Schaden (dein Block).` : 'Schaden in Höhe deines Blocks.';
+        case 'dmgPerPlayed': return c ? `${dv(v + op.per * c.played)} Schaden (+${op.per} je zuvor gespielter Karte).` : `${v} Schaden, +${op.per} je zuvor in diesem Zug gespielter Karte.`;
+        case 'dmgStr': return `${c ? dv(v + c.st.str * (val(op.mult, up) - 1)) : v} Schaden. Wut zählt ${val(op.mult, up)}-fach.`;
+        case 'dmgPerProm': return c ? `${dv(v * c.st.prom)} Schaden (${v} je Promille).` : `${v} Schaden je Promille.`;
+        case 'dmgPerHand': return c ? `${dv(v * Math.max(0, c.hand.length - 1))} Schaden (${v} je übriger Handkarte).` : `${v} Schaden je übriger Handkarte.`;
+        case 'dmgIfVuln': return `${dv(v)} Schaden. Doppelt gegen Angeschlagen.`;
+        case 'bugBurst': return 'Gegner verliert sofort LP in Höhe seiner Käfer.';
         case 'block': return `${v} Block.`;
+        case 'blockDouble': return 'Verdopple deinen Block.';
         case 'draw': return `Ziehe ${v} ${v === 1 ? 'Karte' : 'Karten'}.`;
         case 'energy': return `+${v} Energie.`;
         case 'heal': return `Heile ${v} LP.`;
@@ -486,9 +618,10 @@ const Engine = (() => {
   const zoneUids = (c) => [...c.draw, ...c.hand, ...c.discard, ...c.exhaust, ...c.limbo].map((x) => x.uid);
 
   return {
-    SAVE_VERSION, rngFor, shuffle, val, newRun, mapOptions, chooseNode, floorNumber, intent, alive,
-    cardCost, canPlay, playCard, endTurn, playerDamage, takeReward, restHeal, restHealAmount,
-    restUpgrade, buyCard, buyRelic, removeCard, leaveShop, serialize, loadRun, describe, zoneUids,
+    SAVE_VERSION, MAX_LEVEL, rngFor, shuffle, val, newRun, mapOptions, chooseNode, floorNumber, intent, alive, enemyDamage,
+    cardCost, canPlay, playCard, endTurn, beginEnemyPhase, stepEnemy, playerDamage, takeReward, restHeal, restHealAmount,
+    restUpgrade, buyCard, buyRelic, removeCard, leaveShop, eventDef, eventChoiceOk, chooseEvent, leaveEvent,
+    serialize, loadRun, describe, zoneUids,
   };
 })();
 
