@@ -33,11 +33,11 @@ BG_STYLE = "side view stage background of {subject}, flat empty ground in the lo
 
 # Helden: nur Aussehen, keine Namen. seed wählt die beste von mehreren Varianten.
 HEROES = {
-    "lukas": dict(seed=1, subject="a tall very broad muscular young man with a very short dark brown buzz cut, thick black rectangular glasses, a dark chin goatee with a thin moustache, tanned skin and a calm friendly smile, mountain guardsman in a red tabard with a white cross over steel plate armor, huge shoulders, holding a tall halberd"),
-    "jan": dict(seed=1, subject="a tall pale young man with short straight blond hair, a small blond chin beard, thin rectangular metal glasses, strong build with a slight beer belly, teal functional outdoor softshell jacket with zipper and grey trekking trousers, holding a big wooden beer tankard, cheerful tipsy scholar"),
-    "felix": dict(seed=1, subject="a short small young man with short ginger red hair combed up in a quiff, a ginger goatee beard with moustache, freckles, round translucent amber glasses, bright friendly grin, nimble rogue in a green hooded cloak and leather vest, holding a dagger"),
-    "jason": dict(seed=1, subject="a tall slim young korean man with short straight black hair in a neat bowl cut, thin round black metal glasses, clean shaven smart focused face, rune mage in a long dark indigo robe with glowing teal runes, holding a wooden staff with a glowing teal crystal"),
-    "brian": dict(seed=1, subject="a tall broad young man with short curly dark brown hair, a short full dark beard, thin metal glasses and a wide friendly grin, frontier hunter with a leather hat pushed back on his head, red plaid shirt with suspenders, holding a blunderbuss gun"),
+    "lukas": dict(seed=3, subject="a tall very broad muscular young man with a very short dark brown buzz cut, thick black rectangular glasses, a dark chin goatee with a thin moustache, tanned skin and a calm friendly smile, mountain guardsman in a red tabard with a white cross over steel plate armor, huge shoulders, holding a tall halberd"),
+    "jan": dict(seed=4, subject="a tall pale young man with short straight blond hair, a small blond chin beard, thin rectangular metal glasses, strong build with a slight beer belly, teal functional outdoor softshell jacket with zipper and grey trekking trousers, holding a big wooden beer tankard, cheerful tipsy scholar"),
+    "felix": dict(seed=2, subject="a short small young man with short ginger red hair combed up in a quiff, a ginger goatee beard with moustache, freckles, round translucent amber glasses, bright friendly grin, nimble rogue in a green hooded cloak and leather vest, holding a dagger"),
+    "jason": dict(seed=2, subject="a tall slim young korean man with short straight black hair in a neat bowl cut, thin round black metal glasses, clean shaven smart focused face, rune mage in a long dark indigo robe with glowing teal runes, holding a wooden staff with a glowing teal crystal"),
+    "brian": dict(seed=4, subject="a tall broad young man with short curly dark brown hair, a short full dark beard, thin metal glasses and a wide friendly grin, frontier hunter with a leather hat pushed back on his head, red plaid shirt with suspenders, holding a blunderbuss gun"),
 }
 MONSTERS = {
     "tourist": dict( subject="one single drunk staggering mercenary swordsman with a red nose and messy hair, dented armor, a bottle in one hand and a sword in the other"),
@@ -198,7 +198,11 @@ def fetch(prompt, width, height, seed, cache, key):
 
 def cut_out(raw, out, height, flip, session):
     from rembg import remove
-    cut = remove(Image.open(raw).convert("RGB"), session=session)
+    src = Image.open(raw).convert("RGB")
+    # Logo-Ecke des Dienstes mit der Hintergrundfarbe daneben übermalen, damit sie nicht an der Figur hängen bleibt
+    w0, h0 = src.size
+    src.paste(src.getpixel((int(w0 * 0.55), int(h0 * 0.975))), (int(w0 * 0.6), int(h0 * 0.95), w0, h0))
+    cut = remove(src, session=session)
     alpha = cut.getchannel("A").point(lambda v: 255 if v > 110 else 0).filter(ImageFilter.GaussianBlur(0.8))
     rgb = painterly(cut, 1.4)
     box = alpha.point(lambda v: 255 if v > 24 else 0).getbbox()
