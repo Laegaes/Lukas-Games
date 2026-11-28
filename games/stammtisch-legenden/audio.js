@@ -83,6 +83,11 @@ const Sound = (() => {
     die: () => { noise(sfxBus, { t: 0.5, v: 0.3, f: 2000, f2: 120, q: 0.6, type: 'lowpass' }); tone(sfxBus, { f: 300, f2: 60, t: 0.5, type: 'sawtooth', v: 0.15 }); },
     win: () => [392, 523, 659, 784, 1047].forEach((f, i) => tone(sfxBus, { f, t: i === 4 ? 0.9 : 0.22, type: 'triangle', v: 0.25, at: i * 0.13, wet: 0.5 })),
     lose: () => [392, 370, 311, 233, 196].forEach((f, i) => tone(sfxBus, { f, t: i === 4 ? 1.4 : 0.4, type: 'sawtooth', v: 0.13, at: i * 0.3, wet: 0.5 })),
+    nope: () => { tone(sfxBus, { f: 180, t: 0.09, type: 'square', v: 0.12 }); tone(sfxBus, { f: 140, t: 0.14, type: 'square', v: 0.12, at: 0.09 }); },
+    hover: () => tone(sfxBus, { f: 1500 + Math.random() * 300, t: 0.035, type: 'triangle', v: 0.05 }),
+    drop: () => noise(sfxBus, { t: 0.12, v: 0.18, f: 600, f2: 2400, q: 0.9 }),
+    tick: () => tone(sfxBus, { f: 2200 + Math.random() * 400, t: 0.03, v: 0.06 }),
+    relic: () => [659, 880, 1175, 1568].forEach((f, i) => tone(sfxBus, { f, t: 0.5, type: 'triangle', v: 0.16, at: i * 0.09, wet: 0.6 })),
     upgrade: () => { noise(sfxBus, { t: 0.08, v: 0.3, f: 4000, q: 3 }); tone(sfxBus, { f: 880, f2: 1760, t: 0.35, type: 'triangle', v: 0.18, at: 0.05, wet: 0.4 }); },
   };
   function play(name, arg) {

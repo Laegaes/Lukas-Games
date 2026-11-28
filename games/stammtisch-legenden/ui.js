@@ -714,6 +714,24 @@
     rootStyle.setProperty('--my', Math.max(-1, Math.min(1, (ev.beta - 45) / 25)).toFixed(3));
   });
   addEventListener('mousemove', (ev) => { mouse = [ev.clientX, ev.clientY]; keyAim = false; if (selected != null) drawAim(ev.clientX, ev.clientY); });
+  // Nicht spielbar: Karte wackelt, Energie blinkt rot, kurzer Hinweis
+  let toastTimer = null;
+  function toast(text) {
+    let t = document.getElementById('toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+    t.textContent = text;
+    replay(t, 'show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+  }
+  function reject(i, why) {
+    const cardEl = app.querySelector(`.hand .card[data-i="${i}"]`);
+    if (cardEl) replay(cardEl, 'nope');
+    const orb = app.querySelector('.energy');
+    if (orb && !why) replay(orb, 'nope');
+    Sound.play('nope');
+    toast(why || 'Zu wenig Energie');
+  }
   function play(i, targetKey) {
     const c = run.combat;
     const def = D.CARDS[c.hand[i].id];
@@ -808,9 +826,9 @@
     card: (d) => {
       const i = Number(d.i);
       const c = run.combat;
-      if (locked()) return;
+      if (locked()) { reject(i, busy ? 'Die Gegner sind am Zug' : '…'); return; }
       if (TOUCH && peek !== i) { peek = i; selected = null; render(); return; } // erster Tipp: nur ansehen
-      if (!E.canPlay(run, i)) return;
+      if (!E.canPlay(run, i)) { reject(i); return; }
       peek = null;
       if (selected === i) { selected = null; render(); }
       else if (needsTarget(c, c.hand[i])) { selected = i; aimKey = E.alive(c)[0].key; render(); }
@@ -842,7 +860,101 @@
     leave: () => { E.leaveShop(run); afterAction(); },
   };
 
+  // ---------- Karten ziehen: aufs Ziel oder nach oben ins Spielfeld ----------
+  let drag = null;
+  app.addEventListener('pointerdown', (ev) => {
+    const card = ev.target.closest('.hand .card');
+    if (!card || locked() || ev.button > 0 || !run || run.phase !== 'combat') return;
+    drag = { i: Number(card.dataset.i), el: card, x0: ev.clientX, y0: ev.clientY, moved: false, id: ev.pointerId };
+  });
+  addEventListener('pointermove', (ev) => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    const dx = ev.clientX - drag.x0, dy = ev.clientY - drag.y0;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < 14) return;
+      drag.moved = true;
+      clearTimeout(pressTimer);
+      try { drag.el.setPointerCapture(ev.pointerId); } catch { /* nicht überall möglich */ }
+      peek = null;
+      drag.el.classList.add('dragging');
+      document.body.classList.add('dragging');
+      drag.target = needsTarget(run.combat, run.combat.hand[drag.i]);
+      if (drag.target) { selected = drag.i; app.querySelectorAll('.enemy:not([data-dead="1"])').forEach((e) => e.classList.add('can')); }
+      Sound.play('hover');
+    }
+    mouse = [ev.clientX, ev.clientY];
+    keyAim = false;
+    if (drag.target) {
+      drag.el.style.transform = `translate(${dx * 0.25}px, ${Math.min(0, dy) * 0.6 - 30}px) scale(1.25)`;
+      app.querySelectorAll('.enemy.aimed').forEach((e) => e.classList.remove('aimed'));
+      const over = document.elementFromPoint(ev.clientX, ev.clientY);
+      const en = over && over.closest('.enemy:not([data-dead="1"])');
+      if (en) en.classList.add('aimed');
+      drawAim(ev.clientX, ev.clientY);
+    } else {
+      drag.el.style.transform = `translate(${dx}px, ${dy}px) scale(1.15) rotate(${dx * 0.03}deg)`;
+    }
+  });
+  function endDrag(ev) {
+    if (!drag || ev.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    document.body.classList.remove('dragging');
+    if (!d.moved) return; // war nur ein Klick
+    suppressUntil = performance.now() + 350;
+    aim.style.display = 'none';
+    const over = document.elementFromPoint(ev.clientX, ev.clientY);
+    const hand = app.querySelector('.hand');
+    const handTop = hand ? hand.getBoundingClientRect().top : innerHeight;
+    if (!E.canPlay(run, d.i)) { selected = null; render(); reject(d.i); return; }
+    if (d.target) {
+      const en = over && over.closest('.enemy:not([data-dead="1"])');
+      selected = null;
+      if (en && ev.type === 'pointerup') { Sound.play('drop'); play(d.i, Number(en.dataset.k)); } else render();
+    } else if (ev.type === 'pointerup' && ev.clientY < handTop - 10) { selected = null; Sound.play('drop'); play(d.i); }
+    else render();
+  }
+  addEventListener('pointerup', endDrag);
+  addEventListener('pointercancel', endDrag);
+
+  // ---------- Erklärungen am Handy: antippen oder lange drücken ----------
+  const tipBox = document.createElement('div');
+  tipBox.id = 'tipbox';
+  document.body.appendChild(tipBox);
+  let tipTimer = null, pressTimer = null, suppressUntil = 0;
+  function showTip(el) {
+    const text = el && el.dataset.tip;
+    if (!text) return false;
+    tipBox.textContent = text;
+    const r = el.getBoundingClientRect();
+    tipBox.style.left = Math.max(8, Math.min(innerWidth - 248, r.left + r.width / 2 - 120)) + 'px';
+    const above = r.top > 140;
+    tipBox.style.top = (above ? r.top - 10 : r.bottom + 10) + 'px';
+    tipBox.classList.toggle('below', !above);
+    replay(tipBox, 'show');
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => tipBox.classList.remove('show'), 3800);
+    return true;
+  }
+  addEventListener('pointerdown', (ev) => {
+    tipBox.classList.remove('show');
+    if (ev.pointerType === 'mouse') return;
+    const el = ev.target.closest && ev.target.closest('[data-tip]');
+    clearTimeout(pressTimer);
+    if (el) pressTimer = setTimeout(() => { if (showTip(el)) suppressUntil = performance.now() + 600; }, 450);
+  }, true);
+  addEventListener('pointerup', () => clearTimeout(pressTimer), true);
+  addEventListener('pointercancel', () => clearTimeout(pressTimer), true);
+
   app.addEventListener('click', (ev) => {
+    if (performance.now() < suppressUntil) { ev.preventDefault(); return; }
+    if (TOUCH) { // Antippen eines Symbols ohne eigene Aktion zeigt seine Erklärung
+      const tipEl = ev.target.closest('[data-tip]');
+      const act = ev.target.closest('[data-a]');
+      const tipOnly = tipEl && (!act || (act.dataset.a === 'target' && selected == null && act !== tipEl));
+      if (tipOnly && showTip(tipEl)) return;
+      if (act && act.dataset.a === 'target' && selected == null) { const it = act.querySelector('.intent'); if (it && showTip(it)) return; }
+    }
     const el = ev.target.closest('[data-a]');
     if (!el || el.disabled) return;
     if (el.tagName === 'BUTTON' && !el.classList.contains('card') && !el.classList.contains('enemy')) Sound.play('click');

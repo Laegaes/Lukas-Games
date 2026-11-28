@@ -798,7 +798,7 @@ body.lowhp::before { content: ""; position: fixed; inset: 0; z-index: 59; pointe
 #aim { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 85; pointer-events: none; display: none; overflow: visible; }
 #aim .shaft { fill: none; stroke: var(--ink); stroke-width: 13; stroke-linecap: round; stroke-dasharray: 2 20; }
 #aim .head { fill: var(--red); stroke: var(--ink); stroke-width: 4; stroke-linejoin: round; }
-@media (hover: none) { #aim { display: none !important; } }
+@media (hover: none) { body:not(.dragging) #aim { display: none !important; } }
 
 /* ================= Räumliche Tiefe ================= */
 :root { --mx: 0; --my: 0; }
@@ -842,3 +842,32 @@ body.fight .hand .card:hover, body.fight .hand .card.peek { transform: perspecti
 
 /* ================= Überarbeitung: Steuerung ================= */
 .enemy.aimed img.fig.painted { filter: drop-shadow(4px 0 0 #fff) drop-shadow(-4px 0 0 #fff) drop-shadow(0 -4px 0 #fff) drop-shadow(0 0 14px #ff6a3a); }
+
+/* Rückmeldung, Ziehen, Erklärungen */
+.card.nope { animation: nope 0.38s; }
+@keyframes nope { 20% { translate: -7px 0; filter: brightness(1.2) sepia(1) hue-rotate(-40deg) saturate(4); } 40% { translate: 6px 0; } 60% { translate: -4px 0; } 80% { translate: 3px 0; } }
+.energy.nope { animation: orbnope 0.45s; }
+@keyframes orbnope { 30% { transform: scale(1.18); background: #c63d2f; } }
+#toast { position: fixed; left: 50%; bottom: calc(var(--handvis, 160px) + 70px); z-index: 95; transform: translateX(-50%); padding: 8px 16px; pointer-events: none; opacity: 0;
+  font: 700 1rem var(--sans); color: #fff; background: var(--red); border: 3px solid var(--ink); border-radius: 12px 16px 11px 15px; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.5); }
+#toast.show { animation: toast 1.8s ease-out forwards; }
+@keyframes toast { 0% { opacity: 0; transform: translate(-50%, 12px) scale(0.7); } 10% { opacity: 1; transform: translate(-50%, 0) scale(1.06); } 18% { transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -8px); } }
+.hand .card { touch-action: none; user-select: none; -webkit-user-select: none; }
+body.fight .hand .card.dragging { transition: none; z-index: 60; pointer-events: none; animation: none; box-shadow: 0 1.2em 2em rgba(0, 0, 0, 0.7), 0 0 0 0.25em var(--gold-hi); }
+#tipbox { position: fixed; z-index: 120; width: 240px; padding: 9px 12px; pointer-events: none; opacity: 0; transform: translateY(-100%);
+  font: 400 0.9rem/1.35 var(--sans); color: var(--ink); background: var(--paper); border: 3px solid var(--ink); border-radius: 10px 14px 9px 13px; box-shadow: 0 5px 0 rgba(0, 0, 0, 0.5); }
+#tipbox.below { transform: none; }
+#tipbox.show { opacity: 1; transition: opacity 0.12s; }
+@media (hover: none) { [data-tip]:hover::after { display: none; } }
+/* Kartentext am Handy grösser */
+@media (max-width: 700px) {
+  body.fight .hand .card { font-size: calc(var(--cw) / 9.4); }
+  body.fight .hand .card .ctype { display: none; }
+  body.fight .hand .card .cart { height: 4.4em; }
+  body.fight .hand .card .ctext { font-size: 0.9em; }
+}
+
+#app, #app * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.card, .unit, .mnode { -webkit-tap-highlight-color: transparent; }
+
+@media (max-width: 700px) { .unit.player .quip { left: 62%; max-width: 46vw; } .enemy .quip { max-width: 44vw; } }
