@@ -4,6 +4,13 @@ Roguelike-Deckbuilder im Browser: fünf Helden, drei Akte, Kartenkampf mit sicht
 
 ## Spielen
 
+- **Steuerung PC:** Karte anklicken oder aufs Ziel ziehen, 1–9 wählt eine Karte, Pfeiltasten und Enter wählen das Ziel, E beendet den Zug, Esc bricht ab.
+- **Steuerung Handy:** Karte antippen (vergrössert), nochmal antippen oder ziehen zum Ausspielen; Symbole antippen oder lange drücken zeigt ihre Erklärung.
+- **Speichern:** läuft automatisch. Wer mitten im Kampf neu lädt, beginnt denselben Kampf von vorn.
+- **Optionen:** Lautstärke, Wackeln, Blitze reduzieren, Weniger Effekte, Blut und derbe Sprüche.
+
+## Starten
+
 `index.html` im Browser öffnen. Es braucht keinen Server und keine Installation.
 
 ## Entwickeln
