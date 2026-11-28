@@ -3,6 +3,7 @@
   const E = Engine;
   const D = Data;
   const A = Art;
+  const TOUCH = matchMedia('(hover: none)').matches;
   const RUN_KEY = 'stammtisch.run';
   const PROFILE_KEY = 'stammtisch.profile';
   const app = document.getElementById('app');
@@ -25,6 +26,7 @@
   let lowWarned = false; // Spruch bei wenig Leben nur einmal pro Kampf
   let aimKey = null; // per Tastatur angepeilter Gegner
   let tutStep = 0;
+  let picked = null; // ausgewählter Held auf dem Titelbildschirm
   let rewardBusy = false;
   const shown = { gold: null, hp: null, relics: 0, energy: null, turn: 0, run: null }; // für Zähl- und Auftritt-Animationen
   let coachAt = 0;
@@ -43,9 +45,13 @@
     try { return localStorage.getItem(key); } catch { return null; }
   }
   function loadProfile() {
-    const base = { version: 1, runs: 0, best: 0, wins: {}, records: {}, history: [], maxLevel: 0, tutorial: false, settings: { sfx: true, music: true, fast: false, crude: true, shake: 1, noflash: false } };
+    const base = { version: 1, runs: 0, best: 0, wins: {}, records: {}, history: [], maxLevel: 0, tutorial: false, settings: { sfx: true, music: true, sfxVol: 0.8, musicVol: 0.7, fast: false, crude: true, shake: 1, noflash: false } };
     try {
       const p = JSON.parse(read(PROFILE_KEY));
+      if (p && p.version === 1 && p.settings) { // alte An/Aus-Schalter auf Regler übertragen
+        if (p.settings.music === false) { p.settings.musicVol = 0; p.settings.music = true; }
+        if (p.settings.sfx === false) { p.settings.sfxVol = 0; p.settings.sfx = true; }
+      }
       if (p && p.version === 1) return { ...base, ...p, wins: { ...p.wins }, records: { ...p.records }, history: Array.isArray(p.history) ? p.history.slice(0, 8) : [], settings: { ...base.settings, ...p.settings } };
     } catch { /* beschädigt: neu anfangen */ }
     return base;
@@ -222,8 +228,9 @@
   // ---------- Bildschirme ----------
   function titleScreen() {
     const saved = savedRun();
+    const pick = D.CHARACTERS[picked] || null;
     const chars = Object.values(D.CHARACTERS).map((ch) => `
-      <button class="char" data-a="new" data-c="${ch.id}" style="--hue:${HUE[ch.id]}">
+      <button class="char ${picked === ch.id ? 'picked' : ''}" data-a="pick" data-c="${ch.id}" style="--hue:${HUE[ch.id]}">
         ${A.hero(ch.id)}
         <span class="name">${ch.name}</span>
         <span class="cls">${ch.title} · ${ch.origin}</span>
@@ -243,6 +250,7 @@
       ${saved ? `<button class="btn primary big" data-a="continue">Lauf fortsetzen – ${D.CHARACTERS[saved.charId].name}, Raum ${E.floorNumber(saved)}</button>` : ''}
       <h3>Wähle deinen Helden</h3>${levels}
       <div class="chars">${chars}</div>
+      ${pick ? `<div class="embark"><span><b>${pick.name}</b> · ${pick.title}<span class="embark-bio">${pick.bio}<br><i>${pick.style}</i> · ❤ ${pick.hp} LP</span></span><button class="btn primary big" data-a="new" data-c="${pick.id}">Losziehen mit ${pick.name}</button></div>` : '<p class="muted">Tippe einen Helden an, um ihn auszuwählen.</p>'}
       <p class="muted small">Läufe: ${profile.runs} · Bester Raum: ${profile.best}/${TOTAL_FLOORS} &nbsp;
         <button class="btn ghost small" data-a="modal" data-m="help">Spielregeln</button>
         <button class="btn ghost small" data-a="modal" data-m="settings">Optionen</button></p>
@@ -331,7 +339,7 @@
     const hand = c.hand.map((card, i) => {
       const ok = E.canPlay(run, i) && !lock;
       const st = `--r:${(i - mid) * 2.6}deg;--y:${Math.pow(Math.abs(i - mid), 2) * 3}px;--i:${i};--px:${innerWidth < 700 ? Math.round(((mid - i) / (mid || 1)) * 46) : 0}px`;
-      return cardHtml(card, { attrs: `data-a="card" data-i="${i}"`, cost: E.cardCost(c, card), combat: c, style: st,
+      return cardHtml(card, { attrs: `data-a="card" data-i="${i}"`, cost: E.cardCost(c, card), combat: c, style: st, extra: !TOUCH && i < 9 ? `<span class="hotkey">${i + 1}</span>` : '',
         cls: (ok ? '' : 'off ') + (selected === i ? 'sel ' : '') + (peek === i ? 'peek ' : '') + (dealing ? 'deal ' : '') + (i > mid ? 'kwl' : '') });
     }).join('');
     const inc = incomingDamage(c), gap = Math.max(0, inc - c.block);
@@ -353,7 +361,7 @@
         <div class="cr">
           ${c.exhaust.length ? `<button class="pile" data-a="pile" data-p="exhaust" data-tip="Für diesen Kampf verbrauchte Karten">${A.icon('flame', '#8a7a6a')} ${c.exhaust.length}</button>` : ''}
           <button class="pile" data-a="pile" data-p="discard" data-tip="Ablagestapel ansehen">${A.icon('book', '#b9a281')} ${c.discard.length}</button>
-          <button class="btn primary big ${!lock && c.energy === 0 ? 'pulse' : ''}" data-a="end" ${lock ? 'disabled' : ''}>Zug beenden</button>
+          <button class="btn primary big ${!lock && c.energy === 0 ? 'pulse' : ''}" data-a="end" ${lock ? 'disabled' : ''}>Zug beenden${TOUCH ? '' : ' <kbd>E</kbd>'}</button>
         </div>
       </div>
       <div class="hand" style="--gap:${handGap(n)}px">${hand}</div>
@@ -463,7 +471,8 @@
         <div class="options"><button class="btn ghost" data-a="tutskip">Überspringen</button>
         <button class="btn primary big" data-a="tutnext" data-last="${tutStep === pages.length - 1 ? 1 : ''}">${tutStep === pages.length - 1 ? 'Los geht\u2019s' : 'Weiter'}</button></div></div></div>`;
     } else if (modal === 'settings') {
-      body = `<h2>Optionen</h2><div class="options">${toggle('music', 'Musik')}${toggle('sfx', 'Soundeffekte')}${toggle('fast', 'Schnelle Animationen')}${toggle('crude', 'Blut und derbe Sprüche')}${toggle('noflash', 'Blitze reduzieren')}
+      const slider = (key, label) => `<label class="vol"><span>${label}</span><input type="range" min="0" max="100" value="${Math.round((profile.settings[key] ?? 1) * 100)}" data-vol="${key}"><b>${Math.round((profile.settings[key] ?? 1) * 100)} %</b></label>`;
+      body = `<h2>Optionen</h2><div class="vols">${slider('musicVol', 'Musik')}${slider('sfxVol', 'Effekte')}</div><div class="options">${toggle('fast', 'Schnelle Animationen')}${toggle('crude', 'Blut und derbe Sprüche')}${toggle('noflash', 'Blitze reduzieren')}
         <button class="btn" data-a="shake">Wackeln: ${['Aus', 'Halb', 'Voll'][Math.round((profile.settings.shake ?? 1) * 2)]}</button></div>
         <div class="options"><button class="btn" data-a="modal" data-m="help">Spielregeln</button>
         ${run ? '<button class="btn ghost" data-a="quit">Lauf aufgeben</button>' : ''}</div>`;
@@ -942,7 +951,6 @@
 
   // ---------- Eingaben ----------
   const locked = () => ending || busy;
-  const TOUCH = matchMedia('(hover: none)').matches;
   const actions = {
     new: (d) => {
       if (savedRun() && !confirm('Der gespeicherte Lauf geht dabei verloren. Neu starten?')) return;
@@ -952,6 +960,7 @@
       afterAction();
     },
     level: (d) => { level = Number(d.l); render(); },
+    pick: (d) => { picked = d.c; Sound.play('card'); render(); const e = app.querySelector('.embark'); if (e) e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); },
     tutnext: (d) => {
       if (d.last) actions.tutskip(); else { tutStep++; render(); }
     },
@@ -1185,7 +1194,16 @@
   addEventListener('resize', () => { fit(); if (run && run.phase === 'combat') render(); });
   fit();
 
-  Sound.set({ sfx: profile.settings.sfx, music: profile.settings.music });
+  app.addEventListener('input', (ev) => {
+    const key = ev.target.dataset && ev.target.dataset.vol;
+    if (!key) return;
+    profile.settings[key] = Number(ev.target.value) / 100;
+    ev.target.nextElementSibling.textContent = ev.target.value + ' %';
+    Sound.set({ [key]: profile.settings[key] });
+    if (key === 'sfxVol') Sound.play('coin');
+  });
+  app.addEventListener('change', (ev) => { if (ev.target.dataset && ev.target.dataset.vol) saveProfile(); });
+  Sound.set({ sfx: profile.settings.sfx, music: profile.settings.music, sfxVol: profile.settings.sfxVol ?? 0.8, musicVol: profile.settings.musicVol ?? 0.7 });
   render();
   window.__game = { get run() { return run; }, get busy() { return ending || busy; }, render };
 })();

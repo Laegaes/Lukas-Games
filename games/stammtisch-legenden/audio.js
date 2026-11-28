@@ -1,7 +1,9 @@
 // Stammtisch-Legenden – Klang ohne Audiodateien: Effekte und Musik werden per WebAudio erzeugt.
 const Sound = (() => {
   let ctx = null, sfxBus, musicBus, echo;
-  const settings = { sfx: true, music: true };
+  const settings = { sfx: true, music: true, sfxVol: 0.8, musicVol: 0.7 };
+  // Regler 0..1 quadriert: gleichmässig hörbare Änderung über den ganzen Weg
+  const applyVolumes = () => { if (!ctx) return; sfxBus.gain.value = 0.7 * settings.sfxVol ** 2; musicBus.gain.value = 0.45 * settings.musicVol ** 2; };
   let track = null, timer = null, nextBar = 0, bar = 0;
 
   // Der Browser erlaubt Ton erst nach einer Nutzeraktion.
@@ -14,8 +16,9 @@ const Sound = (() => {
       master.gain.value = 0.9;
       const limiter = ctx.createDynamicsCompressor();
       master.connect(limiter).connect(ctx.destination);
-      sfxBus = ctx.createGain(); sfxBus.gain.value = 0.55; sfxBus.connect(master);
-      musicBus = ctx.createGain(); musicBus.gain.value = 0.3; musicBus.connect(master);
+      sfxBus = ctx.createGain(); sfxBus.connect(master);
+      musicBus = ctx.createGain(); musicBus.connect(master);
+      applyVolumes();
       // einfacher Hall: Echo mit Rückkopplung
       echo = ctx.createDelay(1); echo.delayTime.value = 0.31;
       const fb = ctx.createGain(); fb.gain.value = 0.38;
@@ -91,7 +94,7 @@ const Sound = (() => {
     upgrade: () => { noise(sfxBus, { t: 0.08, v: 0.3, f: 4000, q: 3 }); tone(sfxBus, { f: 880, f2: 1760, t: 0.35, type: 'triangle', v: 0.18, at: 0.05, wet: 0.4 }); },
   };
   function play(name, arg) {
-    if (!ctx || !settings.sfx || ctx.state !== 'running') return;
+    if (!ctx || !settings.sfx || settings.sfxVol <= 0 || ctx.state !== 'running') return;
     try { SFX[name](arg); } catch { /* Ton ist nie spielentscheidend */ }
   }
 
@@ -136,7 +139,7 @@ const Sound = (() => {
     bar++;
   }
   function startLoop() {
-    if (!ctx || !track || !settings.music) return;
+    if (!ctx || !track || !settings.music || settings.musicVol <= 0) return;
     nextBar = ctx.currentTime + 0.1;
     timer = setInterval(() => {
       if (ctx.state !== 'running') return;
@@ -157,7 +160,10 @@ const Sound = (() => {
     startLoop();
   }
   function set(next) {
+    const restart = ('music' in next && next.music !== settings.music) || ('musicVol' in next && (next.musicVol > 0) !== (settings.musicVol > 0));
     Object.assign(settings, next);
+    applyVolumes();
+    if (!restart) return;
     stopLoop();
     startLoop();
   }
