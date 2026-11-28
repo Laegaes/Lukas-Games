@@ -121,7 +121,7 @@ function playRun(charId, seed, trace, level = 0) {
   const r1 = playRun('lukas', 'det-1', a), r2 = playRun('lukas', 'det-1', b);
   assert.deepStrictEqual(a, b);
   assert.strictEqual(E.serialize(r1), E.serialize(r2));
-  assert.notStrictEqual(JSON.stringify(E.mapOptions(E.newRun('lukas', 'a'))), JSON.stringify(E.mapOptions(E.newRun('lukas', 'zz9'))));
+  assert.notStrictEqual(JSON.stringify(E.actMap(E.newRun('lukas', 'a'))), JSON.stringify(E.actMap(E.newRun('lukas', 'zz9'))), 'verschiedene Seeds, verschiedene Karten');
 }
 
 // --- Regeln im Detail

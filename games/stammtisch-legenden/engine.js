@@ -86,7 +86,8 @@ const Engine = (() => {
     const r = rngFor(run.seed, 'actmap', run.act);
     const act = D.ACTS[run.act];
     const encs = shuffle(r, act.encounters.slice());
-    let ei = 0;
+    let ei = 0, ei2 = 0;
+    const easy = act.easy ? shuffle(r, act.easy.slice()) : [];
     const rows = [];
     const LAST = D.FLOORS_PER_ACT - 1, MID = 8; // Boss ganz oben, Rast davor, Schatz in der Mitte
     const free = (f) => f > 0 && f < LAST - 1 && f !== MID;
@@ -102,7 +103,8 @@ const Engine = (() => {
       }
       if (free(f) && !row.some((x) => x.type === 'fight')) row[rint(r, n)].type = 'fight';
       for (const node of row) {
-        if (node.type === 'fight') node.enc = encs[ei++ % encs.length];
+        if (node.type === 'fight' && f < 3 && act.easy) node.enc = easy[ei2++ % easy.length]; // leichter Einstieg in jeden Akt
+        else if (node.type === 'fight') node.enc = encs[ei++ % encs.length];
         else if (node.type === 'elite') node.enc = act.elites[rint(r, act.elites.length)];
         else if (node.type === 'boss') node.enc = act.boss;
       }

@@ -24,7 +24,9 @@
   let splats = []; // Blutflecken des laufenden Kampfes
   let lowWarned = false; // Spruch bei wenig Leben nur einmal pro Kampf
   let aimKey = null; // per Tastatur angepeilter Gegner
-  let tutStep = 0; // Seite der Einführung beim ersten Kampf
+  let tutStep = 0;
+  let coachAt = 0;
+  let coach = null; // Einführungsschritt im ersten Kampf (0–2), null = aus // Seite der Einführung beim ersten Kampf
   const shownHp = new Map(); // zuletzt gezeigte LP je Figur, für die nachlaufende Leiste
   let profile = loadProfile();
   const speed = () => (profile.settings.fast ? 0.5 : 1);
@@ -39,10 +41,10 @@
     try { return localStorage.getItem(key); } catch { return null; }
   }
   function loadProfile() {
-    const base = { version: 1, runs: 0, best: 0, wins: {}, maxLevel: 0, tutorial: false, settings: { sfx: true, music: true, fast: false, crude: true } };
+    const base = { version: 1, runs: 0, best: 0, wins: {}, records: {}, history: [], maxLevel: 0, tutorial: false, settings: { sfx: true, music: true, fast: false, crude: true } };
     try {
       const p = JSON.parse(read(PROFILE_KEY));
-      if (p && p.version === 1) return { ...base, ...p, wins: { ...p.wins }, settings: { ...base.settings, ...p.settings } };
+      if (p && p.version === 1) return { ...base, ...p, wins: { ...p.wins }, records: { ...p.records }, history: Array.isArray(p.history) ? p.history.slice(0, 8) : [], settings: { ...base.settings, ...p.settings } };
     } catch { /* beschädigt: neu anfangen */ }
     return base;
   }
@@ -62,6 +64,13 @@
     store(RUN_KEY + '.bak', data);
   }
   // Gesichert wird nach jeder Aktion; ein Tod löscht den Lauf (Permadeath).
+  // Punkte eines Laufs: Räume, Gegner, Bosse, Sieg – Fluchstufen zählen mehr
+  function runScore(r) {
+    const won = r.phase === 'won';
+    const rooms = won ? TOTAL_FLOORS : E.floorNumber(r) - 1;
+    const bosses = won ? D.ACTS.length : r.act;
+    return Math.round((rooms * 10 + r.kills * 5 + bosses * 100 + (won ? 500 : 0)) * (1 + 0.25 * r.level));
+  }
   function afterAction(wasCombat) {
     if (run) saveRun();
     if (run && (run.phase === 'dead' || run.phase === 'won') && !run.counted) {
@@ -70,6 +79,11 @@
       store(RUN_KEY + '.bak', null);
       profile.runs++;
       profile.best = Math.max(profile.best, run.phase === 'won' ? TOTAL_FLOORS : E.floorNumber(run));
+      run.score = runScore(run);
+      run.record = run.score > (profile.records[run.charId] || 0);
+      run.prevRecord = profile.records[run.charId] || 0;
+      if (run.record) profile.records[run.charId] = run.score;
+      profile.history = [{ c: run.charId, s: run.score, r: run.phase === 'won' ? TOTAL_FLOORS : E.floorNumber(run), w: run.phase === 'won', l: run.level }, ...profile.history].slice(0, 8);
       if (run.phase === 'won') {
         profile.wins[run.charId] = (profile.wins[run.charId] || 0) + 1;
         profile.maxLevel = Math.max(profile.maxLevel, Math.min(E.MAX_LEVEL, run.level + 1));
@@ -123,6 +137,19 @@
   const KEYWORDS = new RegExp(`(\\[[+-]\\d+\\]|\\d+(?:,\\d+)?(?:–\\d+)?(?:× \\d+(?:,\\d+)?)?|Block|${Object.values(D.STATUS).map((s) => s.name).join('|')}|Einmalig)`, 'g');
   const markup = (text) => text.replace(KEYWORDS, (m) =>
     m[0] === '[' ? `<b class="${m[1] === '+' ? 'more' : 'less'}">${m.slice(2, -1)}</b>` : `<b>${m}</b>`);
+  const KW = {
+    Block: 'Fängt Schaden ab. Verfällt zu Beginn deines nächsten Zuges.',
+    Einmalig: 'Nach dem Ausspielen für den Rest des Kampfes weg.',
+    Dauerhaft: 'Wirkt bis zum Ende des Kampfes.',
+  };
+  function keywordBox(def, text) {
+    const items = [];
+    if (/Block/.test(text)) items.push(['Block', KW.Block]);
+    for (const s of Object.values(D.STATUS)) if (text.includes(s.name)) items.push([s.name, s.desc]);
+    if (def.exhaust) items.push(['Einmalig', KW.Einmalig]);
+    if (def.type === 'power') items.push(['Dauerhaft', KW.Dauerhaft]);
+    return items.length ? `<span class="kws">${items.map(([k, v]) => `<span><b>${k}</b>${v}</span>`).join('')}</span>` : '';
+  }
   function cardHtml(card, o = {}) {
     const def = D.CARDS[card.id];
     const base = E.val(def.cost, card.up);
@@ -133,7 +160,7 @@
       <span class="cname" lang="de">${def.name}${card.up ? '+' : ''}</span>
       <span class="cart">${A.file('card_' + def.id) ? `<img src="${A.file('card_' + def.id)}" alt="" draggable="false" loading="lazy">` : A.icon(cardIcon(def))}</span>
       <span class="ctype">${TYPE_NAME[def.type]} · ${RARITY_NAME[def.rarity]}</span>
-      <span class="ctext"><span>${markup(E.describe(card, o.combat))}</span></span>${o.extra || ''}</${tag}>`;
+      <span class="ctext"><span>${markup(E.describe(card, o.combat))}</span></span>${o.extra || ''}${keywordBox(def, E.describe(card))}</${tag}>`;
   }
   const relicHtml = (id, cls = '') => {
     const r = D.RELICS[id];
@@ -200,7 +227,7 @@
         <span class="cls">${ch.title} · ${ch.origin}</span>
         <span class="bio">${ch.bio}</span>
         <span class="style">${ch.style}</span>
-        <span class="meta">${A.icon('heart', '#ff6a5a')} ${ch.hp} LP · ${D.RELICS[ch.relic].name}<br>Siege: ${profile.wins[ch.id] || 0}</span>
+        <span class="meta">${A.icon('heart', '#ff6a5a')} ${ch.hp} LP · ${D.RELICS[ch.relic].name}<br>Siege: ${profile.wins[ch.id] || 0} · Rekord: ${profile.records[ch.id] || 0}</span>
       </button>`).join('');
     let levels = '';
     if (profile.maxLevel > 0) {
@@ -303,7 +330,7 @@
       const ok = E.canPlay(run, i) && !lock;
       const st = `--r:${(i - mid) * 2.6}deg;--y:${Math.pow(Math.abs(i - mid), 2) * 3}px;--i:${i};--px:${innerWidth < 700 ? Math.round(((mid - i) / (mid || 1)) * 46) : 0}px`;
       return cardHtml(card, { attrs: `data-a="card" data-i="${i}"`, cost: E.cardCost(c, card), combat: c, style: st,
-        cls: (ok ? '' : 'off ') + (selected === i ? 'sel ' : '') + (peek === i ? 'peek ' : '') + (dealing ? 'deal' : '') });
+        cls: (ok ? '' : 'off ') + (selected === i ? 'sel ' : '') + (peek === i ? 'peek ' : '') + (dealing ? 'deal ' : '') + (i > mid ? 'kwl' : '') });
     }).join('');
     const inc = incomingDamage(c), gap = Math.max(0, inc - c.block);
     const threat = lock || !inc ? ''
@@ -396,11 +423,14 @@
         ${won ? `${ch.name}, ${ch.title}, hat die verfluchte Nacht überstanden und den Ewigen Montag bezwungen.`
           : `${ch.name} fiel in Akt ${run.act + 1} (${D.ACTS[run.act].name}), Raum ${run.floor + 1}.<br>Bezwungen von: <b>${run.cause}</b>${profile.settings.crude ? `<br><i>${D.EPITAPHS[run.charId][run.kills % D.EPITAPHS[run.charId].length]}</i>` : ''}`}
         ${unlocked ? `<br><b class="unlock">Neue Fluchstufe ${run.level + 1} freigeschaltet!</b>` : ''}
+        <div class="score"><span class="muted">Punkte</span><b class="count" data-to="${run.score || 0}">0</b>${run.record ? `<span class="newrec">Neuer Rekord!</span>` : `<span class="muted small">Rekord: ${run.prevRecord || 0}</span>`}</div>
         <div class="stats">${cell('Raum', won ? TOTAL_FLOORS : E.floorNumber(run) + ' / ' + TOTAL_FLOORS)}${cell('Besiegte Gegner', run.kills)}${cell('Schaden verursacht', st.dealt)}
           ${cell('Schaden erlitten', st.taken)}${cell('Karten gespielt', st.played)}${cell('Züge', st.turns)}${cell('Deckgrösse', run.deck.length)}${cell('Artefakte', run.relics.length)}</div>
         <span class="muted small">Seed: ${run.seed}${run.level ? ' · Fluchstufe ' + run.level : ''}</span>
       </div>
-      <button class="btn primary big" data-a="title">Neuer Lauf</button></div>`;
+      <div class="options"><button class="btn primary big" data-a="again">Nochmal mit ${ch.name}</button>
+        <button class="btn big" data-a="title">Anderer Held</button></div>
+      ${profile.history.length > 1 ? `<div class="history"><b>Letzte Läufe</b>${profile.history.map((h) => `<span class="${h.w ? 'won' : ''}">${D.CHARACTERS[h.c].name} · Raum ${h.r} · ${h.s} P.</span>`).join('')}</div>` : ''}</div>`;
   }
 
   function modalHtml() {
@@ -477,12 +507,61 @@
     }
     // nachlaufende LP-Leisten
     requestAnimationFrame(() => app.querySelectorAll('.hp u').forEach((u) => (u.style.width = u.dataset.to + '%')));
+    app.querySelectorAll('.count[data-to]').forEach((el) => countUp(el, Number(el.dataset.to)));
     const here = app.querySelector('.mnode.avail');
     if (here && key !== shownMap) { shownMap = key; here.scrollIntoView({ block: 'center' }); }
     if (fighting && splats.length) { const arena = app.querySelector('.arena'); if (arena) arena.insertAdjacentHTML('afterbegin', splats.join('')); }
     document.body.classList.toggle('lowhp', fighting && profile.settings.crude && run.hp > 0 && run.hp * 10 < run.maxHp * 3);
     if (fighting) showEvents(run.combat);
     if (selected != null && fighting) drawAim(mouse[0], mouse[1]); else aim.style.display = 'none';
+    drawCoach(fighting);
+  }
+
+  function countUp(el, to, from = 0, ms = 1200) {
+    const t0 = performance.now();
+    let lastTick = 0;
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / ms), v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      el.textContent = v;
+      if (t - lastTick > 70 && k < 1) { lastTick = t; Sound.play('tick'); }
+      if (k < 1) requestAnimationFrame(step);
+      else if (el.closest('.score') && el.closest('.score').querySelector('.newrec')) Sound.play('relic');
+    };
+    requestAnimationFrame(step);
+  }
+  // Hinweise der Einführung zeigen direkt auf die Elemente, um die es geht
+  const COACH = [
+    [['.enemy:not([data-dead="1"]) .intent', 'below', 'Über jedem Gegner steht, was er gleich tut. ⚔ mit Zahl = so viel Schaden kommt auf dich zu.'],
+     ['.hand', 'top', 'Zieh eine Karte nach oben oder tippe sie an. Die Zahl oben links kostet Energie.']],
+    [['.threat', 'above', 'Hier siehst du, wie viel Schaden noch durchkommt. Deckung gibt Block und fängt ihn ab.']],
+    [['[data-a="end"]', 'above', 'Energie verbraucht? Zug beenden – dann sind die Gegner dran. Danach ziehst du 5 neue Karten.']],
+  ];
+  function drawCoach(fighting) {
+    document.querySelectorAll('.coach').forEach((c) => c.remove());
+    if (coach == null || !fighting || busy || ending || modal) return;
+    if (performance.now() < coachAt) { setTimeout(() => drawCoach(!!run && run.phase === 'combat'), coachAt - performance.now() + 20); return; }
+    const c = run.combat;
+    if (coach === 1 && (c.energy === 0 || !app.querySelector('.threat'))) coach = 2;
+    for (const [sel, side, text] of COACH[coach] || []) {
+      const el = app.querySelector(sel);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      const b = document.createElement('div');
+      b.className = 'coach ' + (side === 'top' ? 'above' : side);
+      b.innerHTML = `<span>${text}</span><button data-coach="skip">Einführung überspringen</button>`;
+      b.style.left = Math.max(8, Math.min(innerWidth - 268, r.left + r.width / 2 - 130)) + 'px';
+      b.style.top = (side === 'above' ? r.top - 12 : side === 'top' ? r.top + 8 : r.bottom + 12) + 'px';
+      b.style.setProperty('--ax', Math.max(16, Math.min(244, r.left + r.width / 2 - parseFloat(b.style.left))) + 'px');
+      document.body.appendChild(b);
+    }
+  }
+  document.addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-coach="skip"]')) { coach = null; profile.tutorial = true; saveProfile(); drawCoach(false); }
+  });
+  function coachStep(event) { // Fortschritt der Einführung
+    if (coach == null) return;
+    if (event === 'played' && coach === 0) coach = 1;
+    else if (event === 'end' && coach >= 1) { coach = null; profile.tutorial = true; saveProfile(); }
   }
 
   // ---------- Kampf-Effekte ----------
@@ -739,6 +818,7 @@
     const key = targetKey != null ? targetKey : def.target ? E.alive(c)[0].key : null;
     if (!E.playCard(run, i, targetKey)) return;
     Sound.play('card');
+    coachStep('played');
     afterAction(true);
     if (run.phase === 'combat') quip(def.type === 'atk' ? 'atk' : 'skill', 0.3);
     flyCard(cardEl, document.getElementById(key != null ? 'u-' + key : 'u-player'));
@@ -776,9 +856,16 @@
     tutnext: (d) => {
       if (d.last) actions.tutskip(); else { tutStep++; render(); }
     },
-    tutskip: () => { profile.tutorial = true; saveProfile(); modal = null; render(); },
+    tutskip: () => { profile.tutorial = true; saveProfile(); modal = null; coach = null; render(); },
     continue: () => { run = savedRun(); shownHp.clear(); render(); },
     title: () => { run = null; modal = null; render(); },
+    again: () => {
+      const ch = run.charId;
+      run = E.newRun(ch, Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), level);
+      E.startChoice(run, 'start');
+      shownHp.clear();
+      afterAction();
+    },
     quit: () => {
       if (!confirm('Lauf wirklich aufgeben? Er zählt als Niederlage.')) return;
       run.combat = null; run.phase = 'dead'; run.cause = 'Aufgegeben'; modal = null; selected = null; busy = false; ending = false;
@@ -813,8 +900,8 @@
         showBanner(type === 'boss' ? 'Bosskampf!' : type === 'elite' ? 'Elitekampf!' : 'Kampf!', type === 'fight' ? '' : 'foe');
         Sound.play('turn');
         splats = []; lowWarned = false;
-        if (!profile.tutorial) { tutStep = 0; modal = 'tutorial'; }
-        else {
+        if (!profile.tutorial) { coach = 0; coachAt = performance.now() + 1700; }
+        {
           const boss = run.combat.enemies.find((e) => D.TAUNTS[e.id]);
           setTimeout(() => quip('start'), 900);
           if (boss) setTimeout(() => say(boss.key, D.TAUNTS[boss.id], 4500), 3200);
@@ -840,7 +927,7 @@
       selected = null;
       play(i, Number(d.k));
     },
-    end: () => { if (!locked() && run.phase === 'combat') { peek = null; discardFly(); enemyPhase(); } },
+    end: () => { if (!locked() && run.phase === 'combat') { peek = null; coachStep('end'); discardFly(); enemyPhase(); } },
     reward: (d) => { E.takeReward(run, d.i == null ? null : Number(d.i)); afterAction(); },
     heal: () => { if (E.restHeal(run)) Sound.play('heal'); afterAction(); },
     restleave: () => { E.restLeave(run); afterAction(); },

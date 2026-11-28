@@ -20,7 +20,7 @@ const Data = (() => {
       deck: ['hieb', 'hieb', 'hieb', 'hieb', 'deckung', 'deckung', 'deckung', 'deckung', 'f_tritt', 'f_wut'],
     },
     jason: {
-      id: 'jason', name: 'Jason', title: 'Der Runenweber', flag: '🇰🇷', origin: 'Südkorea', hp: 70, relic: 'laptop',
+      id: 'jason', name: 'Jason', title: 'Der Runenweber', flag: '🇰🇷', origin: 'Südkorea', hp: 76, relic: 'laptop',
       bio: 'Hat es schon aus- und wieder eingeschaltet. Löst jedes Problem mit Käfern, ausser denen, die er selbst programmiert hat.',
       style: 'Käfer: Gegner verlieren jede Runde Leben.',
       deck: ['hieb', 'hieb', 'hieb', 'hieb', 'deckung', 'deckung', 'deckung', 'deckung', 's_bug', 's_debug'],
@@ -257,15 +257,15 @@ const Data = (() => {
 
   const ACTS = [
     {
-      name: 'Der Tavernenkeller', boss: ['wirt'], elites: [['tuersteher'], ['koch']],
+      name: 'Der Tavernenkeller', easy: [['tourist'], ['taube', 'taube'], ['ratte', 'ratte'], ['dart'], ['karaoke']], boss: ['wirt'], elites: [['tuersteher'], ['koch']],
       encounters: [['tourist'], ['dart', 'taube'], ['taube', 'taube', 'taube'], ['karaoke'], ['dart', 'dart'], ['tourist', 'taube'], ['ratte', 'ratte', 'ratte'], ['ratte', 'dart']],
     },
     {
-      name: 'Der Nachtwald', boss: ['kater'], elites: [['polizist'], ['hexe']],
+      name: 'Der Nachtwald', easy: [['scooter', 'scooter'], ['kontrolleur'], ['waschbaer'], ['musiker']], boss: ['kater'], elites: [['polizist'], ['hexe']],
       encounters: [['kontrolleur'], ['scooter', 'scooter', 'scooter'], ['musiker', 'scooter'], ['waschbaer', 'waschbaer'], ['kontrolleur', 'scooter'], ['musiker', 'waschbaer'], ['baer'], ['waschbaer', 'scooter', 'scooter']],
     },
     {
-      name: 'Die Zitadelle des Morgens', boss: ['montag'], elites: [['chef'], ['inquisitor']],
+      name: 'Die Zitadelle des Morgens', easy: [['pendler', 'pendler'], ['wecker'], ['mailflut'], ['gargoyle']], boss: ['montag'], elites: [['chef'], ['inquisitor']],
       encounters: [['wecker', 'pendler'], ['beamter'], ['pendler', 'pendler', 'pendler'], ['mailflut', 'pendler'], ['beamter', 'pendler'], ['wecker', 'mailflut'], ['gargoyle', 'pendler'], ['gargoyle', 'gargoyle']],
     },
   ];
