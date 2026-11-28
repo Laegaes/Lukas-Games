@@ -45,7 +45,7 @@
     try { return localStorage.getItem(key); } catch { return null; }
   }
   function loadProfile() {
-    const base = { version: 1, runs: 0, best: 0, wins: {}, records: {}, history: [], maxLevel: 0, tutorial: false, settings: { sfx: true, music: true, sfxVol: 0.8, musicVol: 0.7, fast: false, crude: true, shake: 1, noflash: false } };
+    const base = { version: 1, runs: 0, best: 0, wins: {}, records: {}, history: [], maxLevel: 0, tutorial: false, settings: { sfx: true, music: true, sfxVol: 0.8, musicVol: 0.7, fast: false, crude: true, shake: 1, noflash: false, lite: matchMedia('(prefers-reduced-motion: reduce)').matches } };
     try {
       const p = JSON.parse(read(PROFILE_KEY));
       if (p && p.version === 1 && p.settings) { // alte An/Aus-Schalter auf Regler übertragen
@@ -472,7 +472,7 @@
         <button class="btn primary big" data-a="tutnext" data-last="${tutStep === pages.length - 1 ? 1 : ''}">${tutStep === pages.length - 1 ? 'Los geht\u2019s' : 'Weiter'}</button></div></div></div>`;
     } else if (modal === 'settings') {
       const slider = (key, label) => `<label class="vol"><span>${label}</span><input type="range" min="0" max="100" value="${Math.round((profile.settings[key] ?? 1) * 100)}" data-vol="${key}"><b>${Math.round((profile.settings[key] ?? 1) * 100)} %</b></label>`;
-      body = `<h2>Optionen</h2><div class="vols">${slider('musicVol', 'Musik')}${slider('sfxVol', 'Effekte')}</div><div class="options">${toggle('fast', 'Schnelle Animationen')}${toggle('crude', 'Blut und derbe Sprüche')}${toggle('noflash', 'Blitze reduzieren')}
+      body = `<h2>Optionen</h2><div class="vols">${slider('musicVol', 'Musik')}${slider('sfxVol', 'Effekte')}</div><div class="options">${toggle('fast', 'Schnelle Animationen')}${toggle('crude', 'Blut und derbe Sprüche')}${toggle('noflash', 'Blitze reduzieren')}${toggle('lite', 'Weniger Effekte (schwache Geräte)')}
         <button class="btn" data-a="shake">Wackeln: ${['Aus', 'Halb', 'Voll'][Math.round((profile.settings.shake ?? 1) * 2)]}</button></div>
         <div class="options"><button class="btn" data-a="modal" data-m="help">Spielregeln</button>
         ${run ? '<button class="btn ghost" data-a="quit">Lauf aufgeben</button>' : ''}</div>`;
@@ -499,6 +499,7 @@
     updateMusic();
     const fighting = !!run && !!run.combat && (run.phase === 'combat' || ending);
     document.body.classList.toggle('fight', fighting);
+    document.body.classList.toggle('lite', !!profile.settings.lite);
     document.body.style.setProperty('--e', run ? ENERGY[run.charId] : '#e3a83a'); // Energiefarbe des Helden
     if (!fighting) document.querySelectorAll('.turnbanner').forEach((b) => b.remove());
     let html = '', key = 'title';

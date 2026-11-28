@@ -941,3 +941,11 @@ kbd { margin-left: 4px; padding: 0 6px; font: 700 0.75em var(--sans); background
 }
 .embark-bio { display: none; }
 @media (max-width: 700px) { .embark-bio { display: block; margin-top: 6px; font-size: 0.85rem; color: var(--muted); } }
+
+/* ================= Weniger Effekte ================= */
+body.lite .unit .fig, body.lite .char .fig, body.lite .bgimg, body.lite #bg .fog, body.lite #bg .light, body.lite .intent, body.lite .energy::before,
+body.lite .logo::after, body.lite .hand .card, body.lite .mnode.avail, body.lite .coach { animation: none !important; }
+body.lite .ember, body.lite #bg .fog, body.lite #bg .light, body.lite .floor3d { display: none; }
+body.lite.fight .bgimg { filter: none; }
+body.lite .unit img.fig.painted, body.lite .card { filter: none; box-shadow: 0 0.3em 0 rgba(0, 0, 0, 0.5); }
+body.lite .particle:nth-child(n+6) { display: none; }

@@ -265,7 +265,23 @@ const Art = (() => {
   const TOPS = new Map([[beast, 52], [bird, 74], [ghost, 50], [wisps, 62], [shroom, 22], [golem, 40]]);
   // crop: nur im Kampf; in der Heldenwahl stehen alle auf gleich hoher Fläche
   // Gemalte Bilder (assets.js) haben Vorrang; die gezeichneten Figuren bleiben als Ersatz.
-  const file = (key) => (typeof ArtFiles !== 'undefined' && ArtFiles[key]) || null;
+  // Eingebettete Bilder (data:…) einmal in kurze Blob-Adressen umwandeln: sonst wandern bei jedem
+  // Neuzeichnen hunderte Kilobyte Text durch den HTML-Parser.
+  const blobs = {};
+  function file(key) {
+    const src = typeof ArtFiles !== 'undefined' && ArtFiles[key];
+    if (!src) return null;
+    if (!src.startsWith('data:') || typeof Blob === 'undefined' || !URL.createObjectURL) return src;
+    if (!blobs[key]) {
+      try {
+        const [head, b64] = src.split(',');
+        const bin = atob(b64), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        blobs[key] = URL.createObjectURL(new Blob([bytes], { type: head.slice(5).split(';')[0] }));
+      } catch { blobs[key] = src; }
+    }
+    return blobs[key];
+  }
   const FLOATY = new Set(['karaoke', 'scooter', 'mailflut']); // schwebende Wesen
   const img = (src, cls = '') => `<img class="fig painted ${cls}" src="${src}" alt="" draggable="false">`;
   const HERO_HEIGHT = { lukas: 305, jan: 312, felix: 250, jason: 315, brian: 305 };
