@@ -140,9 +140,10 @@ const Engine = (() => {
     if (run.phase !== 'map') return false;
     const opt = mapOptions(run)[idx];
     if (!opt) return false;
+    const before = serialize(run);
     run.path = run.path.slice(0, run.floor);
     run.path[run.floor] = opt.idx;
-    if (opt.enc) startCombat(run, opt);
+    if (opt.enc) { run.resumeSave = JSON.stringify({ ...JSON.parse(before), resume: idx }); startCombat(run, opt); }
     else if (opt.type === 'rest') run.phase = 'rest';
     else if (opt.type === 'shop') { run.shop = makeShop(run); run.phase = 'shop'; }
     else if (opt.type === 'event') {
@@ -170,7 +171,7 @@ const Engine = (() => {
   }
 
   // ---------- Kampf ----------
-  // Lange Akte bringen viel Beute, deshalb wachsen Gegner mit Akt und Etappe mit.
+  // Lange Akte bringen viel Beute, deshalb wachsen Gegner mit Akt und Raum mit.
   const ACT_HP = (process_env('SL_HP') || '1.05,1.45,1.9').split(',').map(Number);
   const ACT_DMG = (process_env('SL_DMG') || '0,2,4').split(',').map(Number);
   const FLOOR_HP = Number(process_env('SL_FLOOR') || 0.015);
@@ -671,10 +672,21 @@ const Engine = (() => {
     return true;
   }
 
-  // ---------- Speichern: nur zwischen den Etappen (Phase "map") ----------
+  // ---------- Speichern ----------
+  // Karte, Belohnung, Laden, Rast und Ereignisse werden genau so gesichert. Im Kampf gilt der Stand
+  // direkt vor dem Raum: Nach dem Neuladen beginnt derselbe Kampf von vorn (gleiche Gegner, gleiches Mischen).
+  const RESTORABLE = ['map', 'reward', 'shop', 'rest', 'event'];
   function serialize(run) {
-    const { combat, reward, shop, event, ...rest } = run;
+    const { combat, resumeSave, counted, ...rest } = run;
+    if (rest.phase !== 'reward') delete rest.reward;
+    if (rest.phase !== 'shop') delete rest.shop;
+    if (rest.phase !== 'event') delete rest.event;
     return JSON.stringify(rest);
+  }
+  function saveState(run) {
+    if (run.phase === 'combat') return run.resumeSave || null;
+    if (RESTORABLE.includes(run.phase)) return serialize(run);
+    return null; // tot oder gewonnen: nichts zu sichern
   }
   function loadRun(raw) {
     const d = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -687,13 +699,28 @@ const Engine = (() => {
     const run = newRun(d.charId, String(d.seed), int(d.level, 0, MAX_LEVEL) ? d.level : 0);
     Object.assign(run, { hp: d.hp, maxHp: d.maxHp, gold: d.gold, act: d.act, floor: d.floor, kills: int(d.kills, 0, 1e6) ? d.kills : 0, phoenix: !!d.phoenix });
     if (Array.isArray(d.potions)) run.potions = d.potions.filter((id) => D.POTIONS[id]).slice(0, POTION_SLOTS);
-    if (Array.isArray(d.path) && d.path.length === d.floor && d.path.every((v, f) => int(v, 0, actMap(run).rows[f].length - 1))) run.path = d.path.slice();
+    const inRoom = ['reward', 'shop', 'rest', 'event'].includes(d.phase);
+    if (Array.isArray(d.path) && (d.path.length === d.floor || (inRoom && d.path.length === d.floor + 1)) && d.path.every((v, f) => int(v, 0, actMap(run).rows[f].length - 1))) run.path = d.path.slice();
     for (const k of Object.keys(run.stats)) if (d.stats && int(d.stats[k], 0, 1e9)) run.stats[k] = d.stats[k];
     run.deck = []; run.nextUid = 1;
     for (const card of d.deck) if (card && D.CARDS[card.id]) addCard(run, card.id, !!card.up);
     if (run.deck.length < 1) throw new Error('Spielstand beschädigt');
     run.relics = [...new Set((Array.isArray(d.relics) ? d.relics : []).filter((id) => D.RELICS[id]))];
-    if (d.pendingChoice === 'start' || d.pendingChoice === 'act') startChoice(run, d.pendingChoice);
+    const plain = (o) => o && typeof o === 'object' && !Array.isArray(o);
+    if (d.phase === 'reward' && plain(d.reward) && Array.isArray(d.reward.cards)) {
+      run.reward = { ...d.reward, cards: d.reward.cards.filter((id) => D.CARDS[id]) };
+      run.phase = 'reward';
+    } else if (d.phase === 'shop' && plain(d.shop) && Array.isArray(d.shop.cards) && Array.isArray(d.shop.potions)) {
+      run.shop = { ...d.shop, cards: d.shop.cards.filter((it) => it && D.CARDS[it.id]), potions: d.shop.potions.filter((it) => it && D.POTIONS[it.id]), relic: d.shop.relic && D.RELICS[d.shop.relic.id] ? d.shop.relic : null };
+      run.phase = 'shop';
+    } else if (d.phase === 'rest') {
+      run.phase = 'rest';
+    } else if (d.phase === 'event' && plain(d.event) && (d.event.custom || D.EVENTS.some((x) => x.id === d.event.id))) {
+      run.event = { ...d.event, lines: Array.isArray(d.event.lines) ? d.event.lines : [] };
+      run.pendingChoice = d.pendingChoice || null;
+      run.phase = 'event';
+    } else if (d.pendingChoice === 'start' || d.pendingChoice === 'act') startChoice(run, d.pendingChoice);
+    else if (d.phase === 'map' && int(d.resume, 0, 9)) chooseNode(run, d.resume); // mitten im Kampf geladen: Kampf neu beginnen
     return run;
   }
 
@@ -734,7 +761,7 @@ const Engine = (() => {
         case 'doubleBug': return 'Verdopple die Käfer des Gegners.';
         case 'dmgAllPerProm': return c ? `${dv(v * c.st.prom)} Schaden an ALLEN (${v} je Promille).` : `${v} Schaden je Promille an ALLEN Gegnern.`;
         case 'doubleProm': return 'Verdopple deine Promille.';
-        case 'dmgPerBug': return c ? `Schaden: Käfer des Gegners × ${v}.` : `Schaden in Höhe der Käfer des Gegners × ${v}.`;
+        case 'dmgPerBug': return c ? `Schaden: Käfer des Gegners × ${String(v).replace('.', ',')}.` : `Schaden in Höhe der Käfer des Gegners × ${String(v).replace('.', ',')}.`;
         case 'doubleNext': return 'Dein nächster Angriff macht doppelten Schaden.';
         case 'goldOnKill': return `Tötet das: +${v} Gold.`;
         case 'power': return {
@@ -756,7 +783,7 @@ const Engine = (() => {
   const zoneUids = (c) => [...c.draw, ...c.hand, ...c.discard, ...c.exhaust, ...c.limbo].map((x) => x.uid);
 
   return {
-    SAVE_VERSION, MAX_LEVEL, rngFor, shuffle, val, newRun, actMap, mapOptions, chooseNode, floorNumber, intent, alive, enemyDamage,
+    SAVE_VERSION, MAX_LEVEL, saveState, rngFor, shuffle, val, newRun, actMap, mapOptions, chooseNode, floorNumber, intent, alive, enemyDamage,
     startChoice, canUsePotion, usePotion, buyPotion, POTION_SLOTS,
     cardCost, canPlay, playCard, endTurn, beginEnemyPhase, stepEnemy, playerDamage, takeReward, restHeal, restHealAmount,
     restUpgrade, restLeave, buyCard, buyRelic, removeCard, leaveShop, eventDef, eventChoiceOk, chooseEvent, leaveEvent,

@@ -23,6 +23,7 @@
   let cardW = 150; // Kartenbreite in der Hand, an das Fenster angepasst
   let splats = []; // Blutflecken des laufenden Kampfes
   let lowWarned = false; // Spruch bei wenig Leben nur einmal pro Kampf
+  let aimKey = null; // per Tastatur angepeilter Gegner
   let tutStep = 0; // Seite der Einführung beim ersten Kampf
   const shownHp = new Map(); // zuletzt gezeigte LP je Figur, für die nachlaufende Leiste
   let profile = loadProfile();
@@ -46,15 +47,27 @@
     return base;
   }
   const saveProfile = () => store(PROFILE_KEY, JSON.stringify(profile));
+  // Zwei Kopien: fällt die erste aus (beschädigt oder weg), hilft die Sicherung.
   function savedRun() {
-    try { return E.loadRun(read(RUN_KEY)); } catch { return null; }
+    for (const key of [RUN_KEY, RUN_KEY + '.bak']) {
+      try { const r = E.loadRun(read(key)); if (r) return r; } catch { /* nächste Kopie versuchen */ }
+    }
+    return null;
   }
-  // Der Lauf wird nur zwischen den Etappen gesichert; ein Tod löscht ihn (Permadeath).
+  function saveRun() {
+    const data = E.saveState(run);
+    if (!data) return;
+    store(RUN_KEY, data);
+    if (read(RUN_KEY) !== data) store(RUN_KEY, data); // gelesen, was geschrieben wurde? sonst nochmal
+    store(RUN_KEY + '.bak', data);
+  }
+  // Gesichert wird nach jeder Aktion; ein Tod löscht den Lauf (Permadeath).
   function afterAction(wasCombat) {
-    if (run && (run.phase === 'map' || (run.phase === 'event' && run.event && run.event.stay))) store(RUN_KEY, E.serialize(run));
+    if (run) saveRun();
     if (run && (run.phase === 'dead' || run.phase === 'won') && !run.counted) {
       run.counted = true;
       store(RUN_KEY, null);
+      store(RUN_KEY + '.bak', null);
       profile.runs++;
       profile.best = Math.max(profile.best, run.phase === 'won' ? TOTAL_FLOORS : E.floorNumber(run));
       if (run.phase === 'won') {
@@ -107,7 +120,7 @@
     if (def.type === 'power') return 'star';
     return OP_ICON[op.k] || 'star';
   }
-  const KEYWORDS = new RegExp(`(\\[[+-]\\d+\\]|\\d+(?:–\\d+)?(?:× \\d+)?|Block|${Object.values(D.STATUS).map((s) => s.name).join('|')}|Einmalig)`, 'g');
+  const KEYWORDS = new RegExp(`(\\[[+-]\\d+\\]|\\d+(?:,\\d+)?(?:–\\d+)?(?:× \\d+(?:,\\d+)?)?|Block|${Object.values(D.STATUS).map((s) => s.name).join('|')}|Einmalig)`, 'g');
   const markup = (text) => text.replace(KEYWORDS, (m) =>
     m[0] === '[' ? `<b class="${m[1] === '+' ? 'more' : 'less'}">${m.slice(2, -1)}</b>` : `<b>${m}</b>`);
   function cardHtml(card, o = {}) {
@@ -198,10 +211,10 @@
     return `<div class="screen">
       <div class="logo"><h1>Stammtisch-<br>Legenden</h1><div class="rule"></div>
         <div class="sub">Fünf Gefährten · Eine verfluchte Nacht</div></div>
-      ${saved ? `<button class="btn primary big" data-a="continue">Lauf fortsetzen – ${D.CHARACTERS[saved.charId].name}, Etappe ${E.floorNumber(saved)}</button>` : ''}
+      ${saved ? `<button class="btn primary big" data-a="continue">Lauf fortsetzen – ${D.CHARACTERS[saved.charId].name}, Raum ${E.floorNumber(saved)}</button>` : ''}
       <h3>Wähle deinen Helden</h3>${levels}
       <div class="chars">${chars}</div>
-      <p class="muted small">Läufe: ${profile.runs} · Beste Etappe: ${profile.best}/${TOTAL_FLOORS} &nbsp;
+      <p class="muted small">Läufe: ${profile.runs} · Bester Raum: ${profile.best}/${TOTAL_FLOORS} &nbsp;
         <button class="btn ghost small" data-a="modal" data-m="help">Spielregeln</button>
         <button class="btn ghost small" data-a="modal" data-m="settings">Optionen</button></p>
     </div>`;
@@ -238,7 +251,7 @@
     const legend = Object.entries(NODE).map(([type, [, title]]) => `<span class="leg">${A.mapIcon(type)} ${title}</span>`).join('');
     return `<div class="screen"><div class="parchment mapsheet">
       <div class="acts">${acts}</div>
-      <h2>Akt ${run.act + 1} – ${D.ACTS[run.act].name}</h2><div class="lead">Wähle deinen Weg nach oben · Etappe ${run.floor + 1} von ${rows.length}</div>
+      <h2>Akt ${run.act + 1} – ${D.ACTS[run.act].name}</h2><div class="lead">Wähle deinen Weg nach oben · Raum ${run.floor + 1} von ${rows.length}</div>
       <div class="actmap" style="height:${rows.length * 82}px">
         <svg viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${nodes}
       </div>
@@ -280,7 +293,7 @@
     const enemies = c.enemies.map((e) => {
       const m = A.monster(e.id);
       const dead = e.hp <= 0;
-      return `<button class="unit enemy ${m.size >= 190 ? 'big' : ''} ${dead && !fresh.has(e.key) ? 'dead' : ''} ${selected != null && !dead ? 'can' : ''}"
+      return `<button class="unit enemy ${m.size >= 190 ? 'big' : ''} ${dead && !fresh.has(e.key) ? 'dead' : ''} ${selected != null && !dead ? 'can' : ''} ${selected != null && aimKey === e.key ? 'aimed' : ''}"
         id="u-${e.key}" data-a="target" data-k="${e.key}" data-dead="${dead ? 1 : ''}" style="--depth:${c.enemies.length > 1 ? (e.key % 2) : 0};--w:${Math.min(Math.round(m.size * 1.5), 310)}px;--h:${m.h}px">
         ${dead ? '' : intentHtml(c, e)}${m.svg}${plate(e.key, e.name, e.hp, e.maxHp, e.block, statusTags(e.st))}</button>`;
     }).join('');
@@ -381,9 +394,9 @@
       <div class="endfig">${A.hero(run.charId)}</div>
       <div class="panel loot">
         ${won ? `${ch.name}, ${ch.title}, hat die verfluchte Nacht überstanden und den Ewigen Montag bezwungen.`
-          : `${ch.name} fiel in Akt ${run.act + 1} (${D.ACTS[run.act].name}), Etappe ${run.floor + 1}.<br>Bezwungen von: <b>${run.cause}</b>${profile.settings.crude ? `<br><i>${D.EPITAPHS[run.charId][run.kills % D.EPITAPHS[run.charId].length]}</i>` : ''}`}
+          : `${ch.name} fiel in Akt ${run.act + 1} (${D.ACTS[run.act].name}), Raum ${run.floor + 1}.<br>Bezwungen von: <b>${run.cause}</b>${profile.settings.crude ? `<br><i>${D.EPITAPHS[run.charId][run.kills % D.EPITAPHS[run.charId].length]}</i>` : ''}`}
         ${unlocked ? `<br><b class="unlock">Neue Fluchstufe ${run.level + 1} freigeschaltet!</b>` : ''}
-        <div class="stats">${cell('Etappe', won ? TOTAL_FLOORS : E.floorNumber(run) + ' / ' + TOTAL_FLOORS)}${cell('Besiegte Gegner', run.kills)}${cell('Schaden verursacht', st.dealt)}
+        <div class="stats">${cell('Raum', won ? TOTAL_FLOORS : E.floorNumber(run) + ' / ' + TOTAL_FLOORS)}${cell('Besiegte Gegner', run.kills)}${cell('Schaden verursacht', st.dealt)}
           ${cell('Schaden erlitten', st.taken)}${cell('Karten gespielt', st.played)}${cell('Züge', st.turns)}${cell('Deckgrösse', run.deck.length)}${cell('Artefakte', run.relics.length)}</div>
         <span class="muted small">Seed: ${run.seed}${run.level ? ' · Fluchstufe ' + run.level : ''}</span>
       </div>
@@ -429,9 +442,9 @@
         <li>Block fängt Schaden ab und verfällt zu Beginn deines nächsten Zuges.</li>
         <li>Grüne Zahlen auf Karten sind durch Wut oder Promille erhöht, rote durch Müde gesenkt.</li>
         <li>„Einmalig“-Karten und Dauerhaft-Karten sind nach dem Ausspielen für diesen Kampf weg.</li>
-        <li>Stirbst du, ist der Lauf vorbei. Gespeichert wird zwischen den Etappen.</li>
+        <li>Stirbst du, ist der Lauf vorbei. Gespeichert wird laufend; lädst du mitten im Kampf neu, beginnt dieser Kampf von vorn.</li>
         <li>Nach einem Sieg schaltest du die nächste Fluchstufe frei: härtere Gegner für den nächsten Lauf.</li>
-        <li>Tasten: 1–9 spielt eine Karte, E beendet den Zug, Esc bricht ab.</li></ul>
+        <li>Tasten: 1–9 spielt eine Karte, Pfeiltasten wählen das Ziel, Enter bestätigt, E beendet den Zug, Esc bricht ab.</li></ul>
         <p class="muted small">Illustrationen: KI-generiert mit pollinations.ai. Musik und Effekte werden im Browser erzeugt.</p>
         <h3>Zustände</h3><ul>${Object.values(D.STATUS).map((s) => `<li>${A.icon(s.icon, s.color)} <b>${s.name}</b>: ${s.desc}</li>`).join('')}</ul>`;
     }
@@ -667,6 +680,8 @@
   document.body.appendChild(aim);
   function drawAim(x, y) {
     const cardEl = selected != null && app.querySelector(`.hand .card[data-i="${selected}"]`);
+    const aimed = aimKey != null && app.querySelector(`#u-${aimKey}`);
+    if (cardEl && aimed && keyAim) { const r = aimed.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height * 0.4; }
     if (!cardEl) { aim.style.display = 'none'; return; }
     const r = cardEl.getBoundingClientRect();
     const x0 = r.left + r.width / 2, y0 = r.top + 6;
@@ -677,6 +692,7 @@
     aim.querySelector('.head').setAttribute('d', `M${x} ${y} L${x - Math.cos(ang - 0.5) * 30} ${y - Math.sin(ang - 0.5) * 30} L${x - Math.cos(ang + 0.5) * 30} ${y - Math.sin(ang + 0.5) * 30} Z`);
   }
   let mouse = [innerWidth / 2, innerHeight / 3];
+  let keyAim = false; // zuletzt per Tastatur gezielt
   // Räumliche Tiefe: die Kamera folgt leicht der Maus, Ebenen verschieben sich gegeneinander
   const rootStyle = document.documentElement.style;
   let tilted = null;
@@ -697,7 +713,7 @@
     rootStyle.setProperty('--mx', Math.max(-1, Math.min(1, ev.gamma / 25)).toFixed(3));
     rootStyle.setProperty('--my', Math.max(-1, Math.min(1, (ev.beta - 45) / 25)).toFixed(3));
   });
-  addEventListener('mousemove', (ev) => { mouse = [ev.clientX, ev.clientY]; if (selected != null) drawAim(ev.clientX, ev.clientY); });
+  addEventListener('mousemove', (ev) => { mouse = [ev.clientX, ev.clientY]; keyAim = false; if (selected != null) drawAim(ev.clientX, ev.clientY); });
   function play(i, targetKey) {
     const c = run.combat;
     const def = D.CARDS[c.hand[i].id];
@@ -797,7 +813,7 @@
       if (!E.canPlay(run, i)) return;
       peek = null;
       if (selected === i) { selected = null; render(); }
-      else if (needsTarget(c, c.hand[i])) { selected = i; render(); }
+      else if (needsTarget(c, c.hand[i])) { selected = i; aimKey = E.alive(c)[0].key; render(); }
       else { selected = null; play(i); }
     },
     target: (d) => {
@@ -836,6 +852,14 @@
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && (modal || selected != null)) { if (modal === 'tutorial') { profile.tutorial = true; saveProfile(); } modal = null; selected = null; render(); return; }
     if (!run || run.phase !== 'combat' || modal || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (selected != null && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'].includes(ev.key)) { // Ziel wechseln
+      ev.preventDefault();
+      const pool = E.alive(run.combat).map((e) => e.key);
+      const k = pool.indexOf(aimKey), dir = ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' || (ev.key === 'Tab' && ev.shiftKey) ? -1 : 1;
+      aimKey = pool[(k + dir + pool.length) % pool.length];
+      keyAim = true; Sound.play('click'); render(); return;
+    }
+    if (selected != null && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); keyAim = true; actions.target({ k: aimKey }); return; }
     if (ev.key === 'e' || ev.key === 'E') actions.end();
     else if (/^[1-9]$/.test(ev.key) && run.combat.hand[Number(ev.key) - 1]) actions.card({ i: Number(ev.key) - 1 });
   });

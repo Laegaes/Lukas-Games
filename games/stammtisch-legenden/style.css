@@ -839,3 +839,6 @@ body.fight .hand .card:hover, body.fight .hand .card.peek { transform: perspecti
 @media (prefers-reduced-motion: reduce) {
   .bgimg, body.fight .bgimg, body.fight .arena, .enemy, .unit.player, .screen > .parchment, .screen > .panel { transition: none; }
 }
+
+/* ================= Überarbeitung: Steuerung ================= */
+.enemy.aimed img.fig.painted { filter: drop-shadow(4px 0 0 #fff) drop-shadow(-4px 0 0 #fff) drop-shadow(0 -4px 0 #fff) drop-shadow(0 0 14px #ff6a3a); }

@@ -263,7 +263,9 @@ console.log('ALLE TESTS OK');
   assert.deepStrictEqual(E.eventDef(back).choices.map((x) => x.label), E.eventDef(run).choices.map((x) => x.label));
   const i = E.eventDef(run).choices.findIndex((ch) => E.eventChoiceOk(run, ch));
   assert.ok(E.chooseEvent(run, i));
-  assert.strictEqual(E.loadRun(E.serialize(run)).phase, 'map', 'getroffene Wahl wird nicht erneut angeboten');
+  const after = E.loadRun(E.serialize(run));
+  assert.ok(after.phase === 'event' && after.event.done, 'getroffene Wahl wird nicht erneut angeboten');
+  assert.ok(E.leaveEvent(after) && after.phase === 'map');
   assert.ok(E.leaveEvent(run));
   assert.deepStrictEqual([run.phase, run.floor], ['map', 0]);
   run.potions = ['heil', 'feuer'];
@@ -278,3 +280,41 @@ console.log('ALLE TESTS OK');
   assert.strictEqual(run.potions.length, 0);
 }
 console.log('AUSWAHL UND TRÄNKE OK');
+
+// --- Speichern mitten im Raum
+{
+  const run = E.newRun('brian', 'save-room');
+  E.chooseNode(run, 0); // Kampf
+  const enemies = run.combat.enemies.map((e) => e.id + e.hp);
+  const resumed = E.loadRun(E.saveState(run));
+  assert.strictEqual(resumed.phase, 'combat', 'nach dem Laden läuft derselbe Kampf');
+  assert.deepStrictEqual(resumed.combat.enemies.map((e) => e.id + e.hp), enemies);
+  assert.deepStrictEqual(resumed.combat.hand.map((x) => x.id), run.combat.hand.map((x) => x.id));
+  run.combat.enemies.forEach((e) => (e.hp = 0));
+  // Kampf gewinnen über eine echte Karte
+  run.combat.enemies.forEach((e) => (e.hp = 1));
+  run.combat.st.str = 99; run.combat.energy = 9;
+  while (run.phase === 'combat') { const i = run.combat.hand.findIndex((x) => D.CARDS[x.id].type === 'atk'); if (i < 0) { E.endTurn(run); continue; } E.playCard(run, i, E.alive(run.combat)[0].key); }
+  assert.strictEqual(run.phase, 'reward');
+  const back = E.loadRun(E.saveState(run));
+  assert.strictEqual(back.phase, 'reward');
+  assert.deepStrictEqual(back.reward.cards, run.reward.cards);
+  assert.strictEqual(back.gold, run.gold, 'Gold aus dem Kampf bleibt');
+  E.takeReward(back, null);
+  assert.deepStrictEqual([back.phase, back.floor], ['map', 1]);
+}
+{
+  const run = E.newRun('jan', 'save-shop');
+  run.floor = 5; run.path = [0, 0, 0, 0, 0]; run.phase = 'map'; run.gold = 500;
+  run.shop = null;
+  // einen Laden betreten und etwas kaufen
+  E.chooseNode(run, 0);
+  run.shop = run.shop || null;
+  if (run.phase !== 'shop') { run.phase = 'shop'; run.shop = { cards: [{ id: 'hieb', price: 40, sold: false }], potions: [], relic: null, removePrice: 60, removed: false }; }
+  E.buyCard(run, 0);
+  const back = E.loadRun(E.saveState(run));
+  assert.strictEqual(back.phase, 'shop');
+  assert.strictEqual(back.gold, run.gold);
+  assert.ok(back.shop.cards[0].sold, 'Kauf bleibt nach dem Laden erhalten');
+}
+console.log('SPEICHERN IM RAUM OK');
