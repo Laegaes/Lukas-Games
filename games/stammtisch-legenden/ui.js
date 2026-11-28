@@ -25,6 +25,8 @@
   let lowWarned = false; // Spruch bei wenig Leben nur einmal pro Kampf
   let aimKey = null; // per Tastatur angepeilter Gegner
   let tutStep = 0;
+  let rewardBusy = false;
+  const shown = { gold: null, hp: null, relics: 0, energy: null, turn: 0, run: null }; // für Zähl- und Auftritt-Animationen
   let coachAt = 0;
   let coach = null; // Einführungsschritt im ersten Kampf (0–2), null = aus // Seite der Einführung beim ersten Kampf
   const shownHp = new Map(); // zuletzt gezeigte LP je Figur, für die nachlaufende Leiste
@@ -41,7 +43,7 @@
     try { return localStorage.getItem(key); } catch { return null; }
   }
   function loadProfile() {
-    const base = { version: 1, runs: 0, best: 0, wins: {}, records: {}, history: [], maxLevel: 0, tutorial: false, settings: { sfx: true, music: true, fast: false, crude: true } };
+    const base = { version: 1, runs: 0, best: 0, wins: {}, records: {}, history: [], maxLevel: 0, tutorial: false, settings: { sfx: true, music: true, fast: false, crude: true, shake: 1, noflash: false } };
     try {
       const p = JSON.parse(read(PROFILE_KEY));
       if (p && p.version === 1) return { ...base, ...p, wins: { ...p.wins }, records: { ...p.records }, history: Array.isArray(p.history) ? p.history.slice(0, 8) : [], settings: { ...base.settings, ...p.settings } };
@@ -461,7 +463,8 @@
         <div class="options"><button class="btn ghost" data-a="tutskip">Überspringen</button>
         <button class="btn primary big" data-a="tutnext" data-last="${tutStep === pages.length - 1 ? 1 : ''}">${tutStep === pages.length - 1 ? 'Los geht\u2019s' : 'Weiter'}</button></div></div></div>`;
     } else if (modal === 'settings') {
-      body = `<h2>Optionen</h2><div class="options">${toggle('music', 'Musik')}${toggle('sfx', 'Soundeffekte')}${toggle('fast', 'Schnelle Animationen')}${toggle('crude', 'Blut und derbe Sprüche')}</div>
+      body = `<h2>Optionen</h2><div class="options">${toggle('music', 'Musik')}${toggle('sfx', 'Soundeffekte')}${toggle('fast', 'Schnelle Animationen')}${toggle('crude', 'Blut und derbe Sprüche')}${toggle('noflash', 'Blitze reduzieren')}
+        <button class="btn" data-a="shake">Wackeln: ${['Aus', 'Halb', 'Voll'][Math.round((profile.settings.shake ?? 1) * 2)]}</button></div>
         <div class="options"><button class="btn" data-a="modal" data-m="help">Spielregeln</button>
         ${run ? '<button class="btn ghost" data-a="quit">Lauf aufgeben</button>' : ''}</div>`;
     } else if (modal === 'help') {
@@ -501,6 +504,8 @@
     if (modal && (run || modal === 'help' || modal === 'settings')) html += modalHtml();
     app.innerHTML = html;
     if (key !== lastScreen) {
+      const major = (k) => k.replace(/\d+$/, '');
+      if (lastScreen && major(key) !== major(lastScreen)) wipe();
       lastScreen = key;
       const el = app.querySelector('.screen');
       if (el) el.classList.add('enter');
@@ -512,18 +517,46 @@
     if (here && key !== shownMap) { shownMap = key; here.scrollIntoView({ block: 'center' }); }
     if (fighting && splats.length) { const arena = app.querySelector('.arena'); if (arena) arena.insertAdjacentHTML('afterbegin', splats.join('')); }
     document.body.classList.toggle('lowhp', fighting && profile.settings.crude && run.hp > 0 && run.hp * 10 < run.maxHp * 3);
+    animateHud(fighting);
     if (fighting) showEvents(run.combat);
     if (selected != null && fighting) drawAim(mouse[0], mouse[1]); else aim.style.display = 'none';
     drawCoach(fighting);
   }
 
-  function countUp(el, to, from = 0, ms = 1200) {
+  function animateHud(fighting) {
+    if (!run) { shown.run = null; return; }
+    if (shown.run !== run) { Object.assign(shown, { gold: run.gold, hp: run.hp, relics: run.relics.length, energy: null, turn: 0, run }); }
+    const stats = app.querySelectorAll('.topbar .stat');
+    if (stats[1] && shown.gold !== run.gold) {
+      const num = document.createElement('span'); num.className = 'num';
+      stats[1].lastChild.replaceWith(num);
+      countUp(num, run.gold, shown.gold, 650, run.gold > shown.gold);
+      replay(stats[1], run.gold > shown.gold ? 'bump' : 'drop');
+      shown.gold = run.gold;
+    }
+    if (stats[0] && shown.hp !== run.hp && !fighting) { replay(stats[0], run.hp > shown.hp ? 'bump' : 'drop'); }
+    shown.hp = run.hp;
+    const relicEls = app.querySelectorAll('.topbar .relics .relic');
+    if (relicEls.length > shown.relics) { for (let i = shown.relics; i < relicEls.length; i++) relicEls[i].classList.add('fresh'); Sound.play('relic'); }
+    shown.relics = run.relics.length;
+    if (!fighting) { shown.energy = null; return; }
+    const c = run.combat, orb = app.querySelector('.energy');
+    if (orb && shown.energy != null && c.energy < shown.energy) { replay(orb, 'spend'); burst(orb, getComputedStyle(document.body).getPropertyValue('--e') || '#e3a83a', 6); }
+    if (orb && shown.energy != null && c.energy > shown.energy) replay(orb, 'fill');
+    shown.energy = c.energy;
+    if (c.turn !== shown.turn && c.phase === 'player') {
+      shown.turn = c.turn;
+      app.querySelectorAll('.intent').forEach((it, i) => { it.style.animationDelay = i * 0.12 + 's'; it.classList.add('intentin'); });
+      if (dealing) c.hand.forEach((_, i) => setTimeout(() => Sound.play('draw'), i * 70 * speed()));
+    }
+  }
+  function countUp(el, to, from = 0, ms = 1200, ticks = true) {
     const t0 = performance.now();
     let lastTick = 0;
     const step = (t) => {
       const k = Math.min(1, (t - t0) / ms), v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
       el.textContent = v;
-      if (t - lastTick > 70 && k < 1) { lastTick = t; Sound.play('tick'); }
+      if (ticks && t - lastTick > 70 && k < 1) { lastTick = t; Sound.play('tick'); }
       if (k < 1) requestAnimationFrame(step);
       else if (el.closest('.score') && el.closest('.score').querySelector('.newrec')) Sound.play('relic');
     };
@@ -563,6 +596,40 @@
     if (event === 'played' && coach === 0) coach = 1;
     else if (event === 'end' && coach >= 1) { coach = null; profile.tutorial = true; saveProfile(); }
   }
+
+  // ---------- Kamera: Wackeln aus abklingendem Trauma, Hit-Stop bei harten Treffern ----------
+  const cam = { trauma: 0, t: 0, last: 0, on: false };
+  function addTrauma(a) {
+    cam.trauma = Math.min(1, cam.trauma + a);
+    if (!cam.on) { cam.on = true; cam.last = performance.now(); requestAnimationFrame(camTick); }
+  }
+  function camTick(now) {
+    const dt = Math.min(0.05, (now - cam.last) / 1000);
+    cam.last = now;
+    cam.trauma = Math.max(0, cam.trauma - 1.6 * dt);
+    cam.t += dt * 30;
+    const k = cam.trauma * cam.trauma * (profile.settings.shake ?? 1);
+    app.style.translate = `${(14 * k * Math.sin(cam.t * 1.7)).toFixed(1)}px ${(9 * k * Math.sin(cam.t * 2.3)).toFixed(1)}px`;
+    app.style.rotate = `${(1.2 * k * Math.sin(cam.t * 1.1)).toFixed(2)}deg`;
+    if (cam.trauma > 0) requestAnimationFrame(camTick);
+    else { cam.on = false; app.style.translate = ''; app.style.rotate = ''; }
+  }
+  let stopUntil = 0;
+  function hitStop(ms) {
+    if (profile.settings.fast) ms *= 0.6;
+    const end = performance.now() + ms;
+    if (end <= stopUntil) return; // ein laufender längerer Stopp gewinnt
+    stopUntil = end;
+    document.body.classList.add('hitstop');
+    setTimeout(() => { if (performance.now() >= stopUntil - 1) document.body.classList.remove('hitstop'); }, ms);
+  }
+  // Ein Aufruf pro Treffer, abgestuft nach Wucht
+  function impact(dmg, onPlayer, kill) {
+    const tier = kill || dmg >= 15 ? 2 : dmg >= 5 ? 1 : 0;
+    addTrauma([0.15, 0.35, 0.7][tier] + (onPlayer ? 0.1 : 0));
+    if (tier) hitStop(tier === 2 ? 110 : 55);
+  }
+  let lastFlash = 0;
 
   // ---------- Kampf-Effekte ----------
   function replay(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
@@ -648,8 +715,10 @@
     b.addEventListener('animationend', () => b.remove());
   }
   function flash() {
+    if (performance.now() - lastFlash < 400) return; // höchstens 2–3 Blitze pro Sekunde
+    lastFlash = performance.now();
     const f = document.createElement('div');
-    f.className = 'screenflash';
+    f.className = 'screenflash' + (profile.settings.noflash ? ' soft' : '');
     document.body.appendChild(f);
     f.addEventListener('animationend', () => f.remove());
   }
@@ -682,14 +751,13 @@
             if (gore && ev.dmg >= 5) splat(el);
             if (ev.who === 'player') {
               quip('hurt', ev.dmg >= 6 ? 0.5 : 0.15);
-              if (profile.settings.crude) replay(document.body, 'bloodied');
+              if (profile.settings.crude) replay(document.body, profile.settings.noflash ? 'bloodied-soft' : 'bloodied');
               if (!lowWarned && run.hp > 0 && run.hp * 10 < run.maxHp * 3) { lowWarned = true; quip('low'); }
             }
             if (ev.dmg >= 15) flash();
-            if (ev.dmg >= 8) { const arena = app.querySelector('.arena'); if (arena) replay(arena, 'punch'); }
+            impact(ev.dmg, ev.who === 'player', false);
             if (special) { if (ev.dmg >= 4) pow(el, 'bug'); } else if (ev.dmg >= 5) pow(el, ev.dmg >= 15 ? 'big' : 'hit');
             Sound.play(ev.bug ? 'bug' : 'hit', ev.dmg);
-            if (ev.who === 'player') replay(app, 'shake');
           } else { pow(el, 'block'); vfx(el, 'glow blue'); Sound.play('block'); }
         }
       }, n * gap);
@@ -700,9 +768,17 @@
         burst(el, 'rgba(40,30,25,.9)', 10, 'smoke');
         if (profile.settings.crude) { burst(el, '#b3121a', 22, 'spark blood'); splat(el); splat(el); pow(el, 'big'); }
         el.classList.add('dead'); Sound.play('die');
+        impact(20, false, true);
       });
       if (dying.length) quip('kill', 0.8);
     }, events.length * gap + 220);
+  }
+  function wipe() {
+    document.querySelectorAll('.wipe').forEach((w) => w.remove());
+    const w = document.createElement('div');
+    w.className = 'wipe';
+    document.body.appendChild(w);
+    w.addEventListener('animationend', () => w.remove());
   }
   function showBanner(text, cls = '') {
     document.querySelectorAll('.turnbanner').forEach((b) => b.remove());
@@ -730,6 +806,22 @@
     ], { duration: 420 * speed(), easing: 'ease-in' });
     anim.onfinish = () => ghost.remove();
     setTimeout(() => ghost.remove(), 1000); // falls die Animation nie endet (Tab im Hintergrund)
+  }
+  // Allgemeiner Kartenflug zu einem Ziel (Belohnung ins Deck, Kauf, …)
+  function flyTo(cardEl, targetEl, endScale = 0.2) {
+    if (!cardEl.animate) return;
+    const from = cardEl.getBoundingClientRect(), to = targetEl.getBoundingClientRect();
+    const ghost = cardEl.cloneNode(true);
+    ghost.className = ghost.className.replace(/\b(rise|off|peek|sel)\b/g, '') + ' ghost';
+    Object.assign(ghost.style, { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' });
+    document.body.appendChild(ghost);
+    const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
+    ghost.animate([
+      { transform: 'translate(0,0) scale(1)', opacity: 1 },
+      { transform: `translate(${dx * 0.3}px, ${dy * 0.3 - 60}px) scale(1.15) rotate(-6deg)`, opacity: 1, offset: 0.35 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${endScale}) rotate(10deg)`, opacity: 0.4 },
+    ], { duration: 480 * speed(), easing: 'cubic-bezier(.5,0,.75,0)', fill: 'both' }).onfinish = () => ghost.remove();
+    setTimeout(() => ghost.remove(), 1500);
   }
   // Zugende: die Handkarten fliegen auf den Ablagestapel
   function discardFly() {
@@ -786,6 +878,13 @@
       card.style.setProperty('--ty', (((ev.clientX - r.left) / r.width - 0.5) * 22).toFixed(1) + 'deg');
       card.style.setProperty('--tx', ((0.5 - (ev.clientY - r.top) / r.height) * 18).toFixed(1) + 'deg');
     }
+  });
+  let lastHover = null, lastHoverT = 0;
+  app.addEventListener('mouseover', (ev) => {
+    const card = ev.target.closest('button.card, .mnode.avail, .option, .char');
+    if (!card || card === lastHover) return;
+    lastHover = card;
+    if (performance.now() - lastHoverT > 60) { lastHoverT = performance.now(); Sound.play('hover'); }
   });
   addEventListener('deviceorientation', (ev) => { // Handy: Neigen statt Maus
     if (ev.gamma == null) return;
@@ -881,6 +980,7 @@
       }[d.p];
       modal = 'pile'; render();
     },
+    shake: () => { const v = profile.settings.shake ?? 1; profile.settings.shake = v >= 1 ? 0 : v >= 0.5 ? 1 : 0.5; saveProfile(); addTrauma(0.6); render(); },
     setting: (d) => {
       profile.settings[d.s] = !profile.settings[d.s];
       saveProfile();
@@ -928,7 +1028,16 @@
       play(i, Number(d.k));
     },
     end: () => { if (!locked() && run.phase === 'combat') { peek = null; coachStep('end'); discardFly(); enemyPhase(); } },
-    reward: (d) => { E.takeReward(run, d.i == null ? null : Number(d.i)); afterAction(); },
+    reward: (d, ev) => {
+      if (rewardBusy) return;
+      if (d.i == null) { E.takeReward(run, null); afterAction(); return; }
+      const cardEl = ev && ev.target.closest('.card');
+      const deckBtn = app.querySelector('[data-m="deck"]');
+      rewardBusy = true;
+      Sound.play('card');
+      if (cardEl && deckBtn) flyTo(cardEl, deckBtn, 0.15);
+      setTimeout(() => { rewardBusy = false; replay(app.querySelector('[data-m="deck"]') || app, 'bump'); E.takeReward(run, Number(d.i)); Sound.play('drop'); afterAction(); }, 480 * speed());
+    },
     heal: () => { if (E.restHeal(run)) Sound.play('heal'); afterAction(); },
     restleave: () => { E.restLeave(run); afterAction(); },
     potion: (d) => {
@@ -941,7 +1050,7 @@
     upgrade: (d) => { if (E.restUpgrade(run, Number(d.u))) { modal = null; Sound.play('upgrade'); } afterAction(); },
     event: (d) => { if (E.chooseEvent(run, Number(d.i))) Sound.play('coin'); afterAction(); },
     eventleave: () => { E.leaveEvent(run); afterAction(); },
-    buy: (d) => { if (E.buyCard(run, Number(d.i))) Sound.play('coin'); afterAction(); },
+    buy: (d, ev) => { const el = ev && ev.target.closest('.card'); const deckBtn = app.querySelector('[data-m="deck"]'); if (E.buyCard(run, Number(d.i))) { Sound.play('coin'); if (el && deckBtn) flyTo(el, deckBtn); } afterAction(); },
     buyrelic: () => { if (E.buyRelic(run)) Sound.play('coin'); afterAction(); },
     remove: (d) => { if (E.removeCard(run, Number(d.u))) { modal = null; Sound.play('coin'); } afterAction(); },
     leave: () => { E.leaveShop(run); afterAction(); },
