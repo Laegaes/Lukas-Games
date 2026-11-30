@@ -8,13 +8,12 @@ export const SIDEBAR = { x: 448, w: 192 } as const;
 /** Turm in der Mitte des Spielfelds */
 export const TOWER = { x: 224, y: 196, radius: 22 } as const;
 
-/** Portale am Rand, aus denen die Monster von allen Seiten kommen */
-export const PORTALS = [
-  { x: 34, y: 62 },
-  { x: 414, y: 62 },
-  { x: 34, y: 336 },
-  { x: 414, y: 336 }
-] as const;
+/** Rund um den Turm ist alles Schlachtfeld: Monster erscheinen an zufaelligen Stellen am Feldrand (Ellipse). */
+export const SPAWN_RING = { cx: 224, cy: 192, rx: 212, ry: 156 } as const;
+export function spawnPoint(r: () => number): { x: number; y: number } {
+  const a = r() * Math.PI * 2;
+  return { x: SPAWN_RING.cx + Math.cos(a) * SPAWN_RING.rx, y: SPAWN_RING.cy + Math.sin(a) * SPAWN_RING.ry };
+}
 
 /** Dunkle, entsättigte Palette (Schwarz, Dunkelviolett, Dunkelgrün) */
 export const PAL = {

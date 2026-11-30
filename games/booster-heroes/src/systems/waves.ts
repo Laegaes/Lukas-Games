@@ -1,33 +1,38 @@
-import { PORTALS } from '../data/config';
-import { ENEMIES, ENEMY_IDS, type EnemyDef } from '../data/enemies';
+import { spawnPoint } from '../data/config';
+import { ENEMIES, type EnemyDef, type EnemyId } from '../data/enemies';
 import { BALANCE, bossHp, isBossWave, monsterDmg, monsterHp, spawnRate } from '../data/balance';
+import { chapterDef } from '../data/chapters';
+import { markEnemy } from './meta';
 import type { Enemy, RunState } from './state';
 
-/** Zufälliges Monster aus dem Pool der aktuellen Welle (gewichtet). */
+/** Zufaelliges Monster aus dem Pool von Kapitel und Welle (gewichtet). */
 export function pickEnemyDef(run: RunState): EnemyDef {
-  const pool = ENEMY_IDS.map(id => ENEMIES[id]).filter(d => d.minWave <= run.wave);
-  const total = pool.reduce((a, d) => a + d.weight, 0);
+  const pool = chapterDef(run.chapter).pool.map(id => ENEMIES[id]).filter(d => d.minWave <= run.wave && d.weight > 0);
+  const list = pool.length ? pool : [ENEMIES.slime];
+  const total = list.reduce((a, d) => a + d.weight, 0);
   let r = run.rng() * total;
-  for (const d of pool) { r -= d.weight; if (r <= 0) return d; }
-  return pool[0];
+  for (const d of list) { r -= d.weight; if (r <= 0) return d; }
+  return list[0];
 }
 
-export function spawnEnemy(run: RunState, def: EnemyDef, boss = false, portalIdx?: number): Enemy {
-  const portal = portalIdx ?? Math.floor(run.rng() * PORTALS.length);
-  const p = PORTALS[portal];
-  const hp = boss ? bossHp(def, run.wave, run.chapter) : monsterHp(def, run.wave, run.chapter);
+export function spawnEnemy(run: RunState, def: EnemyDef, opts: { x?: number; y?: number; hpMul?: number } = {}): Enemy {
+  const p = spawnPoint(run.rng);
+  const boss = !!def.boss;
+  const base = boss ? bossHp(def, run.wave, run.chapter) : monsterHp(def, run.wave, run.chapter);
+  const hp = base * (opts.hpMul ?? 1);
   const e: Enemy = {
-    uid: run.nextUid++, def, portal,
-    x: p.x + (run.rng() - 0.5) * 14, y: p.y + (run.rng() - 0.5) * 14,
-    hp, maxHp: hp, dmg: monsterDmg(def, run.wave) * (boss ? 2 : 1),
-    cd: 0, facing: 1, boss, dead: false
+    uid: run.nextUid++, def,
+    x: opts.x ?? p.x, y: opts.y ?? p.y,
+    hp, maxHp: hp, dmg: monsterDmg(def, run.wave) * (boss ? 1.5 : 1), cd: 0.5,
+    facing: 1, boss, dead: false, slowT: 0, slowMul: 1, stunT: 0, revealT: 0, targetUnit: 0
   };
   run.enemies.push(e);
+  markEnemy(run.meta, def.id as EnemyId);
   run.events.push({ t: 'spawn', enemy: e });
   return e;
 }
 
-/** Wellen-Takt und Spawns. */
+/** Wellen-Takt, Spawns, Boss. */
 export function stepWaves(run: RunState, dt: number): void {
   run.waveT += dt;
   if (run.waveT >= BALANCE.waveSeconds) { run.waveT -= BALANCE.waveSeconds; setWave(run, run.wave + 1); }
@@ -44,5 +49,8 @@ export function setWave(run: RunState, wave: number): void {
   run.waveT = 0;
   const boss = isBossWave(run.wave);
   run.events.push({ t: 'wave', wave: run.wave, boss });
-  // Bosse folgen in Meilenstein 5 (eigene Boss-Definitionen pro Kapitel)
+  if (boss && !run.bossSpawned && run.wave === BALANCE.bossEvery) {
+    run.bossSpawned = true; run.bossAlive = true;
+    spawnEnemy(run, ENEMIES[chapterDef(run.chapter).boss]);
+  }
 }

@@ -9,10 +9,38 @@
     html, body { margin: 0; height: 100%; background: #0b0812; overflow: hidden; }
     #game { width: 100%; height: 100%; }
     canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+    #menu { position: fixed; inset: 0; display: none; background: rgba(5,3,10,.92); color: #e8e2ff; font: 10px/1.5 'Press Start 2P', monospace; z-index: 10; overflow: auto; }
+    #menu.on { display: block; }
+    #menu .wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
+    #menu h1 { font-size: 14px; color: #ffd24a; margin: 0 0 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    #menu h1 .sp { flex: 1; }
+    #menu .mast { color: #b86bff; }
+    #menu .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    #menu button { font: inherit; color: #e8e2ff; background: #171226; border: 2px solid #4a3b6e; padding: 8px 10px; cursor: pointer; }
+    #menu button:hover:not(:disabled) { background: #2a2142; }
+    #menu button.on { border-color: #ffd24a; color: #ffd24a; }
+    #menu button:disabled { opacity: .4; cursor: not-allowed; }
+    #menu .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+    #menu .node { background: #171226; border: 2px solid #4a3b6e; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    #menu .node.max { border-color: #3a6a3a; }
+    #menu .node b { color: #fff; font-weight: normal; }
+    #menu .node small { color: #8f84b3; font-size: 8px; }
+    #menu .bar { height: 6px; background: #0b0812; border: 1px solid #4a3b6e; }
+    #menu .bar i { display: block; height: 100%; background: #ffd24a; }
+    #menu .card { background: #171226; border: 2px solid var(--rc,#555); padding: 8px; text-align: center; }
+    #menu .card.unk { filter: grayscale(1) brightness(.35); }
+    #menu .card img { width: 48px; height: 48px; image-rendering: pixelated; display: block; margin: 0 auto 4px; }
+    #menu .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-bottom: 14px; }
+    #menu .foil { background: linear-gradient(90deg,#f66,#fc4,#6f9,#4cf,#a6f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    #menu h2 { font-size: 10px; color: #8f84b3; margin: 14px 0 8px; font-weight: normal; }
+    #menu .row { display: flex; gap: 8px; align-items: center; background: #171226; border: 2px solid #4a3b6e; padding: 8px; margin-bottom: 6px; }
+    #menu .row .t { flex: 1; }
+    #menu .done { border-color: #3a6a3a; color: #8fe8a0; }
   </style>
 </head>
 <body>
   <div id="game"></div>
+  <div id="menu"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

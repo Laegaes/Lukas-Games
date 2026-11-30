@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
-import { FIELD, PAL, PORTALS, TOWER, TOPBAR_H } from '../data/config';
+import { FIELD, PAL, TOWER, TOPBAR_H } from '../data/config';
 import { mulberry32 } from '../util/rng';
 
-/** Zeichnet das Spielfeld einmalig in eine Textur: dunkles Gras, Pfade von den Portalen, Plaza, Bäume. */
+/** Zeichnet das Spielfeld einmalig in eine Textur: dunkles Gras, Plaza um den Turm, vereinzelte Bäume. Keine Wege: rundherum ist Schlachtfeld. */
 export function generateBackground(scene: Phaser.Scene, key = 'field_bg'): void {
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const tex = scene.textures.createCanvas(key, FIELD.w, FIELD.h);
@@ -19,27 +19,6 @@ export function generateBackground(scene: Phaser.Scene, key = 'field_bg'): void 
   }
   for (let i = 0; i < 26; i++) rect(rnd() * FIELD.w, rnd() * FIELD.h, 2, 2, rnd() < 0.5 ? '#3a2a5a' : '#5a3a4a'); // dunkle Blümchen
 
-  // Pfade: von jedem Portal zum Turm
-  const distToPath = (x: number, y: number): number => {
-    let m = 1e9;
-    for (const p of PORTALS) {
-      const dx = TOWER.x - p.x, dy = TOWER.y - p.y, l2 = dx * dx + dy * dy;
-      const t = Math.max(0, Math.min(1, ((x - p.x) * dx + (y - p.y) * dy) / l2));
-      m = Math.min(m, Math.hypot(x - p.x - dx * t, y - p.y - dy * t));
-    }
-    return m;
-  };
-  for (const p of PORTALS) {
-    const dx = TOWER.x - p.x, dy = TOWER.y - p.y, len = Math.hypot(dx, dy);
-    for (let s = 0; s <= len; s += 2) {
-      const x = p.x + (dx / len) * s + Math.sin(s * 0.09) * 4, y = p.y + (dy / len) * s + Math.cos(s * 0.07) * 3;
-      c.fillStyle = PAL.path; c.beginPath(); c.arc(x, y, 9, 0, 7); c.fill();
-    }
-    for (let s = 0; s <= len; s += 6) {
-      const x = p.x + (dx / len) * s + Math.sin(s * 0.09) * 4, y = p.y + (dy / len) * s + Math.cos(s * 0.07) * 3;
-      rect(x + (rnd() - 0.5) * 12, y + (rnd() - 0.5) * 12, 2, 1, PAL.pathHi);
-    }
-  }
   // Plaza um den Turm
   c.fillStyle = PAL.plaza; c.beginPath(); c.arc(TOWER.x, TOWER.y + 4, 40, 0, 7); c.fill();
   c.fillStyle = '#332f3f'; c.beginPath(); c.arc(TOWER.x, TOWER.y + 4, 34, 0, 7); c.fill();
@@ -47,10 +26,9 @@ export function generateBackground(scene: Phaser.Scene, key = 'field_bg'): void 
 
   // Dunkle Fichten und Steine, nicht auf Pfaden/Plaza/Portalen
   const items: { x: number; y: number }[] = [];
-  for (let i = 0; i < 400 && items.length < 46; i++) {
+  for (let i = 0; i < 600 && items.length < 30; i++) {
     const x = 8 + rnd() * (FIELD.w - 16), y = TOPBAR_H + 8 + rnd() * (FIELD.h - TOPBAR_H - 16);
-    if (distToPath(x, y) < 22 || Math.hypot(x - TOWER.x, y - TOWER.y) < 54) continue;
-    if (PORTALS.some(p => Math.hypot(x - p.x, y - p.y) < 30)) continue;
+    if (Math.hypot(x - TOWER.x, y - TOWER.y) < 60) continue;
     if (items.some(o => Math.hypot(o.x - x, o.y - y) < 22)) continue;
     items.push({ x, y });
   }

@@ -5,6 +5,8 @@ export const BALANCE = {
   /** Monster-HP = baseHp * hpPerWave^welle * chapterMulti^(kapitel-1) */
   hpPerWave: 1.12,
   chapterMulti: 2.5,
+  /** zusätzlicher Faktor je Kapitel ab Kapitel 3 (Endgame-Härte) */
+  lateChapterExtra: 1.6,
   /** Monster-Schaden = baseDmg * dmgPerWave^welle */
   dmgPerWave: 1.08,
   /** Boss-HP = bossHpMult * Monster-HP der Welle (Boss alle 10 Wellen) */
@@ -13,7 +15,7 @@ export const BALANCE = {
   /** Sekunden pro Welle */
   waveSeconds: 18,
   /** Spawns pro Sekunde = min(spawnMax, spawnBase + spawnPerWave * welle) */
-  spawnBase: 0.45,
+  spawnBase: 0.5,
   spawnPerWave: 0.22,
   spawnMax: 6,
   /** Obergrenze lebender Monster (Performance + Lesbarkeit) */
@@ -29,12 +31,32 @@ export const BALANCE = {
   /** Foil-Variante: Chance und Stat-Bonus */
   foilChance: 0.02,
   foilStatMult: 1.5,
-  /** Passives Einkommen und Bonus pro Kill (Meilenstein 3) */
-  coinsPerSecondBase: 2
+  /** Passives Einkommen (Coins/Sek.) und Kill-Bonus-Skalierung pro Welle */
+  coinsPerSecondBase: 1.5,
+  killCoinPerWave: 0.12,
+  startCoins: 15,
+  /** Cursor: Basisschaden als Anteil der HP eines Schleims der aktuellen Welle, Abklingzeit, Radius (Pixel) */
+  cursorDmgFrac: 0.35,
+  cursorCd: 0.45,
+  cursorRadius: 16,
+  /** Held-Position: Gegner, die weiter als so viele Pixel vom Turm weg sind, werden nicht verfolgt */
+  heroLeash: 200,
+  /** Foil-Heldenwerte */
+  /** Dublette einer Zauberkarte: +Stärke, -Abklingzeit */
+  spellDupPower: 0.25,
+  spellDupCd: 0.08,
+  /** Mastery-Bonus fuer Kapitelsieg (Faktor) */
+  winMasteryMult: 3,
+  masteryPerPack: 0.4,
+  masteryPerKill: 0.03,
+  masteryPerDiscovery: 6,
+  masteryChapterBonus: 2.5,
+  /** globaler Faktor auf alle Mastery-Ertraege */
+  masteryScale: 1.6
 } as const;
 
 export const monsterHp = (d: EnemyDef, wave: number, chapter: number): number =>
-  d.baseHp * Math.pow(BALANCE.hpPerWave, wave) * Math.pow(BALANCE.chapterMulti, chapter - 1);
+  d.baseHp * Math.pow(BALANCE.hpPerWave, wave) * Math.pow(BALANCE.chapterMulti, chapter - 1) * Math.pow(BALANCE.lateChapterExtra, Math.max(0, chapter - 2));
 
 export const monsterDmg = (d: EnemyDef, wave: number): number =>
   d.baseDmg * Math.pow(BALANCE.dmgPerWave, wave);
