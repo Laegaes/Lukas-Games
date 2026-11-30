@@ -8,7 +8,7 @@ import { REROLL_GEM_COST, SHOP_UPGRADES } from '../data/shop';
 import { BRANCH_NAME, SKILLS, type Branch, type SkillDef } from '../data/skills';
 import { buySkill, computeMods, foundHeroes, heroLevel, heroLevelMult, missingRequirements, nextHeroCost, nextSkillCost, shopLevel, shopUpgradeCost, skillLevel, skillState, upgradeHero, upgradeShop, type MetaState } from '../systems/meta';
 import { questValue } from '../systems/quests';
-import { buyOffer, freeRerolls, rerollOffers, resetPurchases, type Offer } from '../systems/shop';
+import { buyOffer, ensureSlots, freeRerolls, rerollOffers, resetPurchases, slotBreakdown, slotCount, type Offer } from '../systems/shop';
 import type { RunState } from '../systems/state';
 import { formatNumber } from '../util/format';
 import { mulberry32 } from '../util/rng';
@@ -116,7 +116,9 @@ export class Prep {
     }).join('');
     const fr = freeRerolls(m), cost = fr > 0 ? `FREI (${fr})` : `${REROLL_GEM_COST} ${this.icon('ic_gem', 12)}`;
     const empty = m.offers.some(o => o.sold) || m.bag.length > 0;
+    const sb = slotBreakdown(m);
     return `<div class="shophead"><span>SHOP</span><span>${m.coins}/${inc} ${this.icon('ic_coin', 14)}</span></div>
+      <small style="margin-bottom:6px">${slotCount(m)} Slots (Basis ${sb.base}, Einkommen +${sb.income}, Skill +${sb.skill}). Mehr Slots: Skill-Baum, Ast Zauber+Shop.</small>
       <div class="tiles">${tiles}</div>
       <small style="margin-top:8px">${prep ? `Im Beutel: ${m.bag.length}. Gekaufte Packs liegen im Kampf auf dem Feld und werden durch Anklicken geöffnet. Nicht geöffnete Packs sind verloren.` : 'Der Shop ist nur vor der Schlacht offen.'}</small>
       <div class="foot"><button id="reset" ${prep && empty ? '' : 'disabled'}>RESET</button><button class="gold" id="reroll" ${prep && (fr > 0 || m.gems >= REROLL_GEM_COST) ? '' : 'disabled'}>REROLL ${cost}</button></div>`;
@@ -230,7 +232,7 @@ export class Prep {
     });
     // Skill-Baum: kaufen, Tooltip, Ziehen zum Verschieben
     q('[data-skill]').forEach(b => {
-      b.onclick = () => { const id = b.dataset.skill!, g = this.el.querySelector<HTMLElement>('#graph'); if (g) this.graphScroll = { x: g.scrollLeft, y: g.scrollTop }; const def = SKILLS.find(x => x.id === id)!; if (buySkill(this.api.meta(), id)) { if (def.stat === 'startCoins' && this.mode === 'prep') this.api.meta().coins += def.per ?? 0; this.api.sfx('buy'); this.api.save(); } else this.api.sfx('deny'); this.render(); };
+      b.onclick = () => { const id = b.dataset.skill!, g = this.el.querySelector<HTMLElement>('#graph'); if (g) this.graphScroll = { x: g.scrollLeft, y: g.scrollTop }; const def = SKILLS.find(x => x.id === id)!; if (buySkill(this.api.meta(), id)) { if (def.stat === 'startCoins' && this.mode === 'prep') this.api.meta().coins += def.per ?? 0; if (def.stat === 'shopSlots' && this.mode === 'prep') ensureSlots(this.api.meta(), mulberry32((Math.random() * 2 ** 32) >>> 0)); this.api.sfx('buy'); this.api.save(); } else this.api.sfx('deny'); this.render(); };
       b.onmouseenter = e => { this.tipEl.innerHTML = this.tipFor(b.dataset.skill!); this.tipEl.style.display = 'block'; this.moveTip(e as MouseEvent); };
       b.onmousemove = e => this.moveTip(e as MouseEvent);
       b.onmouseleave = () => { this.tipEl.style.display = 'none'; };

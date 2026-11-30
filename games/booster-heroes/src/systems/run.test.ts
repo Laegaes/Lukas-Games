@@ -9,7 +9,7 @@ import { endRun } from './finish';
 import { buySkill, computeMods, createMeta, skillState, upgradeHero, upgradeShop } from './meta';
 import { beginBattle, clickPack, dropPack, packHitsNeeded } from './packs';
 import { stepRun } from './run';
-import { buyOffer, generateOffers, rerollOffers, resetPurchases, startPrep } from './shop';
+import { buyOffer, ensureSlots, generateOffers, rerollOffers, resetPurchases, slotCount, startPrep } from './shop';
 import { createRun } from './state';
 import { spawnEnemy } from './waves';
 import { addUnit } from './units';
@@ -81,6 +81,19 @@ describe('Shop vor der Schlacht', () => {
   });
 });
 
+describe('Shop wächst mit Einkommen und Skill', () => {
+  it('mehr Slots durch Einkommen und Skill-Baum', () => {
+    const m = createMeta(); expect(slotCount(m)).toBe(3);
+    m.income = 20; expect(slotCount(m)).toBe(3 + 4);
+    m.mastery = 1e4; buySkill(m, 'shop'); buySkill(m, 'shop'); expect(slotCount(m)).toBe(3 + 4 + 2);
+    m.income = 99; m.skills.shop = 9; expect(slotCount(m)).toBe(12);
+  });
+  it('Slots werden mitten in der Vorbereitung aufgefüllt', () => {
+    const m = createMeta(); startPrep(m, mulberry32(4)); expect(m.offers.length).toBe(3);
+    m.mastery = 100; buySkill(m, 'shop'); ensureSlots(m, mulberry32(5)); expect(m.offers.length).toBe(4);
+  });
+});
+
 describe('Packs auf dem Feld', () => {
   it('gekaufte Packs liegen beim Start auf dem Feld und gehen nach mehreren Klicks auf', () => {
     const m = createMeta(); m.bag = [{ pack: 'basic' }, { hero: 'squire' }];
@@ -122,7 +135,7 @@ describe('Meta: Skills, Gems, Quests', () => {
   it('Helden-Upgrade und Shop-Upgrade kosten Gems', () => {
     const m = createMeta(); m.gems = 100; expect(upgradeHero(m, 'squire')).toBe(false); m.cards.squire.found = true;
     expect(upgradeHero(m, 'squire')).toBe(true); expect(m.gems).toBeLessThan(100);
-    expect(upgradeShop(m, 'slots')).toBe(true); expect(m.shopLevels.slots).toBe(1);
+    expect(upgradeShop(m, 'reroll')).toBe(true); expect(m.shopLevels.reroll).toBe(1);
   });
   it('Quests erhöhen dauerhaft das Einkommen', () => {
     const m = createMeta(); const run = createRun({ meta: m, seed: 11 }); run.started = true; run.stats.basicOpened = 2; run.stats.kills = 30;

@@ -87,8 +87,8 @@ export function buySkill(m: MetaState, id: string): boolean {
 /** Aus Skill-Stufen abgeleitete Werte, die eine Schlacht beim Start einfriert. */
 export interface Mods extends SkillStats { }
 /** Additiv (Standard 0): Chancen, Anzahlen, Schalter. Alles andere wirkt als Faktor 1+x. */
-const ADDITIVE: (keyof SkillStats)[] = ['towerResist', 'towerBlock', 'aegis', 'cloneChance', 'leech', 'skelDeath', 'bounce', 'monkReset', 'knightBlock', 'knightStun', 'frenzy', 'startCoins', 'packHits', 'tavern', 'barracks', 'temple', 'smith', 'spellStart'];
-const ALL_STATS: (keyof SkillStats)[] = ['heroHp', 'heroDmg', 'heroSpeed', 'heroRange', 'towerHp', 'towerResist', 'towerBlock', 'aegis', 'cloneChance', 'coneBonus', 'leech', 'skelDeath', 'archerRange', 'bounce', 'monkReset', 'knightBlock', 'knightStun', 'pyroDmg', 'cursorDmg', 'cursorSpeed', 'cursorRadius', 'frenzy', 'startCoins', 'masteryGain', 'packHits', 'tavern', 'barracks', 'temple', 'smith', 'spellPower', 'spellCd', 'spellStart'];
+const ADDITIVE: (keyof SkillStats)[] = ['towerResist', 'towerBlock', 'aegis', 'cloneChance', 'leech', 'skelDeath', 'bounce', 'monkReset', 'knightBlock', 'knightStun', 'frenzy', 'startCoins', 'packHits', 'tavern', 'barracks', 'temple', 'smith', 'spellStart', 'shopSlots'];
+const ALL_STATS: (keyof SkillStats)[] = ['heroHp', 'heroDmg', 'heroSpeed', 'heroRange', 'towerHp', 'towerResist', 'towerBlock', 'aegis', 'cloneChance', 'coneBonus', 'leech', 'skelDeath', 'archerRange', 'bounce', 'monkReset', 'knightBlock', 'knightStun', 'pyroDmg', 'cursorDmg', 'cursorSpeed', 'cursorRadius', 'frenzy', 'startCoins', 'masteryGain', 'packHits', 'tavern', 'barracks', 'temple', 'smith', 'spellPower', 'spellCd', 'spellStart', 'shopSlots'];
 export function computeMods(m: MetaState): Mods {
   const mods = {} as Mods;
   for (const k of ALL_STATS) mods[k] = ADDITIVE.includes(k) ? 0 : 1;

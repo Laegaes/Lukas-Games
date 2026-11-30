@@ -16,6 +16,8 @@ export interface SkillStats {
   startCoins: number; masteryGain: number; packHits: number; tavern: number; barracks: number; temple: number; smith: number;
   // Zauber
   spellPower: number; spellCd: number; spellStart: number;
+  // Shop
+  shopSlots: number;
 }
 
 export interface SkillDef {
@@ -93,6 +95,7 @@ export const SKILLS: SkillDef[] = [
   unlock('shield', 'Schutzschild', 40, ['u_heal'], 'spells'),
   unlock('stun', 'Stun-Welle', 90, ['u_shield'], 'spells'),
   unlock('thunder', 'Blitzsturm', 160, ['u_frost', 'u_stun'], 'spells'),
+  { id: 'shop', branch: 'spells', name: 'Mehr Shop-Slots', desc: '+1 Angebot im Shop, damit du zu Beginn mehr Truppen kaufen kannst', base: 10, max: 9, stat: 'shopSlots', per: 1 },
   { id: 'spw', branch: 'spells', name: 'Zauberkraft', desc: '+15% Zauberstärke', base: 8, max: 15, stat: 'spellPower', per: 0.15 },
   { id: 'scd', branch: 'spells', name: 'Zauber-Tempo', desc: '-5% Abklingzeit', base: 12, max: 10, requires: ['spw'], stat: 'spellCd', per: 0.05 },
   { id: 'kit', branch: 'spells', name: 'Zauber-Starter', desc: 'Start mit +1 Feuerball-Karte', base: 40, max: 1, requires: ['spw'], stat: 'spellStart', per: 1 }

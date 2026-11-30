@@ -1,4 +1,4 @@
-import { BASE_SHOP_SLOTS, HERO_OFFER_PRICE, HERO_OFFER_WEIGHT, OFFERS, OFFER_BY_ID, REROLL_GEM_COST } from '../data/shop';
+import { BASE_SHOP_SLOTS, INCOME_PER_SLOT, HERO_OFFER_PRICE, HERO_OFFER_WEIGHT, OFFERS, OFFER_BY_ID, REROLL_GEM_COST } from '../data/shop';
 import { HEROES, HERO_IDS, type HeroId, type PackId } from '../data/cards';
 import { computeMods, isUnlocked, packUnlocked, shopLevel, type MetaState } from './meta';
 import type { Rng } from '../util/rng';
@@ -8,7 +8,9 @@ export interface Offer { kind: 'pack' | 'box' | 'hero'; def: string; pack?: Pack
 /** Gekaufte Dinge, die zu Schlachtbeginn aufs Feld kommen. */
 export type BagItem = { pack: PackId } | { hero: HeroId };
 
-export const slotCount = (m: MetaState): number => BASE_SHOP_SLOTS + shopLevel(m, 'slots');
+/** Slots: Basis + 1 je 4 Einkommen ueber 3 + Skill "Mehr Shop-Slots" (max. 12). */
+export const slotCount = (m: MetaState): number => Math.min(12, BASE_SHOP_SLOTS + Math.floor(Math.max(0, m.income - 3) / INCOME_PER_SLOT) + Math.round(computeMods(m).shopSlots));
+export const slotBreakdown = (m: MetaState): { base: number; income: number; skill: number } => ({ base: BASE_SHOP_SLOTS, income: Math.floor(Math.max(0, m.income - 3) / INCOME_PER_SLOT), skill: Math.round(computeMods(m).shopSlots) });
 export const freeRerolls = (m: MetaState): number => Math.max(0, shopLevel(m, 'reroll') - m.rerollsUsed);
 
 /** Zufaelliges Angebot; der erste Slot ist immer ein einzelnes Basic-Pack, damit man nie festsitzt. */
@@ -30,6 +32,13 @@ export function generateOffers(m: MetaState, rng: Rng): Offer[] {
 }
 
 /** Beginnt eine neue Vorbereitung: volles Einkommen, frische Angebote, leere Tasche. */
+/** Fehlende Slots auffuellen (z. B. nach dem Kauf von "Mehr Shop-Slots" mitten in der Vorbereitung). */
+export function ensureSlots(m: MetaState, rng: Rng): void {
+  if (m.offers.length >= slotCount(m)) return;
+  const extra = generateOffers(m, rng);
+  while (m.offers.length < slotCount(m)) m.offers.push(extra[m.offers.length] ?? extra[extra.length - 1]);
+}
+
 export function startPrep(m: MetaState, rng: Rng): void {
   m.coins = m.income + computeMods(m).startCoins;
   m.offers = generateOffers(m, rng); m.rerollsUsed = 0; m.bag = []; m.prepActive = true;

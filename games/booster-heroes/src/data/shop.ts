@@ -18,11 +18,12 @@ export const OFFERS: OfferDef[] = [
 export const OFFER_BY_ID: Record<string, OfferDef> = Object.fromEntries(OFFERS.map(o => [o.id, o]));
 
 /** Shop-Upgrades, bezahlt mit Gems (dauerhaft). */
-export interface ShopUpgradeDef { id: 'slots' | 'reroll' | 'discount'; name: string; desc: string; base: number; grow: number; max: number }
+export interface ShopUpgradeDef { id: 'reroll' | 'discount'; name: string; desc: string; base: number; grow: number; max: number }
 export const SHOP_UPGRADES: ShopUpgradeDef[] = [
-  { id: 'slots', name: 'Mehr Slots', desc: '+1 Angebot im Shop', base: 4, grow: 1.8, max: 3 },
   { id: 'reroll', name: 'Gratis-Reroll', desc: '+1 kostenloser Reroll pro Vorbereitung', base: 4, grow: 2, max: 4 },
   { id: 'discount', name: 'Rabatt-Chance', desc: '+5% Chance auf 30% Rabatt je Angebot', base: 5, grow: 1.7, max: 8 }
 ];
 export const BASE_SHOP_SLOTS = 3;
+/** Je so viele Einkommens-Coins ueber dem Start gibt es automatisch einen Shop-Slot mehr (zusaetzlich zum Skill) */
+export const INCOME_PER_SLOT = 4;
 export const REROLL_GEM_COST = 1;

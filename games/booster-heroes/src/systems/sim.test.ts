@@ -16,7 +16,7 @@ function prep(meta: MetaState, rng: ReturnType<typeof mulberry32>): void {
   for (let g = 0; g < 40; g++) {
     const c = HERO_IDS.filter(id => meta.cards[id].found && (meta.heroLevels[id] ?? 0) < 20).sort((a, b) => nextHeroCost(meta, a) - nextHeroCost(meta, b))[0];
     if (c && upgradeHero(meta, c)) continue;
-    if (upgradeShop(meta, 'slots') || upgradeShop(meta, 'reroll')) continue;
+    if (upgradeShop(meta, 'reroll')) continue;
     break;
   }
   // Coins: beste Pack-Menge pro Coin zuerst
@@ -48,7 +48,7 @@ function battle(meta: MetaState, chapter: number, seed: number) {
   }
   return run;
 }
-const PRIORITY = ['b_tavern', 'phit', 'u_knight', 'hhp', 'thp', 'qinc', 'b_barracks', 'hdmg', 'u_barbarian', 'u_ranger', 'u_frostmage', 'cdm', 'u_heal', 'tres', 'b_temple', 'u_monk', 'u_pyromancer', 'u_priest', 'hspd', 'csp'];
+const PRIORITY = ['b_tavern', 'phit', 'shop', 'u_knight', 'hhp', 'thp', 'qinc', 'b_barracks', 'hdmg', 'u_barbarian', 'u_ranger', 'u_frostmage', 'cdm', 'u_heal', 'tres', 'b_temple', 'u_monk', 'u_pyromancer', 'u_priest', 'hspd', 'csp'];
 function spend(meta: MetaState): void {
   for (let guard = 0; guard < 100; guard++) {
     const cands = SKILLS.filter(s => skillState(meta, s.id) === 'available' && nextSkillCost(meta, s.id) <= meta.mastery);
