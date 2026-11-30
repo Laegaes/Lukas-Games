@@ -2,6 +2,7 @@ import { HEROES, MINION, type HeroDef, type HeroId } from '../data/cards';
 import { TOWER } from '../data/config';
 import { BALANCE } from '../data/balance';
 import { damageEnemy, dist, nearestEnemy, slowEnemy, targetable } from './combat';
+import { heroLevelMult } from './meta';
 import type { Enemy, RunState, Unit } from './state';
 
 const defOf = (u: Unit): HeroDef => (u.minion ? MINION : HEROES[u.id]);
@@ -11,11 +12,12 @@ export function addUnit(run: RunState, id: HeroId, foil: boolean, opts: { minion
   const def = opts.minion ? MINION : HEROES[id];
   const a = run.rng() * Math.PI * 2, r = 46 + run.rng() * 40;
   const f = foil ? BALANCE.foilStatMult : 1;
-  const hp = def.hp * run.mods.heroHp * f;
+  const lv = opts.minion ? 1 : heroLevelMult(run.meta, id);
+  const hp = def.hp * run.mods.heroHp * f * lv;
   const u: Unit = {
     uid: run.nextUid++, id, minion: !!opts.minion, owner: opts.owner ?? 0,
     x: opts.x ?? TOWER.x + Math.cos(a) * r, y: opts.y ?? TOWER.y + Math.sin(a) * r * 0.8,
-    hp, maxHp: hp, dmg: def.dmg * run.mods.heroDmg * f, cd: run.rng() * 0.4, ability: 2 + run.rng() * 2,
+    hp, maxHp: hp, dmg: def.dmg * run.mods.heroDmg * f * lv * (!opts.minion && id === 'pyromancer' ? run.mods.pyroDmg : 1), cd: run.rng() * 0.4, ability: 2 + run.rng() * 2,
     facing: 1, foil, buff: 1, atkAnim: 0, dead: false, life: opts.minion ? 16 : 0,
     homeA: a, homeR: 52 + run.rng() * 44, stun: 0
   };
@@ -73,14 +75,14 @@ function meleeAI(run: RunState, u: Unit, def: HeroDef, dt: number): void {
   const reach = def.reach + tgt.def.radius;
   const d = move(u, tgt.x, tgt.y, def.speed, dt, reach * 0.8);
   if (d <= reach + 2 && u.cd <= 0) {
-    u.cd = def.cd; u.atkAnim = 1;
+    u.cd = def.cd / run.mods.heroSpeed; u.atkAnim = 1;
     const dmg = u.dmg * u.buff;
     if (def.behavior === 'cone') {
       const dirx = tgt.x - u.x, diry = tgt.y - u.y, dl = Math.hypot(dirx, diry) || 1;
       for (const e of run.enemies) {
         if (!targetable(e)) continue;
         const ex = e.x - u.x, ey = e.y - u.y, ed = Math.hypot(ex, ey);
-        if (ed <= def.reach * 1.8 + e.def.radius && (ex * dirx + ey * diry) / (ed * dl || 1) > 0.5) damageEnemy(run, e, dmg);
+        if (ed <= def.reach * 1.8 * run.mods.coneBonus + e.def.radius && (ex * dirx + ey * diry) / (ed * dl || 1) > 0.5) damageEnemy(run, e, dmg);
       }
     } else damageEnemy(run, tgt, dmg);
   }
@@ -105,22 +107,23 @@ function leapAI(run: RunState, u: Unit, def: HeroDef, dt: number): void {
 }
 
 function rangedAI(run: RunState, u: Unit, def: HeroDef, dt: number): void {
+  const R = def.reach * run.mods.heroRange * (def.id === 'archer' || def.id === 'ranger' ? run.mods.archerRange : 1);
   // Beschwörer: Diener rufen
   if (def.behavior === 'summon' && u.ability <= 0 && run.enemies.length) {
     const mine = run.units.filter(m => m.minion && m.owner === u.uid && !m.dead).length;
     if (mine < 3) { addUnit(run, u.id, u.foil, { minion: true, owner: u.uid, x: u.x + 8, y: u.y + 4 }); u.ability = 8; u.atkAnim = 1; }
     else u.ability = 2;
   }
-  const tgt = enemyNearTower(run, u, def.reach + 70);
+  const tgt = enemyNearTower(run, u, R + 70);
   if (!tgt) { goHome(u, def, dt); return; }
   const d = dist(u.x, u.y, tgt.x, tgt.y);
-  if (d < def.reach * 0.38) { // Abstand halten
+  if (d < R * 0.38) { // Abstand halten
     const ax = u.x - tgt.x, ay = u.y - tgt.y, l = Math.hypot(ax, ay) || 1;
     move(u, u.x + (ax / l) * 20, u.y + (ay / l) * 20, def.speed, dt);
-  } else if (d > def.reach * 0.92) move(u, tgt.x, tgt.y, def.speed, dt, def.reach * 0.85);
+  } else if (d > R * 0.92) move(u, tgt.x, tgt.y, def.speed, dt, R * 0.85);
   if (Math.abs(tgt.x - u.x) > 0.5) u.facing = tgt.x > u.x ? 1 : -1;
-  if (d <= def.reach + tgt.def.radius && u.cd <= 0) {
-    u.cd = def.cd; u.atkAnim = 1;
+  if (d <= R + tgt.def.radius && u.cd <= 0) {
+    u.cd = def.cd / run.mods.heroSpeed; u.atkAnim = 1;
     const dmg = u.dmg * u.buff;
     if (def.behavior === 'chain') chainLightning(run, u, tgt, dmg);
     else {
@@ -129,7 +132,7 @@ function rangedAI(run: RunState, u: Unit, def: HeroDef, dt: number): void {
       run.projs.push({
         uid: run.nextUid++, kind, x: u.x, y: u.y - 8, tx: tgt.x, ty: tgt.y, target: tgt, targetUnit: null,
         speed: kind === 'arrow' ? 240 : 170, dmg: dmg * (crit ? 2.5 : 1), splash: def.splash ?? 0, slow: !!def.slow, crit,
-        color: def.slow ? 0x8fe8ff : kind === 'fire' ? 0xff8a2a : 0xb86bff, dead: false, fromEnemy: false
+        color: def.slow ? 0x8fe8ff : kind === 'fire' ? 0xff8a2a : 0xb86bff, dead: false, fromEnemy: false, bounces: kind === 'arrow' ? Math.round(run.mods.bounce) : 0
       });
       run.events.push({ t: 'shot', kind });
     }
@@ -158,7 +161,7 @@ function healAI(run: RunState, u: Unit, def: HeroDef, dt: number): void {
   const tx = tgtU ? tgtU.x : TOWER.x, ty = tgtU ? tgtU.y : TOWER.y + 20;
   const d = move(u, tx, ty, def.speed, dt, def.reach * 0.6);
   if (d <= def.reach + (healTower ? TOWER.radius : 4) && u.cd <= 0) {
-    u.cd = def.cd; u.atkAnim = 1; const amount = u.dmg * u.buff * (healTower ? run.tower.max * 0.01 : 1.2);
+    u.cd = def.cd / run.mods.heroSpeed; u.atkAnim = 1; const amount = u.dmg * u.buff * (healTower ? run.tower.max * 0.01 : 1.2);
     if (tgtU) tgtU.hp = Math.min(tgtU.maxHp, tgtU.hp + amount); else run.tower.hp = Math.min(run.tower.max, run.tower.hp + amount);
     run.events.push({ t: 'heal', x: tx, y: ty - 8, amount });
   }

@@ -1,9 +1,11 @@
 import { TOWER } from '../data/config';
-import { BALANCE } from '../data/balance';
+import { BALANCE, monsterHp } from '../data/balance';
 import { ENEMIES } from '../data/enemies';
 import { HEROES } from '../data/cards';
+import { addCoins, coinFactor } from './economy';
 import { endRun } from './finish';
 import { markEnemy } from './meta';
+import { addUnit } from './units';
 import type { Enemy, Proj, RunState, Unit } from './state';
 import { spawnEnemy } from './waves';
 
@@ -26,11 +28,6 @@ export function nearestEnemy(run: RunState, x: number, y: number, maxD: number):
   return best;
 }
 
-export function addCoins(run: RunState, amount: number, x?: number, y?: number): void {
-  run.coins += amount; run.stats.coinsEarned += amount;
-  if (x !== undefined && y !== undefined) run.events.push({ t: 'coin', x, y, amount });
-}
-
 /** Schaden auf ein Monster; Ruestung wirkt gegen alles ausser `pierce`. */
 export function damageEnemy(run: RunState, e: Enemy, dmg: number, opts: { crit?: boolean; pierce?: boolean; reveal?: boolean; silent?: boolean } = {}): void {
   if (e.dead) return;
@@ -45,13 +42,28 @@ export function killEnemy(run: RunState, e: Enemy): void {
   if (e.dead) return;
   e.dead = true; run.stats.kills++;
   markEnemy(run.meta, e.def.id, true);
-  const coins = e.def.coin * (1 + run.wave * BALANCE.killCoinPerWave) * run.mods.killCoins;
+  const coins = e.def.coin * (1 + run.wave * BALANCE.killCoinPerWave) * run.mods.killCoins * coinFactor(run) * BALANCE.coinScale;
   addCoins(run, coins, e.x, e.y);
   run.events.push({ t: 'enemyDie', enemy: e });
   if (e.def.splitsInto) {
     for (let i = 0; i < 2; i++) spawnEnemy(run, ENEMIES[e.def.splitsInto], { x: e.x + (i ? 6 : -6), y: e.y + 2, hpMul: 1 });
   }
+  onKillPerks(run, e);
   if (e.boss) { run.bossAlive = false; if (run.wave >= BALANCE.bossEvery) win(run); }
+}
+
+/** Heldenspezifische Skill-Effekte bei einem Kill: Knappen-Kopie, Berserker-Blutdurst, Faustmeister-Sprung. */
+function onKillPerks(run: RunState, e: Enemy): void {
+  const m = run.mods;
+  for (const u of run.units) {
+    if (u.dead || u.minion) continue;
+    if (m.leech > 0 && u.id === 'barbarian' && dist(u.x, u.y, e.x, e.y) < 50) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * m.leech);
+    if (m.monkReset > 0 && u.id === 'monk') u.ability = 0;
+  }
+  if (m.cloneChance > 0 && run.rng() < m.cloneChance) {
+    const sq = run.units.find(u => !u.dead && !u.minion && u.id === 'squire');
+    if (sq && run.units.length < 60) addUnit(run, 'squire', sq.foil, { minion: true, owner: sq.uid, x: sq.x + 6, y: sq.y + 3 });
+  }
 }
 
 function win(run: RunState): void { endRun(run, true); }
@@ -59,12 +71,31 @@ function win(run: RunState): void { endRun(run, true); }
 export function damageUnit(run: RunState, u: Unit, dmg: number): void {
   if (u.dead) return;
   const arm = u.minion ? 0 : HEROES[u.id].armor ?? 0;
+  if (!u.minion && u.id === 'knight' && run.mods.knightBlock > 0 && run.rng() < run.mods.knightBlock) {
+    run.events.push({ t: 'hit', x: u.x, y: u.y - 8, dmg: 0, crit: false, uid: -1, boss: false });
+    if (run.mods.knightStun > 0) { const near = nearestEnemy(run, u.x, u.y, 30); if (near) near.stunT = Math.max(near.stunT, 1.2); }
+    return;
+  }
   u.hp -= dmg * (1 - arm);
-  if (u.hp <= 0) { u.dead = true; run.events.push({ t: 'unitDie', unit: u }); }
+  if (u.hp <= 0) {
+    u.dead = true; run.events.push({ t: 'unitDie', unit: u });
+    if (!u.minion && u.id === 'barbarian' && run.mods.skelDeath > 0) addUnit(run, 'barbarian', false, { minion: true, owner: u.uid, x: u.x, y: u.y });
+  }
 }
 
-export function damageTower(run: RunState, dmg: number): void {
-  if (run.tower.shieldT > 0) { run.events.push({ t: 'towerHit', dmg: 0, blocked: true }); return; }
+export function damageTower(run: RunState, rawDmg: number): void {
+  if (run.tower.shieldT > 0 || run.rng() < run.mods.towerBlock) { run.events.push({ t: 'towerHit', dmg: 0, blocked: true }); return; }
+  const dmg = rawDmg * (1 - run.mods.towerResist);
+  if (run.tower.aegis > 0) {
+    run.tower.aegis -= dmg; run.events.push({ t: 'towerHit', dmg: 0, blocked: true });
+    if (run.tower.aegis <= 0) { // Schild gebrochen: Schockwelle beschaedigt und betaeubt alle Gegner
+      run.tower.aegis = 0;
+      const power = monsterHp(ENEMIES.slime, run.wave, run.chapter) * 3;
+      for (const en of run.enemies) if (!en.dead) { en.stunT = Math.max(en.stunT, 2.5); damageEnemy(run, en, power, { pierce: true, silent: true }); }
+      run.events.push({ t: 'spell', id: 'stun', x: TOWER.x, y: TOWER.y, r: 260 });
+    }
+    return;
+  }
   run.tower.hp = Math.max(0, run.tower.hp - dmg);
   run.events.push({ t: 'towerHit', dmg, blocked: false });
   if (run.tower.hp <= 0) endRun(run, false);
@@ -140,6 +171,11 @@ function hitProj(run: RunState, p: Proj): void {
   } else if (p.target && !p.target.dead) {
     damageEnemy(run, p.target, p.dmg, { crit: p.crit });
     if (p.slow) slowEnemy(p.target, 1.8, 0.5);
+    if (p.bounces > 0) { // Prallpfeil: springt zum naechsten Gegner
+      let nx: Enemy | null = null, nd = 60;
+      for (const e of run.enemies) { if (e.dead || e === p.target || !targetable(e)) continue; const d = dist(e.x, e.y, p.tx, p.ty); if (d < nd) { nd = d; nx = e; } }
+      if (nx) run.projs.push({ ...p, uid: run.nextUid++, x: p.tx, y: p.ty, tx: nx.x, ty: nx.y, target: nx, dmg: p.dmg * 0.75, bounces: p.bounces - 1, dead: false });
+    }
   }
 }
 

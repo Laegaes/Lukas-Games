@@ -9,8 +9,11 @@ export interface PackSceneData {
   packId: PackId;
   pull: Pull;
   rerolls: number;
+  /** Wie viele Packs (inklusive diesem) in der Runde noch zu oeffnen sind */
+  remaining: number;
   reroll: () => Pull | null;
   accept: (pull: Pull) => void;
+  skipAll: (pull: Pull) => void;
 }
 
 const CW = 112, CH = 184;
@@ -35,6 +38,12 @@ export class PackScene extends Phaser.Scene {
     this.add.rectangle(0, 0, VIEW.w, VIEW.h, 0x05030a, 0.88).setOrigin(0).setInteractive();
     const pack = PACKS[this.data0.packId];
     pixelText(this, cx, 22, pack.name + ' PACK', { size: 16, color: PAL.gold, origin: [0.5, 0.5] });
+    if (this.data0.remaining > 1) {
+      pixelText(this, cx, 44, `noch ${this.data0.remaining - 1} Pack${this.data0.remaining > 2 ? 's' : ''} danach`, { size: 8, color: PAL.dim, origin: [0.5, 0.5] });
+      const sk = this.add.rectangle(VIEW.w - 8, 8, 150, 18, 0x171226).setOrigin(1, 0).setStrokeStyle(2, 0x4a3b6e).setInteractive({ useHandCursor: true });
+      pixelText(this, VIEW.w - 83, 17, 'ALLE ÜBERSPRINGEN', { size: 8, color: PAL.dim, origin: [0.5, 0.5] });
+      sk.on('pointerdown', () => { if (!this.busy || this.ui.length) { this.busy = true; sfx('buy'); this.data0.skipAll(this.pull); } });
+    }
 
     const body = this.add.image(cx, -80, 'pack_' + pack.id).setScale(4);
     const top = this.add.image(cx, -80 - 16 * 4, 'packtop_' + pack.id).setScale(4);

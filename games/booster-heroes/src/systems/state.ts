@@ -1,9 +1,9 @@
 import { BALANCE } from '../data/balance';
-import type { CardId, HeroId, PackId, SpellId } from '../data/cards';
+import type { CardId, HeroId, SpellId } from '../data/cards';
 import { chapterDef } from '../data/chapters';
 import type { EnemyDef } from '../data/enemies';
 import { mulberry32, type Rng } from '../util/rng';
-import { computeMods, createMeta, startCoins, type MetaState, type Mods } from './meta';
+import { computeMods, createMeta, type MetaState, type Mods } from './meta';
 
 export interface Enemy {
   uid: number; def: EnemyDef;
@@ -24,7 +24,7 @@ export interface Unit {
 export interface Proj {
   uid: number; kind: 'arrow' | 'orb' | 'ball' | 'fire' | 'enemy';
   x: number; y: number; tx: number; ty: number; target: Enemy | null;
-  speed: number; dmg: number; splash: number; slow: boolean; crit: boolean; color: number; dead: boolean; fromEnemy: boolean; targetUnit: Unit | null;
+  speed: number; dmg: number; splash: number; slow: boolean; crit: boolean; color: number; dead: boolean; fromEnemy: boolean; targetUnit: Unit | null; bounces: number;
 }
 
 export interface SpellSlot { count: number; cd: number }
@@ -53,14 +53,16 @@ export interface RunState {
   rng: Rng; meta: MetaState; mods: Mods;
   time: number; chapter: number; wave: number; waveT: number; spawnAcc: number;
   nextUid: number;
+  /** Beute dieser Runde (wird am Ende der Kasse gutgeschrieben) */
   coins: number;
-  tower: { hp: number; max: number; shieldT: number };
+  /** false = Vorbereitung (Packs kaufen/oeffnen), true = Schlacht laeuft */
+  started: boolean;
+  tower: { hp: number; max: number; shieldT: number; aegis: number };
   enemies: Enemy[]; units: Unit[]; projs: Proj[];
   spells: Partial<Record<SpellId, SpellSlot>>;
   spellCopies: Partial<Record<SpellId, number>>;
-  packsBought: Record<PackId, number>;
   rerollsLeft: number;
-  cursorCd: number; cursorHeld: boolean;
+  cursorCd: number; cursorHeld: boolean; cursorClicks: number;
   bossSpawned: boolean; bossAlive: boolean;
   questsDone: Record<string, boolean>;
   events: GameEvent[];
@@ -77,11 +79,10 @@ export function createRun(opts: { meta?: MetaState; chapter?: number; seed?: num
   const run: RunState = {
     rng: mulberry32(opts.seed ?? (Math.random() * 2 ** 32) >>> 0), meta, mods,
     time: 0, chapter: ch.id, wave: 1, waveT: 0, spawnAcc: 0, nextUid: 1,
-    coins: startCoins(mods),
-    tower: { hp: towerMax, max: towerMax, shieldT: 0 },
+    coins: 0, started: false,
+    tower: { hp: towerMax, max: towerMax, shieldT: 0, aegis: mods.aegis > 0 ? towerMax * 0.5 : 0 },
     enemies: [], units: [], projs: [], spells: {}, spellCopies: {},
-    packsBought: { basic: 0, advanced: 0, magic: 0, royal: 0 },
-    rerollsLeft: mods.rerolls, cursorCd: 0, cursorHeld: false,
+    rerollsLeft: mods.rerolls, cursorCd: 0, cursorHeld: false, cursorClicks: 0,
     bossSpawned: false, bossAlive: false, questsDone: {}, events: [],
     ended: false, won: false,
     stats: { kills: 0, packs: 0, spells: 0, cursorHits: 0, rareDrops: 0, discoveries: 0, coinsEarned: 0 },

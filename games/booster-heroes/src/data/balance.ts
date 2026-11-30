@@ -6,7 +6,7 @@ export const BALANCE = {
   hpPerWave: 1.12,
   chapterMulti: 2.5,
   /** zusätzlicher Faktor je Kapitel ab Kapitel 3 (Endgame-Härte) */
-  lateChapterExtra: 1.6,
+  lateChapterExtra: 1.35,
   /** Monster-Schaden = baseDmg * dmgPerWave^welle */
   dmgPerWave: 1.08,
   /** Boss-HP = bossHpMult * Monster-HP der Welle (Boss alle 10 Wellen) */
@@ -31,10 +31,18 @@ export const BALANCE = {
   /** Foil-Variante: Chance und Stat-Bonus */
   foilChance: 0.02,
   foilStatMult: 1.5,
-  /** Passives Einkommen (Coins/Sek.) und Kill-Bonus-Skalierung pro Welle */
-  coinsPerSecondBase: 1.5,
+  /** Coins gibt es nur als Belohnung in Runden: Kill-Skalierung pro Welle, Bonus fuer jede geschaffte Welle */
   killCoinPerWave: 0.12,
-  startCoins: 15,
+  waveClearCoins: 3,
+  /** globaler Faktor auf alle Coin-Belohnungen */
+  coinScale: 0.4,
+  /** Kostenlose Basic-Packs zu Beginn jeder Runde (damit man nie ohne Armee dasteht) */
+  freeStartPacks: 3,
+  /** Startkasse im allerersten Spiel */
+  startWallet: 36,
+  /** Held-Upgrade (Coins): Bonus je Stufe auf HP und Schaden, Maximalstufe, Kosten-Basis je Seltenheit */
+  heroLevelBonus: 0.15,
+  heroMaxLevel: 20,
   /** Cursor: Basisschaden als Anteil der HP eines Schleims der aktuellen Welle, Abklingzeit, Radius (Pixel) */
   cursorDmgFrac: 0.35,
   cursorCd: 0.45,
@@ -77,3 +85,7 @@ export const skillCost = (base: number, level: number): number =>
 
 export const masteryFromWave = (wave: number): number =>
   Math.floor(Math.pow(Math.max(1, wave), BALANCE.masteryExp));
+
+export const HERO_UPGRADE_BASE = { common: 15, rare: 30, epic: 60, legendary: 120 } as const;
+export const heroUpgradeCost = (rarity: keyof typeof HERO_UPGRADE_BASE, level: number): number =>
+  Math.ceil(HERO_UPGRADE_BASE[rarity] * Math.pow(BALANCE.skillGrowth, level));

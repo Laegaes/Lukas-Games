@@ -2,6 +2,7 @@ import { spawnPoint } from '../data/config';
 import { ENEMIES, type EnemyDef, type EnemyId } from '../data/enemies';
 import { BALANCE, bossHp, isBossWave, monsterDmg, monsterHp, spawnRate } from '../data/balance';
 import { chapterDef } from '../data/chapters';
+import { addCoins, waveReward } from './economy';
 import { markEnemy } from './meta';
 import type { Enemy, RunState } from './state';
 
@@ -35,7 +36,7 @@ export function spawnEnemy(run: RunState, def: EnemyDef, opts: { x?: number; y?:
 /** Wellen-Takt, Spawns, Boss. */
 export function stepWaves(run: RunState, dt: number): void {
   run.waveT += dt;
-  if (run.waveT >= BALANCE.waveSeconds) { run.waveT -= BALANCE.waveSeconds; setWave(run, run.wave + 1); }
+  if (run.waveT >= BALANCE.waveSeconds) { run.waveT -= BALANCE.waveSeconds; addCoins(run, waveReward(run, run.wave)); setWave(run, run.wave + 1); }
   run.spawnAcc += spawnRate(run.wave) * dt;
   while (run.spawnAcc >= 1) {
     run.spawnAcc -= 1;

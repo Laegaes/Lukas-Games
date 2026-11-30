@@ -5,8 +5,8 @@ import { FIELD, PAL, TOWER, TOPBAR_H } from '../data/config';
 import { BALANCE } from '../data/balance';
 import { sfx, setSoundEnabled, unlockAudio } from '../audio/sfx';
 import { buySkill, createMeta, loadMeta, saveMeta, type MetaState } from '../systems/meta';
-import { applyPull, buyPack, reroll, canBuyPack, type Pull } from '../systems/packs';
-import { createRun, cursorAttack, initRun, incomePerSecond, stepRun } from '../systems/run';
+import { applyPull, beginBattle, buyToBag, openingQueue, reroll, rollCard, type Pull } from '../systems/packs';
+import { createRun, cursorAttack, initRun, stepRun } from '../systems/run';
 import { castSpell, canCast } from '../systems/spells';
 import type { Enemy, GameEvent, Proj, RunState, Unit } from '../systems/state';
 import { setWave } from '../systems/waves';
@@ -27,6 +27,9 @@ export class GameScene extends Phaser.Scene {
   speed = 1;
   armed: SpellId | null = null;
   packOpen = false;
+  phase: 'prep' | 'opening' | 'battle' | 'ended' = 'prep';
+  private openQ: PackId[] = [];
+  private prepBanner?: Phaser.GameObjects.Container;
   menu!: Menu;
   private eviews = new Map<number, EView>();
   private uviews = new Map<number, UView>();
@@ -59,18 +62,18 @@ export class GameScene extends Phaser.Scene {
     this.cursorGfx = this.add.graphics().setDepth(8500);
 
     this.debug = new DebugOverlay(this, {
-      info: () => `${Math.round(this.game.loop.actualFps)}FPS K${this.run.chapter} W${this.run.wave} x${this.speed}\nMonster ${this.run.enemies.length} Helden ${this.run.units.length}\nCoins ${formatNumber(this.run.coins)} +${formatNumber(incomePerSecond(this.run))}/s`,
+      info: () => `${Math.round(this.game.loop.actualFps)}FPS K${this.run.chapter} W${this.run.wave} x${this.speed}\nMonster ${this.run.enemies.length} Helden ${this.run.units.length}\nKasse ${formatNumber(this.meta.coins)} Beute ${formatNumber(this.run.coins)}`,
       setSpeed: n => { this.speed = n; },
       addWave: d => setWave(this.run, this.run.wave + d),
       healTower: () => { this.run.tower.hp = this.run.tower.max; },
       killAll: () => { this.run.enemies.forEach(e => { e.dead = true; }); },
-      restart: () => this.newRun(),
-      addCoins: () => { this.run.coins += 1000 * Math.pow(10, Math.floor(Math.log10(Math.max(10, this.run.coins)))) * 0.5; },
+      restart: () => this.enterPrep(),
+      addCoins: () => { this.meta.coins += Math.max(100, this.meta.coins); saveMeta(this.meta); },
       addMastery: () => { this.meta.mastery += 100; saveMeta(this.meta); }
     });
 
     const kb = this.input.keyboard!;
-    kb.on('keydown-SPACE', () => { if (this.run.ended && !this.menu.isOpen) this.newRun(); });
+    kb.on('keydown-SPACE', () => { if (this.menu.isOpen || this.packOpen) return; if (this.run.ended) this.enterPrep(); else if (this.phase === 'prep') this.startRound(); });
     kb.on('keydown-ESC', () => { if (this.armed) this.armed = null; else this.openMenu(); });
     kb.on('keydown-M', () => this.openMenu());
     SPELL_IDS.forEach((_id, i) => kb.on('keydown-' + (i + 1 === 1 ? 'ONE' : i + 1 === 2 ? 'TWO' : i + 1 === 3 ? 'THREE' : i + 1 === 4 ? 'FOUR' : i + 1 === 5 ? 'FIVE' : 'SIX'), () => { if (!this.debug.visible) this.useSpellSlot(i); }));
@@ -80,15 +83,15 @@ export class GameScene extends Phaser.Scene {
 
     this.menu = new Menu({
       meta: () => this.meta, run: () => this.run,
-      iconUrl: key => this.iconUrl(key),
+      iconUrl: key => this.iconUrl(key), inPrep: () => this.phase === 'prep',
       close: () => { /* Spiel läuft weiter */ },
-      startChapter: ch => { this.meta.chapter = ch; this.newRun(); },
+      startChapter: ch => { this.meta.chapter = ch; this.enterPrep(); },
       save: () => saveMeta(this.meta),
-      wipe: () => { localStorage.clear(); this.meta = createMeta(); this.newRun(); },
+      wipe: () => { localStorage.clear(); this.meta = createMeta(); this.enterPrep(); },
       settingsChanged: () => { setSoundEnabled(this.meta.settings.sound); saveMeta(this.meta); }
     });
 
-    this.newRun();
+    this.enterPrep();
     (window as unknown as { __game?: unknown }).__game = this;
   }
 
@@ -99,17 +102,71 @@ export class GameScene extends Phaser.Scene {
     return u;
   }
 
-  openMenu(): void { if (!this.menu.isOpen && !this.packOpen && performance.now() - this.menu.closedAt > 200) { sfx('click'); this.armed = null; this.menu.open(); } }
+  openMenu(tab?: 'troops' | 'skills'): void { if (!this.menu.isOpen && !this.packOpen && performance.now() - this.menu.closedAt > 200) { sfx('click'); this.armed = null; this.menu.open(tab); } }
 
-  newRun(): void {
+  /** Vorbereitung: Packs kaufen, Truppen verbessern, Kapitel waehlen. Die Schlacht beginnt erst mit startRound(). */
+  enterPrep(): void {
     this.eviews.forEach(v => { v.img.destroy(); v.shadow.destroy(); }); this.eviews.clear();
     this.uviews.forEach(v => { v.img.destroy(); v.shadow.destroy(); v.spark?.destroy(); }); this.uviews.clear();
     this.pviews.forEach(v => v.destroy()); this.pviews.clear();
-    this.overlay?.destroy(); this.overlay = undefined; this.armed = null;
+    this.overlay?.destroy(); this.overlay = undefined; this.armed = null; this.packOpen = false; this.openQ = [];
     this.run = initRun(createRun({ meta: this.meta }));
+    this.phase = 'prep';
     this.bg.setTint(chapterDef(this.run.chapter).tint);
-    this.announce(`KAPITEL ${this.run.chapter}: ${chapterDef(this.run.chapter).name.toUpperCase()}`, 14);
-    this.time.delayedCall(1500, () => this.announce('WELLE 1'));
+    this.showPrepBanner();
+    saveMeta(this.meta);
+  }
+
+  private showPrepBanner(): void {
+    this.prepBanner?.destroy();
+    const ch = chapterDef(this.run.chapter), c = this.add.container(0, 0).setDepth(9000);
+    c.add(pixelText(this, FIELD.w / 2, 52, 'VORBEREITUNG', { size: 16, color: PAL.gold, origin: [0.5, 0.5] }));
+    c.add(pixelText(this, FIELD.w / 2, 76, `Kapitel ${ch.id}: ${ch.name}`, { size: 8, origin: [0.5, 0.5] }));
+    const hint = pixelText(this, FIELD.w / 2, 330, 'Kaufe Packs rechts, dann RUNDE STARTEN [LEERTASTE]', { size: 8, color: PAL.dim, origin: [0.5, 0.5] });
+    c.add(hint); this.tweens.add({ targets: hint, alpha: 0.4, yoyo: true, repeat: -1, duration: 800 });
+    this.prepBanner = c;
+  }
+
+  /** Pack in die Tasche kaufen (nur in der Vorbereitung). */
+  buyBag(id: PackId): void {
+    if (this.phase !== 'prep' || this.paused) return;
+    if (!buyToBag(this.meta, id)) { sfx('deny'); return; }
+    sfx('buy'); saveMeta(this.meta);
+  }
+
+  /** Runde starten: erst werden alle Packs aus der Tasche geoeffnet, dann beginnt die Schlacht. */
+  startRound(): void {
+    if (this.phase !== 'prep' || this.paused) return;
+    unlockAudio();
+    this.prepBanner?.destroy(); this.prepBanner = undefined;
+    this.openQ = openingQueue(this.run);
+    this.phase = 'opening';
+    this.openNext();
+  }
+
+  private openNext(): void {
+    const id = this.openQ.shift();
+    if (!id) { this.beginBattle(); return; }
+    const pull = rollCard(this.run, id);
+    if (this.meta.settings.autoCommons && pull.rarity === 'common' && !pull.foil && !pull.isNew) { applyPull(this.run, pull); sfx('pop'); this.time.delayedCall(60, () => this.openNext()); return; }
+    this.packOpen = true;
+    const total = this.openQ.length + 1;
+    const data: PackSceneData = {
+      packId: id, pull, rerolls: this.run.rerollsLeft, remaining: total,
+      reroll: () => reroll(this.run, id),
+      accept: (final: Pull) => { applyPull(this.run, final); this.packOpen = false; this.scene.stop('pack'); this.time.delayedCall(80, () => this.openNext()); },
+      skipAll: (final: Pull) => {
+        applyPull(this.run, final);
+        for (const q of this.openQ) applyPull(this.run, rollCard(this.run, q));
+        this.openQ = []; this.packOpen = false; this.scene.stop('pack'); this.time.delayedCall(80, () => this.openNext());
+      }
+    };
+    this.scene.launch('pack', data);
+  }
+
+  private beginBattle(): void {
+    beginBattle(this.run); this.phase = 'battle'; saveMeta(this.meta);
+    this.announce(`WELLE 1`);
   }
 
   get paused(): boolean { return this.packOpen || this.menu.isOpen; }
@@ -118,8 +175,7 @@ export class GameScene extends Phaser.Scene {
   private inField(p: Phaser.Input.Pointer): boolean { return p.x >= 0 && p.x < FIELD.w && p.y > TOPBAR_H; }
 
   private onPointer(p: Phaser.Input.Pointer): void {
-    if (this.paused || !this.inField(p)) return;
-    if (this.run.ended) { if (this.overlay) return; return; }
+    if (this.paused || !this.inField(p) || this.phase !== 'battle' || this.run.ended) return;
     if (this.armed) {
       if (castSpell(this.run, this.armed, p.x, p.y)) this.armed = null; else sfx('deny');
       return;
@@ -129,30 +185,13 @@ export class GameScene extends Phaser.Scene {
   private cursorPulse = 0;
 
   useSpellSlot(i: number): void {
-    const id = SPELL_IDS[i]; if (this.paused || this.run.ended || !this.run.spells[id]) return;
+    const id = SPELL_IDS[i]; if (this.paused || this.phase !== 'battle' || this.run.ended || !this.run.spells[id]) return;
     this.castOrArm(id);
   }
   castOrArm(id: SpellId): void {
     if (!canCast(this.run, id)) { sfx('deny'); return; }
     if (SPELLS[id].target === 'area') { this.armed = this.armed === id ? null : id; sfx('click'); }
     else { this.armed = null; castSpell(this.run, id); }
-  }
-
-  // ---------- Packs ----------
-  requestPack(id: PackId): void {
-    if (this.paused || this.run.ended) return;
-    if (!canBuyPack(this.run, id)) { sfx('deny'); return; }
-    const pull = buyPack(this.run, id); if (!pull) return;
-    if (this.meta.settings.autoCommons && pull.rarity === 'common' && !pull.foil && !pull.isNew) {
-      applyPull(this.run, pull); sfx('buy'); return;
-    }
-    this.packOpen = true;
-    const data: PackSceneData = {
-      packId: id, pull, rerolls: this.run.rerollsLeft,
-      reroll: () => reroll(this.run, id),
-      accept: (final: Pull) => { applyPull(this.run, final); this.packOpen = false; this.scene.stop('pack'); }
-    };
-    this.scene.launch('pack', data);
   }
 
   // ---------- Schleife ----------
@@ -163,7 +202,7 @@ export class GameScene extends Phaser.Scene {
       for (let i = 0; i < steps; i++) stepRun(this.run, dt / steps);
       // Cursor gedrückt halten = Dauerfeuer
       const p = this.input.activePointer;
-      if (p.isDown && this.inField(p) && !this.armed && !this.run.ended && cursorAttack(this.run, p.x, p.y)) this.cursorPulse = 1;
+      if (p.isDown && this.inField(p) && !this.armed && this.phase === 'battle' && !this.run.ended && cursorAttack(this.run, p.x, p.y)) this.cursorPulse = 1;
     }
     this.hitBudget = 6;
     const ev = this.run.events; this.run.events = [];
@@ -290,7 +329,7 @@ export class GameScene extends Phaser.Scene {
     this.rift(e.x, e.y, e.boss);
   }
   private addUView(u: Unit): void {
-    const key = u.minion ? 'skeleton' : u.id;
+    const key = u.minion && u.id !== 'squire' ? 'skeleton' : u.id;
     const shadow = this.add.image(u.x, u.y, 'shadow').setAlpha(0.5);
     const img = this.add.image(u.x, u.y, key).setOrigin(0.5, 1);
     img.setScale(0); this.tweens.add({ targets: img, scale: 1, duration: 260, ease: 'Back.out' });
@@ -370,7 +409,7 @@ export class GameScene extends Phaser.Scene {
 
   // ---------- Run-Ende ----------
   private onEnd(won: boolean): void {
-    saveMeta(this.meta);
+    this.phase = 'ended'; saveMeta(this.meta);
     sfx(won ? 'win' : 'lose');
     if (!won) this.cameras.main.shake(400, 0.008);
     this.time.delayedCall(won ? 700 : 900, () => this.showEnd(won));
@@ -385,7 +424,7 @@ export class GameScene extends Phaser.Scene {
     const lines = [
       `Welle ${r.wave}   Zeit ${Math.floor(r.time / 60)}:${String(Math.floor(r.time % 60)).padStart(2, '0')}`,
       `Kills ${formatNumber(r.stats.kills)}   Packs ${r.stats.packs}   Neu entdeckt ${r.stats.discoveries}`,
-      `MASTERY +${formatNumber(r.masteryGain)}`
+      `COINS +${formatNumber(r.coins)}    MASTERY +${formatNumber(r.masteryGain)}`
     ];
     lines.forEach((l, i) => c.add(pixelText(this, cx, 108 + i * 18, l, { size: 8, color: i === 2 ? '#b86bff' : PAL.text, origin: [0.5, 0.5] })));
     if (won) {
@@ -397,7 +436,7 @@ export class GameScene extends Phaser.Scene {
       b.on('pointerover', () => b.setFillStyle(0x2a2142)); b.on('pointerout', () => b.setFillStyle(0x171226)); b.on('pointerdown', fn);
       c.add(b); c.add(pixelText(this, cx, y, label, { size: 8, color: col, origin: [0.5, 0.5] }));
     };
-    mk(214, 'NEUER RUN [LEERTASTE]', () => this.newRun(), PAL.gold);
+    mk(214, 'ZUR VORBEREITUNG [LEERTASTE]', () => this.enterPrep(), PAL.gold);
     mk(246, 'SKILL-BAUM [M]', () => this.menu.open('skills'), '#b86bff');
     this.overlay = c;
   }

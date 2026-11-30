@@ -38,8 +38,13 @@ describe('format', () => {
 });
 
 describe('run', () => {
+  it('Vorbereitung: ohne Start passiert nichts', () => {
+    const run = createRun({ seed: 3 });
+    for (let i = 0; i < 100; i++) stepRun(run, 0.1);
+    expect(run.enemies.length).toBe(0); expect(run.time).toBe(0);
+  });
   it('Monster laufen zum Turm und greifen ihn an', () => {
-    const run = createRun({ seed: 1 });
+    const run = createRun({ seed: 1 }); run.started = true;
     const e = spawnEnemy(run, ENEMIES.slime, { x: 40, y: 60 });
     const d0 = Math.hypot(TOWER.x - e.x, TOWER.y - e.y);
     for (let i = 0; i < 60; i++) stepRun(run, 0.1);
@@ -48,15 +53,54 @@ describe('run', () => {
     expect(run.tower.hp).toBeLessThan(run.tower.max);
   });
   it('Run endet, wenn der Turm fällt', () => {
-    const run = createRun({ seed: 2 });
+    const run = createRun({ seed: 2 }); run.started = true;
     for (let i = 0; i < 20000 && !run.ended; i++) stepRun(run, 0.1);
     expect(run.ended).toBe(true);
     expect(run.events.some(e => e.t === 'end' && !e.won)).toBe(true);
   });
   it('ist mit gleichem Seed reproduzierbar', () => {
-    const a = createRun({ seed: 7 }), b = createRun({ seed: 7 });
+    const a = createRun({ seed: 7 }), b = createRun({ seed: 7 }); a.started = true; b.started = true;
     for (let i = 0; i < 300; i++) { stepRun(a, 0.1); stepRun(b, 0.1); }
     expect(a.enemies.length).toBe(b.enemies.length);
     expect(a.tower.hp).toBe(b.tower.hp);
+  });
+});
+
+import { applyPull, bagPrice, beginBattle, buyToBag, openingQueue, rollCard } from './packs';
+import { createMeta, buySkill, skillState, upgradeHero, computeMods } from './meta';
+import { endRun } from './finish';
+
+describe('vor der Runde: Packs, Tasche, Upgrades, Skills', () => {
+  it('Packs werden in die Tasche gekauft, Preis steigt, Kasse sinkt', () => {
+    const m = createMeta(); m.coins = 1000;
+    const p0 = bagPrice(m, 'basic'); expect(buyToBag(m, 'basic')).toBe(true);
+    expect(m.bag.basic).toBe(1); expect(m.coins).toBe(1000 - p0); expect(bagPrice(m, 'basic')).toBeGreaterThan(p0);
+  });
+  it('gesperrte Packs sind nicht kaufbar', () => {
+    const m = createMeta(); m.coins = 1e6; expect(buyToBag(m, 'advanced')).toBe(false);
+    m.cleared = 1; expect(buyToBag(m, 'advanced')).toBe(true);
+  });
+  it('Rundenstart oeffnet Tasche + Gratis-Packs, danach ist die Tasche leer', () => {
+    const m = createMeta(); m.coins = 500; buyToBag(m, 'basic'); buyToBag(m, 'basic');
+    const run = createRun({ meta: m, seed: 5 });
+    const q = openingQueue(run); expect(q.length).toBeGreaterThanOrEqual(2 + 3);
+    q.forEach(id => applyPull(run, rollCard(run, id))); beginBattle(run);
+    expect(run.units.length + Object.keys(run.spells).length).toBeGreaterThan(0);
+    expect(m.bag.basic).toBe(0); expect(run.started).toBe(true);
+  });
+  it('Skill-Baum: Voraussetzungen und Zustaende', () => {
+    const m = createMeta(); m.mastery = 1e6;
+    expect(skillState(m, 'hspd')).toBe('locked'); expect(buySkill(m, 'hspd')).toBe(false);
+    buySkill(m, 'hdmg'); expect(skillState(m, 'hspd')).toBe('available'); expect(buySkill(m, 'hspd')).toBe(true);
+    expect(computeMods(m).heroSpeed).toBeCloseTo(1.06);
+  });
+  it('Helden-Upgrade kostet Coins und wirkt nur auf gefundene Helden', () => {
+    const m = createMeta(); m.coins = 1000;
+    expect(upgradeHero(m, 'squire')).toBe(false); m.cards.squire.found = true;
+    expect(upgradeHero(m, 'squire')).toBe(true); expect(m.heroLevels.squire).toBe(1); expect(m.coins).toBeLessThan(1000);
+  });
+  it('Rundenende schreibt Beute der Kasse gut', () => {
+    const m = createMeta(); const c0 = m.coins; const run = createRun({ meta: m, seed: 9 }); run.started = true; run.coins = 40;
+    endRun(run, false); expect(m.coins).toBe(c0 + 40); expect(m.mastery).toBeGreaterThan(0);
   });
 });

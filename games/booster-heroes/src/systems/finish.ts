@@ -9,10 +9,11 @@ export function endRun(run: RunState, won: boolean): void {
   run.ended = true; run.won = won;
   const s = run.stats, m = run.meta;
   let gain = masteryFromWave(run.wave) + s.kills * BALANCE.masteryPerKill + s.packs * BALANCE.masteryPerPack + s.discoveries * BALANCE.masteryPerDiscovery;
-  gain *= BALANCE.masteryScale * (1 + BALANCE.masteryChapterBonus * (run.chapter - 1));
+  gain *= BALANCE.masteryScale * run.mods.masteryGain * (1 + BALANCE.masteryChapterBonus * (run.chapter - 1));
   if (won) gain *= BALANCE.winMasteryMult;
   run.masteryGain = Math.max(1, Math.floor(gain));
   m.mastery += run.masteryGain; m.totalMastery += run.masteryGain; m.runs++;
+  m.coins += run.coins;
   m.bestWave[run.chapter] = Math.max(m.bestWave[run.chapter] ?? 0, run.wave);
   if (won) { m.cleared = Math.max(m.cleared, run.chapter); m.chapter = Math.min(CHAPTERS.length, run.chapter + 1); }
   markEnemy(m, 'slime');

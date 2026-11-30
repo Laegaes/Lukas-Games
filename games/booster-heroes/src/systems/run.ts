@@ -1,8 +1,8 @@
 import { BALANCE, monsterHp } from '../data/balance';
 import { ENEMIES } from '../data/enemies';
-import { addCoins, stepEnemies, stepProjectiles, targetable, damageEnemy, dist } from './combat';
+import { stepEnemies, stepProjectiles, targetable, damageEnemy, dist } from './combat';
 import { endRun } from './finish';
-import { questBonus, stepQuests } from './quests';
+import { stepQuests } from './quests';
 import { stepSpells } from './spells';
 import type { RunState } from './state';
 import { createRun } from './state';
@@ -19,13 +19,10 @@ export function initRun(run: RunState): RunState {
   return run;
 }
 
-export const incomePerSecond = (run: RunState): number => BALANCE.coinsPerSecondBase * run.mods.income * (1 + questBonus(run));
-
 /** Ein Logik-Schritt eines Runs. dt in Sekunden (bereits mit Spielgeschwindigkeit multipliziert). */
 export function stepRun(run: RunState, dt: number): void {
-  if (run.ended) return;
+  if (run.ended || !run.started) return;
   run.time += dt;
-  addCoins(run, incomePerSecond(run) * dt);
   if (run.cursorCd > 0) run.cursorCd -= dt;
   stepWaves(run, dt);
   stepUnits(run, dt);
@@ -38,10 +35,12 @@ export function stepRun(run: RunState, dt: number): void {
 
 /** Cursor-Angriff (Klick): Flächenschaden um die Maus. Trifft auch unsichtbare Monster. */
 export function cursorAttack(run: RunState, x: number, y: number): boolean {
-  if (run.ended || run.cursorCd > 0) return false;
+  if (run.ended || !run.started || run.cursorCd > 0) return false;
   run.cursorCd = BALANCE.cursorCd * run.mods.cursorSpeed;
-  const r = BALANCE.cursorRadius * run.mods.cursorRadius;
-  const base = monsterHp(ENEMIES.slime, run.wave, 1) * BALANCE.cursorDmgFrac * run.mods.cursorDmg;
+  run.cursorClicks++;
+  const frenzy = run.mods.frenzy > 0 && run.cursorClicks % 8 === 0;
+  const r = BALANCE.cursorRadius * run.mods.cursorRadius * (frenzy ? 1.8 : 1);
+  const base = monsterHp(ENEMIES.slime, run.wave, 1) * BALANCE.cursorDmgFrac * run.mods.cursorDmg * (frenzy ? 3 : 1);
   let hits = 0;
   for (const e of run.enemies) if (!e.dead && dist(e.x, e.y, x, y) <= r + e.def.radius) { damageEnemy(run, e, base, { reveal: true, pierce: false }); hits++; }
   run.stats.cursorHits += hits;
