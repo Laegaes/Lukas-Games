@@ -76,6 +76,7 @@ export function generateSprites(scene: Phaser.Scene): void {
 
   generateHeroes(scene);
   generateMore(scene);
+  generateIcons(scene);
 }
 
 interface HumanOpts {
@@ -185,4 +186,40 @@ function generateMore(scene: Phaser.Scene): void {
     for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) p.px(x, y, cols[Math.floor(((x + y) / 6)) % cols.length]);
   }, false);
   makeTexture(scene, 'spark', 5, 5, p => { p.rect(2, 0, 1, 5, '#ffffff'); p.rect(0, 2, 5, 1, '#ffffff'); }, false);
+}
+
+/** Icons fuer Skill-Baum, Gebaeude und Shop-Kisten (16x16 bzw. 24x24, prozedural). */
+function generateIcons(scene: Phaser.Scene): void {
+  const ic = (key: string, draw: (p: Painter) => void) => makeTexture(scene, key, 16, 16, draw);
+  ic('ic_heart', p => { p.ellipse(5, 6, 3.2, 3, '#e0364a'); p.ellipse(10, 6, 3.2, 3, '#e0364a'); for (let i = 0; i < 6; i++) p.rect(3 + i, 8 + i, 10 - i * 2, 1, '#e0364a'); p.px(4, 4, '#ff9aa6'); });
+  ic('ic_sword', p => { for (let i = 0; i < 10; i++) { p.px(3 + i, 12 - i, '#d8dde8'); p.px(4 + i, 12 - i, '#9aa3b4'); } p.rect(2, 11, 5, 1, '#a07818'); p.rect(3, 12, 1, 3, '#7a4f2a'); });
+  ic('ic_clock', p => { p.ellipse(8, 8, 6, 6, '#4da3ff'); p.ellipse(8, 8, 4.5, 4.5, '#0b0812'); p.rect(8, 4, 1, 5, '#ffffff'); p.rect(8, 8, 4, 1, '#ffffff'); });
+  ic('ic_range', p => { p.ellipse(8, 8, 6, 6, '#6ee08a'); p.ellipse(8, 8, 4, 4, '#0b0812'); p.ellipse(8, 8, 2, 2, '#6ee08a'); p.px(8, 8, '#ffffff'); });
+  ic('ic_shield', p => { p.rect(3, 2, 10, 7, '#5a8ae0'); p.ellipse(8, 9, 5, 5, '#5a8ae0'); p.rect(7, 3, 2, 10, '#bcd4ff'); p.rect(4, 6, 8, 2, '#bcd4ff'); });
+  ic('ic_coin', p => { p.ellipse(8, 8, 6.5, 6.5, '#c58a00'); p.ellipse(8, 8, 5, 5, '#ffd24a'); p.rect(7, 5, 2, 6, '#c58a00'); p.rect(6, 6, 4, 1, '#c58a00'); });
+  ic('ic_gem', p => { p.rect(5, 3, 6, 2, '#ffb84a'); p.rect(3, 5, 10, 3, '#ff9a2a'); for (let i = 0; i < 4; i++) p.rect(3 + i, 8 + i, 10 - i * 2, 1, '#e07a10'); p.rect(5, 4, 2, 1, '#fff2c0'); });
+  ic('ic_mastery', p => { p.rect(7, 2, 2, 2, '#8ac0ff'); p.rect(5, 4, 6, 2, '#4da3ff'); p.rect(3, 6, 10, 2, '#4da3ff'); p.rect(5, 8, 6, 2, '#2a78d0'); p.rect(7, 10, 2, 2, '#2a78d0'); p.px(6, 5, '#ffffff'); });
+  ic('ic_pack', p => { p.rect(3, 1, 10, 14, '#8a8f9c'); p.rect(3, 1, 10, 2, '#ffffff'); p.rect(6, 6, 4, 4, '#1a1230'); p.px(7, 7, '#ffd24a'); p.px(8, 8, '#ffd24a'); });
+  ic('ic_book', p => { p.rect(3, 2, 10, 12, '#6a3fb5'); p.rect(3, 2, 2, 12, '#4a2a85'); p.rect(6, 5, 5, 1, '#ffd24a'); p.rect(6, 8, 5, 1, '#ffd24a'); });
+  ic('ic_bolt', p => { [[9, 1], [8, 3], [7, 5], [6, 7], [8, 7], [7, 9], [6, 11], [5, 13]].forEach(([x, y]) => { p.px(x, y, '#ffe66a'); p.px(x + 1, y, '#ffe66a'); }); });
+  ic('ic_cursor', p => { for (let i = 0; i < 9; i++) p.rect(3, 2 + i, 1 + Math.min(i, 5), 1, '#ffffff'); p.rect(6, 9, 2, 4, '#ffffff'); });
+  ic('ic_tower', p => { p.rect(4, 5, 8, 9, '#8a849c'); for (let i = 0; i < 3; i++) p.rect(4 + i * 3, 3, 2, 2, '#8a849c'); p.rect(7, 9, 2, 5, '#2a1e18'); p.rect(6, 7, 1, 2, '#ffd24a'); p.rect(9, 7, 1, 2, '#ffd24a'); });
+  ic('ic_lock', p => { p.rect(4, 7, 8, 7, '#8f84b3'); p.rect(5, 3, 1, 5, '#8f84b3'); p.rect(10, 3, 1, 5, '#8f84b3'); p.rect(5, 3, 6, 1, '#8f84b3'); p.rect(7, 9, 2, 3, '#0b0812'); });
+  // Gebaeude (24x24)
+  const bld = (key: string, wall: string, roof: string, extra?: (p: Painter) => void) => makeTexture(scene, key, 26, 26, p => {
+    p.rect(3, 11, 20, 13, wall); p.rect(3, 11, 20, 2, '#ffffff33'); for (let i = 0; i < 7; i++) p.rect(1 + i * 2, 10 - i, 24 - i * 4, 1, roof);
+    p.rect(11, 16, 5, 8, '#2a1e18'); p.rect(5, 14, 3, 3, '#ffd24a'); p.rect(18, 14, 3, 3, '#ffd24a'); extra?.(p);
+  });
+  bld('b_tavern', '#8a5a2a', '#a03a2a', p => { p.rect(13, 3, 2, 4, '#4a2a14'); p.rect(14, 1, 5, 3, '#d8334a'); });
+  bld('b_barracks', '#5a6070', '#3a5aa8', p => { p.rect(12, 2, 2, 5, '#cfd6e6'); p.rect(14, 2, 4, 3, '#3a5aa8'); });
+  bld('b_temple', '#d8d0e8', '#7a5ad8', p => { p.rect(12, 1, 2, 5, '#ffe27a'); p.rect(10, 3, 6, 2, '#ffe27a'); });
+  bld('b_smith', '#4a4a56', '#2a2a34', p => { p.rect(2, 20, 8, 3, '#222'); p.rect(3, 18, 6, 2, '#8a8f9c'); p.px(20, 8, '#ff8a2a'); p.px(21, 7, '#ff5a10'); });
+  // Boxen (Bundle aus 3 Packs)
+  for (const id of PACK_IDS) {
+    const c = '#' + PACKS[id].color.toString(16).padStart(6, '0');
+    makeTexture(scene, 'box_' + id, 30, 28, p => {
+      p.rect(3, 8, 22, 18, c); p.rect(3, 8, 22, 3, '#ffffff66'); for (let i = 0; i < 6; i++) p.rect(3 + i, 7 - i, 22, 1, '#ffffff22');
+      p.rect(25, 8, 4, 16, '#00000055'); p.rect(4, 24, 22, 2, '#00000055'); p.rect(10, 13, 10, 8, '#1a1230'); p.rect(11, 14, 8, 6, '#ffffff'); p.px(14, 16, c); p.px(15, 17, c);
+    });
+  }
 }

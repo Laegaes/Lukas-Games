@@ -44,7 +44,7 @@ export const SPELLS: Record<SpellId, SpellDef> = {
   frost:    { id: 'frost', name: 'Frostzone', rarity: 'rare', cd: 22, target: 'area', radius: 48, power: 0.6, desc: 'Verlangsamt stark im Gebiet.' },
   shield:   { id: 'shield', name: 'Schutzschild', rarity: 'rare', cd: 40, target: 'instant', radius: 0, power: 5, desc: 'Turm 5 Sek. unverwundbar.' },
   stun:     { id: 'stun', name: 'Stun-Welle', rarity: 'epic', cd: 34, target: 'instant', radius: 120, power: 2.5, desc: 'Betäubt Gegner rund um den Turm.' },
-  thunder:  { id: 'thunder', name: 'Blitzsturm', rarity: 'epic', cd: 26, target: 'instant', radius: 0, power: 4, desc: 'Blitze auf viele Gegner.' }
+  thunder:  { id: 'thunder', name: 'Blitzsturm', rarity: 'epic', cd: 40, target: 'instant', radius: 0, power: 4, desc: 'Blitze auf viele Gegner, nur 8 Sekunden lang.' }
 };
 
 export const HERO_IDS = Object.keys(HEROES) as HeroId[];
@@ -56,20 +56,22 @@ export const cardRarity = (id: CardId): Rarity => (isHero(id) ? HEROES[id].rarit
 
 export type PackId = 'basic' | 'advanced' | 'magic' | 'royal';
 export interface PackDef {
-  id: PackId; name: string; price: number;
+  id: PackId; name: string;
+  /** So viele Klicks braucht ein Pack auf dem Feld, bis es aufgeht (Skill-Baum reduziert das) */
+  hits: number;
   weights: Record<Rarity, number>;
   /** Eigener Karten-Pool */
   pool: CardId[];
-  /** Freischaltung: so viele Kapitel-Bosse müssen besiegt sein */
+  /** Freischaltung: so viele Kapitel-Bosse muessen besiegt sein */
   unlockClears: number;
-  /** Maximal so viele Käufe pro Run (0 = unbegrenzt) */
-  limit: number;
   color: number;
+  /** Ketten-Chance: ein geoeffnetes Pack dieser Art erzeugt ein Pack der naechstniedrigeren Stufe */
+  chain?: PackId;
 }
 export const PACKS: Record<PackId, PackDef> = {
-  basic:    { id: 'basic', name: 'BASIC', price: 12, weights: { common: 70, rare: 25, epic: 5, legendary: 0 }, pool: ['squire', 'archer', 'knight', 'barbarian', 'fireball', 'heal'], unlockClears: 0, limit: 0, color: 0x8a8f9c },
-  advanced: { id: 'advanced', name: 'ADVANCED', price: 70, weights: { common: 35, rare: 45, epic: 18, legendary: 2 }, pool: ['archer', 'knight', 'barbarian', 'ranger', 'frostmage', 'monk', 'fireball', 'frost', 'heal', 'shield'], unlockClears: 1, limit: 0, color: 0x4da3ff },
-  magic:    { id: 'magic', name: 'MAGIC', price: 350, weights: { common: 10, rare: 40, epic: 38, legendary: 12 }, pool: ['ranger', 'frostmage', 'pyromancer', 'priest', 'necromancer', 'monk', 'thunder', 'frost', 'shield', 'stun', 'fireball'], unlockClears: 2, limit: 0, color: 0xb86bff },
-  royal:    { id: 'royal', name: 'ROYAL', price: 1800, weights: { common: 0, rare: 30, epic: 45, legendary: 25 }, pool: ['priest', 'necromancer', 'pyromancer', 'monk', 'stormlord', 'banner', 'thunder', 'stun', 'shield'], unlockClears: 3, limit: 12, color: 0xffb830 }
+  basic:    { id: 'basic', name: 'BASIC', hits: 3, weights: { common: 70, rare: 25, epic: 5, legendary: 0 }, pool: ['squire', 'archer', 'knight', 'barbarian', 'fireball', 'heal'], unlockClears: 0, color: 0x8a8f9c },
+  advanced: { id: 'advanced', name: 'ADVANCED', hits: 4, weights: { common: 35, rare: 45, epic: 18, legendary: 2 }, pool: ['archer', 'knight', 'barbarian', 'ranger', 'frostmage', 'monk', 'fireball', 'frost', 'heal', 'shield'], unlockClears: 1, color: 0x4da3ff, chain: 'basic' },
+  magic:    { id: 'magic', name: 'MAGIC', hits: 5, weights: { common: 10, rare: 40, epic: 38, legendary: 12 }, pool: ['ranger', 'frostmage', 'pyromancer', 'priest', 'necromancer', 'monk', 'thunder', 'frost', 'shield', 'stun', 'fireball'], unlockClears: 2, color: 0xb86bff, chain: 'advanced' },
+  royal:    { id: 'royal', name: 'ROYAL', hits: 6, weights: { common: 0, rare: 30, epic: 45, legendary: 25 }, pool: ['priest', 'necromancer', 'pyromancer', 'monk', 'stormlord', 'banner', 'thunder', 'stun', 'shield'], unlockClears: 3, color: 0xffb830 }
 };
 export const PACK_IDS = Object.keys(PACKS) as PackId[];

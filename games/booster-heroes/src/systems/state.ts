@@ -1,5 +1,6 @@
 import { BALANCE } from '../data/balance';
-import type { CardId, HeroId, SpellId } from '../data/cards';
+import type { CardId, HeroId, PackId, SpellId } from '../data/cards';
+import type { BuildingId } from '../data/buildings';
 import { chapterDef } from '../data/chapters';
 import type { EnemyDef } from '../data/enemies';
 import { mulberry32, type Rng } from '../util/rng';
@@ -12,6 +13,8 @@ export interface Enemy {
   slowT: number; slowMul: number; stunT: number; revealT: number;
   /** aktuelles Ziel: Held-uid oder 0 = Turm */
   targetUnit: number;
+  /** Boss-Flaechenangriff: Sekunden bis zum naechsten Stampfer; slamWind > 0 = Vorwarnung laeuft */
+  slamT: number; slamWind: number; slamX: number; slamY: number;
 }
 
 export interface Unit {
@@ -19,6 +22,8 @@ export interface Unit {
   x: number; y: number; hp: number; maxHp: number; dmg: number; cd: number; ability: number;
   facing: 1 | -1; foil: boolean; buff: number; atkAnim: number; dead: boolean; life: number;
   homeA: number; homeR: number; stun: number;
+  /** Riesen-Held (Kaserne Stufe 2) */
+  giant: boolean;
 }
 
 export interface Proj {
@@ -26,6 +31,9 @@ export interface Proj {
   x: number; y: number; tx: number; ty: number; target: Enemy | null;
   speed: number; dmg: number; splash: number; slow: boolean; crit: boolean; color: number; dead: boolean; fromEnemy: boolean; targetUnit: Unit | null; bounces: number;
 }
+
+/** Ein Pack, das auf dem Feld liegt und durch Anklicken geoeffnet wird. */
+export interface FieldPack { uid: number; pack: PackId; hits: number; max: number; x: number; y: number; slot: number; giant: boolean; foilBonus: number }
 
 export interface SpellSlot { count: number; cd: number }
 
@@ -44,29 +52,32 @@ export type GameEvent =
   | { t: 'leap'; x1: number; y1: number; x2: number; y2: number }
   | { t: 'coin'; x: number; y: number; amount: number }
   | { t: 'shot'; kind: Proj['kind'] }
-  | { t: 'quest'; name: string }
+  | { t: 'packDrop'; fp: FieldPack }
+  | { t: 'packHit'; fp: FieldPack }
+  | { t: 'packOpen'; fp: FieldPack; card: CardId; foil: boolean; rarity: string; isNew: boolean; giant: boolean }
+  | { t: 'slam'; x: number; y: number; r: number; warn: boolean }
+  | { t: 'build'; id: BuildingId }
   | { t: 'end'; won: boolean };
 
-export interface RunStats { kills: number; packs: number; spells: number; cursorHits: number; rareDrops: number; discoveries: number; coinsEarned: number }
+export interface RunStats { kills: number; packs: number; basicOpened: number; spells: number; cursorHits: number; rareDrops: number; discoveries: number; bosses: number; maxHeroes: number }
 
 export interface RunState {
   rng: Rng; meta: MetaState; mods: Mods;
   time: number; chapter: number; wave: number; waveT: number; spawnAcc: number;
   nextUid: number;
-  /** Beute dieser Runde (wird am Ende der Kasse gutgeschrieben) */
-  coins: number;
   /** false = Vorbereitung (Packs kaufen/oeffnen), true = Schlacht laeuft */
   started: boolean;
   tower: { hp: number; max: number; shieldT: number; aegis: number };
   enemies: Enemy[]; units: Unit[]; projs: Proj[];
   spells: Partial<Record<SpellId, SpellSlot>>;
   spellCopies: Partial<Record<SpellId, number>>;
-  rerollsLeft: number;
+  fieldPacks: FieldPack[];
+  buildingT: Partial<Record<BuildingId, number>>;
+  thunderT: number; thunderAcc: number;
   cursorCd: number; cursorHeld: boolean; cursorClicks: number;
   bossSpawned: boolean; bossAlive: boolean;
-  questsDone: Record<string, boolean>;
   events: GameEvent[];
-  ended: boolean; won: boolean; stats: RunStats; masteryGain: number;
+  ended: boolean; won: boolean; stats: RunStats; masteryGain: number; questsDone: string[];
   /** Karten, die in diesem Run gezogen wurden (fuer die Sammlung) */
   hand: CardId[];
 }
@@ -79,14 +90,14 @@ export function createRun(opts: { meta?: MetaState; chapter?: number; seed?: num
   const run: RunState = {
     rng: mulberry32(opts.seed ?? (Math.random() * 2 ** 32) >>> 0), meta, mods,
     time: 0, chapter: ch.id, wave: 1, waveT: 0, spawnAcc: 0, nextUid: 1,
-    coins: 0, started: false,
+    started: false,
     tower: { hp: towerMax, max: towerMax, shieldT: 0, aegis: mods.aegis > 0 ? towerMax * 0.5 : 0 },
-    enemies: [], units: [], projs: [], spells: {}, spellCopies: {},
-    rerollsLeft: mods.rerolls, cursorCd: 0, cursorHeld: false, cursorClicks: 0,
-    bossSpawned: false, bossAlive: false, questsDone: {}, events: [],
+    enemies: [], units: [], projs: [], spells: {}, spellCopies: {}, fieldPacks: [], buildingT: {}, thunderT: 0, thunderAcc: 0,
+    cursorCd: 0, cursorHeld: false, cursorClicks: 0,
+    bossSpawned: false, bossAlive: false, events: [],
     ended: false, won: false,
-    stats: { kills: 0, packs: 0, spells: 0, cursorHits: 0, rareDrops: 0, discoveries: 0, coinsEarned: 0 },
-    masteryGain: 0, hand: []
+    stats: { kills: 0, packs: 0, basicOpened: 0, spells: 0, cursorHits: 0, rareDrops: 0, discoveries: 0, bosses: 0, maxHeroes: 0 },
+    masteryGain: 0, questsDone: [], hand: []
   };
   return run;
 }

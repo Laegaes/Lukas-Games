@@ -1,5 +1,6 @@
 import { BALANCE, masteryFromWave } from '../data/balance';
 import { CHAPTERS } from '../data/chapters';
+import { commitQuests } from './quests';
 import { markEnemy } from './meta';
 import type { RunState } from './state';
 
@@ -13,7 +14,8 @@ export function endRun(run: RunState, won: boolean): void {
   if (won) gain *= BALANCE.winMasteryMult;
   run.masteryGain = Math.max(1, Math.floor(gain));
   m.mastery += run.masteryGain; m.totalMastery += run.masteryGain; m.runs++;
-  m.coins += run.coins;
+  run.questsDone = commitQuests(m, run).map(q => q.name);
+  m.prepActive = false;
   m.bestWave[run.chapter] = Math.max(m.bestWave[run.chapter] ?? 0, run.wave);
   if (won) { m.cleared = Math.max(m.cleared, run.chapter); m.chapter = Math.min(CHAPTERS.length, run.chapter + 1); }
   markEnemy(m, 'slime');

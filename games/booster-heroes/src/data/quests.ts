@@ -1,19 +1,20 @@
-export type QuestMetric = 'packs' | 'kills' | 'wave' | 'spells' | 'heroes' | 'rare' | 'cursor';
-export interface QuestDef { id: string; name: string; metric: QuestMetric; target: number; bonus: number }
+export type QuestMetric = 'basicOpened' | 'packs' | 'kills' | 'wave' | 'spells' | 'heroes' | 'bosses' | 'rare';
+export interface QuestDef { id: string; name: string; metric: QuestMetric; target: number; income: number; gems: number }
 
-/** Jede erfüllte Quest erhöht das Coin-Einkommen dauerhaft fuer den Run. */
+/** Quests laufen ueber alle Schlachten. Jede erfuellte Quest erhoeht dauerhaft das Einkommen (Start-Coins im Shop). */
 export const QUESTS: QuestDef[] = [
-  { id: 'p5', name: 'Öffne 5 Packs', metric: 'packs', target: 5, bonus: 0.1 },
-  { id: 'p20', name: 'Öffne 20 Packs', metric: 'packs', target: 20, bonus: 0.2 },
-  { id: 'p50', name: 'Öffne 50 Packs', metric: 'packs', target: 50, bonus: 0.4 },
-  { id: 'k50', name: 'Besiege 50 Monster', metric: 'kills', target: 50, bonus: 0.1 },
-  { id: 'k300', name: 'Besiege 300 Monster', metric: 'kills', target: 300, bonus: 0.3 },
-  { id: 'w5', name: 'Erreiche Welle 5', metric: 'wave', target: 5, bonus: 0.1 },
-  { id: 'w10', name: 'Erreiche Welle 10', metric: 'wave', target: 10, bonus: 0.2 },
-  { id: 'w20', name: 'Erreiche Welle 20', metric: 'wave', target: 20, bonus: 0.4 },
-  { id: 's3', name: 'Wirke 3 Zauber', metric: 'spells', target: 3, bonus: 0.1 },
-  { id: 's15', name: 'Wirke 15 Zauber', metric: 'spells', target: 15, bonus: 0.2 },
-  { id: 'h8', name: 'Habe 8 Helden gleichzeitig', metric: 'heroes', target: 8, bonus: 0.15 },
-  { id: 'r1', name: 'Ziehe eine epische Karte', metric: 'rare', target: 1, bonus: 0.15 },
-  { id: 'c200', name: 'Triff 200x mit dem Cursor', metric: 'cursor', target: 200, bonus: 0.15 }
+  { id: 'b2', name: 'Öffne 2 Basic-Packs', metric: 'basicOpened', target: 2, income: 1, gems: 0 },
+  { id: 'k25', name: 'Besiege 25 Monster', metric: 'kills', target: 25, income: 1, gems: 0 },
+  { id: 'w4', name: 'Erreiche Welle 4', metric: 'wave', target: 4, income: 1, gems: 1 },
+  { id: 'p10', name: 'Öffne 10 Packs', metric: 'packs', target: 10, income: 1, gems: 0 },
+  { id: 's3', name: 'Wirke 3 Zauber', metric: 'spells', target: 3, income: 1, gems: 1 },
+  { id: 'h5', name: 'Habe 5 Helden gleichzeitig', metric: 'heroes', target: 5, income: 1, gems: 0 },
+  { id: 'k150', name: 'Besiege 150 Monster', metric: 'kills', target: 150, income: 1, gems: 2 },
+  { id: 'w8', name: 'Erreiche Welle 8', metric: 'wave', target: 8, income: 1, gems: 2 },
+  { id: 'r1', name: 'Ziehe eine epische Karte', metric: 'rare', target: 1, income: 1, gems: 1 },
+  { id: 'p40', name: 'Öffne 40 Packs', metric: 'packs', target: 40, income: 2, gems: 2 },
+  { id: 'boss1', name: 'Besiege einen Boss', metric: 'bosses', target: 1, income: 2, gems: 5 },
+  { id: 'k800', name: 'Besiege 800 Monster', metric: 'kills', target: 800, income: 2, gems: 3 },
+  { id: 'h12', name: 'Habe 12 Helden gleichzeitig', metric: 'heroes', target: 12, income: 2, gems: 3 },
+  { id: 'boss3', name: 'Besiege 3 Bosse', metric: 'bosses', target: 3, income: 3, gems: 8 }
 ];

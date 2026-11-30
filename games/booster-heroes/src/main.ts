@@ -3,7 +3,6 @@ import Phaser from 'phaser';
 import { PAL, VIEW } from './data/config';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
-import { PackScene } from './scenes/PackScene';
 import { UIScene } from './scenes/UIScene';
 
 async function start(): Promise<void> {
@@ -18,7 +17,7 @@ async function start(): Promise<void> {
     roundPixels: true,
     antialias: false,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: [BootScene, GameScene, UIScene, PackScene]
+    scene: [BootScene, GameScene, UIScene]
   });
   (window as unknown as { game: Phaser.Game }).game = game;
 }

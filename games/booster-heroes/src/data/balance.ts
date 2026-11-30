@@ -22,8 +22,22 @@ export const BALANCE = {
   maxAlive: 70,
   /** Turm */
   towerBaseHp: 100,
-  /** Pack-Preis = basePreis * packGrowth^gekauftePacksImRun (Reset pro Run) */
-  packGrowth: 1.15,
+  /** Einkommen (Start-Coins im Shop) zu Beginn des Spiels */
+  startIncome: 3,
+  /** Held-Upgrade (Gems): Bonus je Stufe auf HP und Schaden, Maximalstufe */
+  heroLevelBonus: 0.15,
+  heroMaxLevel: 20,
+  /** Boss-Flaechenangriff: Intervall, Vorwarnzeit, Radius und Schaden als Vielfaches des Boss-Schadens */
+  bossSlamEvery: 7,
+  bossSlamWarn: 1,
+  bossSlamRadius: 52,
+  bossSlamMult: 5,
+  /** Riesen-Held (Kaserne Stufe 2): Werte-Faktoren */
+  giantHp: 2,
+  giantDmg: 1.6,
+  /** Blitzsturm: Dauer in Sekunden und Schlag-Abstand */
+  thunderSeconds: 8,
+  thunderEvery: 0.4,
   /** Skill-Tree-Kosten = base * skillGrowth^level */
   skillGrowth: 1.6,
   /** Mastery-Ertrag wächst mit der erreichten Welle: welle^masteryExp */
@@ -31,20 +45,9 @@ export const BALANCE = {
   /** Foil-Variante: Chance und Stat-Bonus */
   foilChance: 0.02,
   foilStatMult: 1.5,
-  /** Coins gibt es nur als Belohnung in Runden: Kill-Skalierung pro Welle, Bonus fuer jede geschaffte Welle */
-  killCoinPerWave: 0.12,
-  waveClearCoins: 3,
-  /** globaler Faktor auf alle Coin-Belohnungen */
-  coinScale: 0.4,
-  /** Kostenlose Basic-Packs zu Beginn jeder Runde (damit man nie ohne Armee dasteht) */
-  freeStartPacks: 3,
-  /** Startkasse im allerersten Spiel */
-  startWallet: 36,
-  /** Held-Upgrade (Coins): Bonus je Stufe auf HP und Schaden, Maximalstufe, Kosten-Basis je Seltenheit */
-  heroLevelBonus: 0.15,
-  heroMaxLevel: 20,
+
   /** Cursor: Basisschaden als Anteil der HP eines Schleims der aktuellen Welle, Abklingzeit, Radius (Pixel) */
-  cursorDmgFrac: 0.35,
+  cursorDmgFrac: 0.2,
   cursorCd: 0.45,
   cursorRadius: 16,
   /** Held-Position: Gegner, die weiter als so viele Pixel vom Turm weg sind, werden nicht verfolgt */
@@ -60,7 +63,7 @@ export const BALANCE = {
   masteryPerDiscovery: 6,
   masteryChapterBonus: 2.5,
   /** globaler Faktor auf alle Mastery-Ertraege */
-  masteryScale: 1.6
+  masteryScale: 2.2
 } as const;
 
 export const monsterHp = (d: EnemyDef, wave: number, chapter: number): number =>
@@ -77,15 +80,13 @@ export const spawnRate = (wave: number): number =>
 
 export const isBossWave = (wave: number): boolean => wave > 0 && wave % BALANCE.bossEvery === 0;
 
-export const packPrice = (basePrice: number, boughtThisRun: number): number =>
-  Math.ceil(basePrice * Math.pow(BALANCE.packGrowth, boughtThisRun));
-
 export const skillCost = (base: number, level: number): number =>
   Math.ceil(base * Math.pow(BALANCE.skillGrowth, level));
 
 export const masteryFromWave = (wave: number): number =>
   Math.floor(Math.pow(Math.max(1, wave), BALANCE.masteryExp));
 
-export const HERO_UPGRADE_BASE = { common: 15, rare: 30, epic: 60, legendary: 120 } as const;
+/** Held-Upgrade-Kosten in Gems, Basis je Seltenheit (x skillGrowth^Stufe) */
+export const HERO_UPGRADE_BASE = { common: 3, rare: 5, epic: 8, legendary: 12 } as const;
 export const heroUpgradeCost = (rarity: keyof typeof HERO_UPGRADE_BASE, level: number): number =>
   Math.ceil(HERO_UPGRADE_BASE[rarity] * Math.pow(BALANCE.skillGrowth, level));

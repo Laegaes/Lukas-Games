@@ -2,7 +2,7 @@ import { BALANCE, monsterHp } from '../data/balance';
 import { ENEMIES } from '../data/enemies';
 import { stepEnemies, stepProjectiles, targetable, damageEnemy, dist } from './combat';
 import { endRun } from './finish';
-import { stepQuests } from './quests';
+import { stepBuildings } from './buildings';
 import { stepSpells } from './spells';
 import type { RunState } from './state';
 import { createRun } from './state';
@@ -29,7 +29,8 @@ export function stepRun(run: RunState, dt: number): void {
   stepEnemies(run, dt);
   stepProjectiles(run, dt);
   stepSpells(run, dt);
-  stepQuests(run);
+  stepBuildings(run, dt);
+  const heroes = run.units.reduce((a, u) => a + (u.minion ? 0 : 1), 0); if (heroes > run.stats.maxHeroes) run.stats.maxHeroes = heroes;
   if (run.tower.hp <= 0) endRun(run, false);
 }
 

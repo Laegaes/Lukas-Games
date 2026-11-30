@@ -2,7 +2,6 @@ import { TOWER } from '../data/config';
 import { BALANCE, monsterHp } from '../data/balance';
 import { ENEMIES } from '../data/enemies';
 import { HEROES } from '../data/cards';
-import { addCoins, coinFactor } from './economy';
 import { endRun } from './finish';
 import { markEnemy } from './meta';
 import { addUnit } from './units';
@@ -42,14 +41,12 @@ export function killEnemy(run: RunState, e: Enemy): void {
   if (e.dead) return;
   e.dead = true; run.stats.kills++;
   markEnemy(run.meta, e.def.id, true);
-  const coins = e.def.coin * (1 + run.wave * BALANCE.killCoinPerWave) * run.mods.killCoins * coinFactor(run) * BALANCE.coinScale;
-  addCoins(run, coins, e.x, e.y);
   run.events.push({ t: 'enemyDie', enemy: e });
   if (e.def.splitsInto) {
     for (let i = 0; i < 2; i++) spawnEnemy(run, ENEMIES[e.def.splitsInto], { x: e.x + (i ? 6 : -6), y: e.y + 2, hpMul: 1 });
   }
   onKillPerks(run, e);
-  if (e.boss) { run.bossAlive = false; if (run.wave >= BALANCE.bossEvery) win(run); }
+  if (e.boss) { run.bossAlive = false; run.stats.bosses++; if (run.wave >= BALANCE.bossEvery) win(run); }
 }
 
 /** Heldenspezifische Skill-Effekte bei einem Kill: Knappen-Kopie, Berserker-Blutdurst, Faustmeister-Sprung. */
@@ -108,6 +105,7 @@ export function stepEnemies(run: RunState, dt: number): void {
     if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slowMul = 1; }
     if (e.revealT > 0) e.revealT -= dt;
     if (e.stunT > 0) { e.stunT -= dt; continue; }
+    if (e.boss && bossSlam(run, e, dt)) continue;
     // Ziel: nächster Held in Aggro-Nähe, sonst der Turm
     let tu: Unit | null = null, bd = 30 + e.def.radius;
     for (const u of run.units) {
@@ -132,6 +130,33 @@ export function stepEnemies(run: RunState, dt: number): void {
   }
   separate(run);
   run.enemies = run.enemies.filter(e => !e.dead);
+}
+
+/** Boss-Flaechenangriff: zielt auf die dichteste Heldengruppe, warnt kurz vorher, dann Schaden an allen im Radius. Liefert true, solange der Boss stampft. */
+function bossSlam(run: RunState, e: Enemy, dt: number): boolean {
+  const R = BALANCE.bossSlamRadius;
+  if (e.slamWind > 0) {
+    e.slamWind -= dt;
+    if (e.slamWind <= 0) {
+      for (const u of run.units) if (!u.dead && dist(u.x, u.y, e.slamX, e.slamY) <= R) damageUnit(run, u, e.dmg * BALANCE.bossSlamMult);
+      run.events.push({ t: 'slam', x: e.slamX, y: e.slamY, r: R, warn: false });
+      e.slamT = BALANCE.bossSlamEvery;
+    }
+    return true;
+  }
+  e.slamT -= dt;
+  if (e.slamT > 0) return false;
+  // Ziel: die Position mit den meisten Helden in Reichweite
+  let best: Unit | null = null, bc = 0;
+  for (const u of run.units) {
+    if (u.dead || dist(u.x, u.y, e.x, e.y) > 170) continue;
+    const n = run.units.filter(o => !o.dead && dist(o.x, o.y, u.x, u.y) <= R).length;
+    if (n > bc) { bc = n; best = u; }
+  }
+  if (!best) { e.slamT = 1; return false; }
+  e.slamX = best.x; e.slamY = best.y; e.slamWind = BALANCE.bossSlamWarn;
+  run.events.push({ t: 'slam', x: e.slamX, y: e.slamY, r: R, warn: true });
+  return true;
 }
 
 function separate(run: RunState): void {

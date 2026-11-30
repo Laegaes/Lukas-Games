@@ -2,7 +2,6 @@ import { spawnPoint } from '../data/config';
 import { ENEMIES, type EnemyDef, type EnemyId } from '../data/enemies';
 import { BALANCE, bossHp, isBossWave, monsterDmg, monsterHp, spawnRate } from '../data/balance';
 import { chapterDef } from '../data/chapters';
-import { addCoins, waveReward } from './economy';
 import { markEnemy } from './meta';
 import type { Enemy, RunState } from './state';
 
@@ -25,7 +24,8 @@ export function spawnEnemy(run: RunState, def: EnemyDef, opts: { x?: number; y?:
     uid: run.nextUid++, def,
     x: opts.x ?? p.x, y: opts.y ?? p.y,
     hp, maxHp: hp, dmg: monsterDmg(def, run.wave) * (boss ? 1.5 : 1), cd: 0.5,
-    facing: 1, boss, dead: false, slowT: 0, slowMul: 1, stunT: 0, revealT: 0, targetUnit: 0
+    facing: 1, boss, dead: false, slowT: 0, slowMul: 1, stunT: 0, revealT: 0, targetUnit: 0,
+    slamT: BALANCE.bossSlamEvery * 0.6, slamWind: 0, slamX: 0, slamY: 0
   };
   run.enemies.push(e);
   markEnemy(run.meta, def.id as EnemyId);
@@ -36,7 +36,7 @@ export function spawnEnemy(run: RunState, def: EnemyDef, opts: { x?: number; y?:
 /** Wellen-Takt, Spawns, Boss. */
 export function stepWaves(run: RunState, dt: number): void {
   run.waveT += dt;
-  if (run.waveT >= BALANCE.waveSeconds) { run.waveT -= BALANCE.waveSeconds; addCoins(run, waveReward(run, run.wave)); setWave(run, run.wave + 1); }
+  if (run.waveT >= BALANCE.waveSeconds) { run.waveT -= BALANCE.waveSeconds; setWave(run, run.wave + 1); }
   run.spawnAcc += spawnRate(run.wave) * dt;
   while (run.spawnAcc >= 1) {
     run.spawnAcc -= 1;

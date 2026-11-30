@@ -1,34 +1,31 @@
-import { cardRarity, isHero, PACKS, PACK_IDS, RARITIES, type CardId, type PackId, type Rarity, type SpellId } from '../data/cards';
-import { BALANCE, packPrice } from '../data/balance';
-
-import { computeMods, isUnlocked, markCard, packUnlocked, type MetaState } from './meta';
+import { cardRarity, isHero, PACKS, RARITIES, type CardId, type HeroId, type PackId, type Rarity, type SpellId } from '../data/cards';
+import { CHAIN_CHANCE } from '../data/buildings';
+import { BALANCE } from '../data/balance';
+import { isUnlocked, markCard } from './meta';
 import { addUnit } from './units';
-import type { RunState } from './state';
+import type { FieldPack, RunState } from './state';
 
 export interface Pull { card: CardId; foil: boolean; isNew: boolean; rarity: Rarity }
 
-/* ---------- Einkauf VOR der Runde (Vorbereitung): Packs landen in der Tasche ---------- */
-export const bagPrice = (m: MetaState, id: PackId): number => Math.ceil(packPrice(PACKS[id].price, m.bought[id]) * (1 - computeMods(m).packDiscount));
-export const packAvailable = (m: MetaState, id: PackId): boolean => packUnlocked(m, id) && (PACKS[id].limit === 0 || m.bought[id] < PACKS[id].limit);
-export const canBuyToBag = (m: MetaState, id: PackId): boolean => packAvailable(m, id) && m.coins >= bagPrice(m, id);
-export function buyToBag(m: MetaState, id: PackId): boolean {
-  if (!canBuyToBag(m, id)) return false;
-  m.coins -= bagPrice(m, id); m.bought[id]++; m.bag[id]++;
-  return true;
-}
-export const bagCount = (m: MetaState): number => PACK_IDS.reduce((a, id) => a + m.bag[id], 0);
-/** Reihenfolge beim Oeffnen: einfache Packs zuerst, bessere zum Schluss. */
-export const bagQueue = (m: MetaState): PackId[] => PACK_IDS.flatMap(id => Array<PackId>(m.bag[id]).fill(id));
+/* ---------- Pack-Ablage auf dem Spielfeld (unten, links vom Turm bis rechts) ---------- */
+const COLS = 16, X0 = 38, DX = 24, Y0 = 336, DY = -20;
+export const slotPos = (i: number): { x: number; y: number } => ({ x: X0 + (i % COLS) * DX, y: Y0 + Math.floor(i / COLS) * DY });
 
-/** Pack-Reihenfolge fuer den Rundenbeginn inklusive Gratis-Packs (Skill) fuer jedes gekaufte Pack. */
-export function openingQueue(run: RunState): PackId[] {
-  const out: PackId[] = Array<PackId>(BALANCE.freeStartPacks).fill('basic');
-  for (const id of bagQueue(run.meta)) { out.push(id); if (run.mods.freePack > 0 && run.rng() < run.mods.freePack) out.push(id); }
-  return out;
+export const packHitsNeeded = (run: RunState, id: PackId): number => Math.max(1, PACKS[id].hits - Math.round(run.mods.packHits));
+
+/** Legt ein Pack aufs Feld (Shop-Kauf, Gebaeude, Kettenchance). */
+export function dropPack(run: RunState, pack: PackId, opts: { giant?: boolean; foilBonus?: number } = {}): FieldPack {
+  const used = new Set(run.fieldPacks.map(p => p.slot));
+  let slot = 0; while (used.has(slot)) slot++;
+  const max = packHitsNeeded(run, pack), pos = slotPos(slot);
+  const fp: FieldPack = { uid: run.nextUid++, pack, hits: max, max, x: pos.x, y: pos.y, slot, giant: !!opts.giant, foilBonus: opts.foilBonus ?? 0 };
+  run.fieldPacks.push(fp);
+  run.events.push({ t: 'packDrop', fp });
+  return fp;
 }
 
 /** Zieht eine Karte aus dem Pool des Packs (nur freigeschaltete Karten). Fallback: andere Seltenheit. */
-export function rollCard(run: RunState, id: PackId): Pull {
+export function rollCard(run: RunState, id: PackId, foilBonus = 0): Pull {
   const def = PACKS[id];
   const pool = def.pool.filter(c => isUnlocked(run.meta, c));
   const usable = pool.length ? pool : (['squire', 'archer', 'fireball'] as CardId[]);
@@ -39,25 +36,34 @@ export function rollCard(run: RunState, id: PackId): Pull {
   for (let i = idx; i >= 0 && !candidates.length; i--) candidates = usable.filter(c => cardRarity(c) === RARITIES[i]);
   for (let i = idx + 1; i < RARITIES.length && !candidates.length; i++) candidates = usable.filter(c => cardRarity(c) === RARITIES[i]);
   const card = candidates[Math.floor(run.rng() * candidates.length)];
-  const foil = run.rng() < BALANCE.foilChance;
+  const foil = run.rng() < BALANCE.foilChance + foilBonus;
   return { card, foil, isNew: !run.meta.cards[card].found, rarity: cardRarity(card) };
 }
 
-export function reroll(run: RunState, id: PackId): Pull | null {
-  if (run.rerollsLeft <= 0) return null;
-  run.rerollsLeft--;
-  return rollCard(run, id);
+/** Ein Klick auf ein Pack auf dem Feld. Beim letzten noetigen Treffer geht es auf. */
+export function clickPack(run: RunState, uid: number): boolean {
+  const fp = run.fieldPacks.find(p => p.uid === uid); if (!fp || run.ended) return false;
+  fp.hits--;
+  if (fp.hits > 0) { run.events.push({ t: 'packHit', fp }); return true; }
+  openFieldPack(run, fp);
+  return true;
 }
 
-/** Karte uebernehmen: Held spawnt, Zauber wird (oder bleibt) verfuegbar, Sammlung wird aktualisiert. */
-export function applyPull(run: RunState, pull: Pull): void {
-  run.stats.packs++;
+function openFieldPack(run: RunState, fp: FieldPack): void {
+  run.fieldPacks = run.fieldPacks.filter(p => p.uid !== fp.uid);
+  const pull = rollCard(run, fp.pack, fp.foilBonus);
+  run.stats.packs++; if (fp.pack === 'basic') run.stats.basicOpened++;
   const wasNew = markCard(run.meta, pull.card, pull.foil);
   if (wasNew) run.stats.discoveries++;
   if (pull.rarity === 'epic' || pull.rarity === 'legendary') run.stats.rareDrops++;
   run.hand.push(pull.card);
-  if (isHero(pull.card)) addUnit(run, pull.card, pull.foil);
+  const giant = fp.giant && isHero(pull.card);
+  if (isHero(pull.card)) addUnit(run, pull.card, pull.foil, { x: fp.x, y: fp.y - 8, giant });
   else addSpellCopy(run, pull.card as SpellId);
+  run.events.push({ t: 'packOpen', fp, card: pull.card, foil: pull.foil, rarity: pull.rarity, isNew: pull.isNew, giant });
+  // Ketten-Chance: Advanced gibt 15% ein Basic-Pack, Magic 15% ein Advanced-Pack
+  const chain = PACKS[fp.pack].chain;
+  if (chain && run.rng() < CHAIN_CHANCE) dropPack(run, chain);
 }
 
 export function addSpellCopy(run: RunState, id: SpellId): void {
@@ -66,8 +72,12 @@ export function addSpellCopy(run: RunState, id: SpellId): void {
   run.spells[id]!.count = run.spellCopies[id]!;
 }
 
-/** Vorbereitung beendet: Tasche ist geleert, Preise starten neu, die Schlacht beginnt. */
+/** Schlacht beginnt: gekaufte Packs liegen auf dem Feld, gekaufte Helden stehen schon da. */
 export function beginBattle(run: RunState): void {
-  for (const id of PACK_IDS) { run.meta.bag[id] = 0; run.meta.bought[id] = 0; }
-  run.started = true;
+  const m = run.meta;
+  for (const it of m.bag) {
+    if ('pack' in it) dropPack(run, it.pack);
+    else addUnit(run, it.hero as HeroId, false);
+  }
+  m.bag = []; m.prepActive = false; run.started = true;
 }

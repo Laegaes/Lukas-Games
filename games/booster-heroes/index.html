@@ -9,33 +9,70 @@
     html, body { margin: 0; height: 100%; background: #0b0812; overflow: hidden; }
     #game { width: 100%; height: 100%; }
     canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
-    #menu { position: fixed; inset: 0; display: none; background: rgba(5,3,10,.92); color: #e8e2ff; font: 10px/1.5 'Press Start 2P', monospace; z-index: 10; overflow: auto; }
+    #menu { position: fixed; inset: 0; display: none; background: #0f0a1c; color: #e8e2ff; font: 10px/1.5 'Press Start 2P', monospace; z-index: 10; }
     #menu.on { display: block; }
-    #menu .wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
-    #menu h1 { font-size: 14px; color: #ffd24a; margin: 0 0 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-    #menu h1 .sp { flex: 1; }
-    #menu .mast { color: #b86bff; }
-    #menu .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-    #menu button { font: inherit; color: #e8e2ff; background: #171226; border: 2px solid #4a3b6e; padding: 8px 10px; cursor: pointer; }
-    #menu button:hover:not(:disabled) { background: #2a2142; }
-    #menu button.on { border-color: #ffd24a; color: #ffd24a; }
+    #menu * { box-sizing: border-box; }
+    #menu button { font: inherit; color: #e8e2ff; background: #1c1530; border: 2px solid #4a3b6e; padding: 8px 10px; cursor: pointer; }
+    #menu button:hover:not(:disabled) { background: #2a2142; border-color: #8d7bff; }
     #menu button:disabled { opacity: .4; cursor: not-allowed; }
-    #menu .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
-    #menu .node { background: #171226; border: 2px solid #4a3b6e; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-    #menu .node.max { border-color: #3a6a3a; }
-    #menu .node b { color: #fff; font-weight: normal; }
-    #menu .node small { color: #8f84b3; font-size: 8px; }
-    #menu .bar { height: 6px; background: #0b0812; border: 1px solid #4a3b6e; }
-    #menu .bar i { display: block; height: 100%; background: #ffd24a; }
-    #menu .card { background: #171226; border: 2px solid var(--rc,#555); padding: 8px; text-align: center; }
+    #menu .app { display: grid; grid-template-columns: minmax(280px, 34%) minmax(0, 1fr); grid-template-rows: 54px minmax(0, 1fr); gap: 10px; height: 100%; padding: 8px 12px 12px; }
+    #menu .chap { grid-column: 1; display: flex; align-items: center; gap: 10px; color: #8f84b3; }
+    #menu .chap b { color: #ffd24a; font-weight: normal; display: block; }
+    #menu .chap .arrows { display: flex; flex-direction: column; gap: 2px; }
+    #menu .chap .arrows button { padding: 0 6px; line-height: 14px; font-size: 8px; }
+    #menu .tabs { grid-column: 2; display: flex; gap: 6px; align-items: flex-end; flex-wrap: wrap; }
+    #menu .tabs button { border-bottom: 0; padding: 10px 12px; }
+    #menu .tabs button.on { background: #2a3a78; border-color: #4da3ff; color: #fff; }
+    #menu .tabs .res { margin-left: auto; display: flex; gap: 14px; align-items: center; padding-bottom: 8px; }
+    #menu .res img { width: 16px; height: 16px; image-rendering: pixelated; vertical-align: -3px; margin-left: 4px; }
+    #menu .shop, #menu .main { border: 3px solid #5a4a14; background: #150e26; padding: 10px; min-height: 0; display: flex; flex-direction: column; }
+    #menu .main { border-color: #2a3a78; position: relative; overflow: hidden; min-width: 0; }
+    #menu .shop { overflow: hidden; min-width: 0; }
+    #menu .shophead { display: flex; justify-content: space-between; align-items: center; color: #ffd24a; margin-bottom: 10px; font-size: 12px; }
+    #menu .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-content: start; overflow: auto; flex: 1; padding: 2px; }
+    #menu .tile { position: relative; background: #0b0812; border: 2px solid #5a4a14; padding: 0; text-align: center; display: flex; flex-direction: column; min-height: 118px; }
+    #menu .tile .price { background: #2a2208; color: #ffd24a; padding: 5px 0; border-bottom: 2px solid #5a4a14; }
+    #menu .tile .art { flex: 1; display: grid; place-items: center; padding: 6px; }
+    #menu .tile img { width: 48px; height: 48px; image-rendering: pixelated; }
+    #menu .tile .lbl { font-size: 8px; color: #8f84b3; padding: 0 2px 6px; }
+    #menu .tile .price img { width: 12px; height: 12px; vertical-align: -1px; }
+    #menu .tile.sold { opacity: .35; }
+    #menu .tile.sold::after { content: 'GEKAUFT'; position: absolute; inset: 0; display: grid; place-items: center; background: #000a; color: #6ee08a; }
+    #menu .tile.no { filter: grayscale(.8); opacity: .55; }
+    #menu .tile.disc::before { content: '-30%'; position: absolute; top: 24px; left: -4px; background: #d8334a; color: #fff; font-size: 8px; padding: 2px 4px; z-index: 2; }
+    #menu .tile.hero .price { background: #20122e; }
+    #menu .foot { display: flex; gap: 8px; margin-top: 10px; }
+    #menu .foot button { flex: 1; padding: 12px; }
+    #menu .gold { background: #4a3300 !important; border-color: #ffd24a !important; color: #ffd24a !important; }
+    #menu .gold:hover:not(:disabled) { background: #6a4a00 !important; }
+    #menu .battle { position: absolute; right: 14px; bottom: 14px; padding: 16px 28px !important; font-size: 14px; z-index: 5; }
+    #menu .scroll { overflow: auto; flex: 1; min-height: 0; padding: 4px; }
+    #menu .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+    #menu .card { background: #0b0812; border: 2px solid var(--rc,#555); padding: 8px; text-align: center; }
     #menu .card.unk { filter: grayscale(1) brightness(.35); }
     #menu .card img { width: 48px; height: 48px; image-rendering: pixelated; display: block; margin: 0 auto 4px; }
-    #menu .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-bottom: 14px; }
-    #menu .foil { background: linear-gradient(90deg,#f66,#fc4,#6f9,#4cf,#a6f); -webkit-background-clip: text; background-clip: text; color: transparent; }
-    #menu h2 { font-size: 10px; color: #8f84b3; margin: 14px 0 8px; font-weight: normal; }
-    #menu .row { display: flex; gap: 8px; align-items: center; background: #171226; border: 2px solid #4a3b6e; padding: 8px; margin-bottom: 6px; }
+    #menu small { color: #8f84b3; font-size: 8px; }
+    #menu h2 { font-size: 10px; color: #8f84b3; margin: 12px 0 8px; font-weight: normal; }
+    #menu .row { display: flex; gap: 10px; align-items: center; background: #0b0812; border: 2px solid #3a2f5a; padding: 8px; margin-bottom: 6px; }
+    #menu .row img { width: 32px; height: 32px; image-rendering: pixelated; }
     #menu .row .t { flex: 1; }
     #menu .done { border-color: #3a6a3a; color: #8fe8a0; }
+    #menu .foil { background: linear-gradient(90deg,#f66,#fc4,#6f9,#4cf,#a6f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    #menu .graph { position: relative; overflow: auto; flex: 1; background: #0d0818; border: 2px solid #1c1530; cursor: grab; }
+    #menu .graph.drag { cursor: grabbing; }
+    #menu .graph svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+    #menu .node { position: absolute; width: 52px; height: 52px; padding: 0 !important; display: grid; place-items: center; background: #14102a; }
+    #menu .node img { width: 32px; height: 32px; image-rendering: pixelated; }
+    #menu .node.bought { border-color: #3a8a4a; background: #12301e; }
+    #menu .node.available { border-color: #ffd24a; box-shadow: 0 0 10px #ffd24a55; }
+    #menu .node.locked { border-color: #2a2342; opacity: .55; }
+    #menu .node .lv { position: absolute; right: -2px; bottom: -4px; background: #000c; color: #ffd24a; font-size: 8px; padding: 0 3px; }
+    #menu .hub { position: absolute; width: 60px; height: 60px; display: grid; place-items: center; background: #2a1e50; border: 3px solid #8d7bff; }
+    #menu .hub img { width: 36px; height: 36px; image-rendering: pixelated; }
+    #menu .tip { position: fixed; z-index: 30; background: #0b0812; border: 2px solid #ffd24a; padding: 8px 10px; max-width: 260px; pointer-events: none; display: none; }
+    #menu .tip b { color: #ffd24a; font-weight: normal; }
+    #menu .tip small { display: block; margin-top: 4px; font-size: 8px; line-height: 1.6; }
+    #menu .back { position: absolute; right: 14px; bottom: 14px; z-index: 5; }
   </style>
 </head>
 <body>

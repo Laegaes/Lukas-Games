@@ -1,7 +1,7 @@
 import type { CardId } from './cards';
 
 export type Branch = 'units' | 'heroes' | 'cursor' | 'coins' | 'spells';
-export const BRANCH_NAME: Record<Branch, string> = { units: 'EINHEITEN', heroes: 'HELDEN+TURM', cursor: 'CURSOR', coins: 'COINS+QUESTS', spells: 'ZAUBER+SHOP' };
+export const BRANCH_NAME: Record<Branch, string> = { units: 'EINHEITEN', heroes: 'HELDEN+TURM', cursor: 'CURSOR', coins: 'COINS+GEBÄUDE', spells: 'ZAUBER+SHOP' };
 
 /** Werte, die der Skill-Baum beeinflusst (Details und Anwendung in systems/meta.ts). */
 export interface SkillStats {
@@ -12,10 +12,10 @@ export interface SkillStats {
   monkReset: number; knightBlock: number; knightStun: number; pyroDmg: number;
   // Cursor
   cursorDmg: number; cursorSpeed: number; cursorRadius: number; frenzy: number;
-  // Coins und Quests
-  waveCoins: number; killCoins: number; questBonus: number; masteryGain: number; freePack: number;
-  // Zauber und Shop
-  spellPower: number; spellCd: number; packDiscount: number; rerolls: number; spellStart: number;
+  // Coins, Packs und Gebaeude
+  startCoins: number; masteryGain: number; packHits: number; tavern: number; barracks: number; temple: number; smith: number;
+  // Zauber
+  spellPower: number; spellCd: number; spellStart: number;
 }
 
 export interface SkillDef {
@@ -58,19 +58,19 @@ export const SKILLS: SkillDef[] = [
   // Knappe
   { id: 'sq_copy', branch: 'heroes', hero: 'Knappe', name: 'Knappen-Kopie', desc: '+8% Chance pro Kill, dass sich ein Knappe kurz kopiert', base: 20, max: 5, requires: ['hhp'], stat: 'cloneChance', per: 0.08 },
   // Berserker
-  { id: 'bb_cone', branch: 'heroes', hero: 'Berserker', name: 'Großer Kegel', desc: '+25% Kegel-Reichweite', base: 24, max: 4, requires: ['u_barbarian'], stat: 'coneBonus', per: 0.25 },
-  { id: 'bb_leech', branch: 'heroes', hero: 'Berserker', name: 'Blutdurst', desc: 'Heilt bei Kills +6% Max-HP je Stufe', base: 40, max: 4, requires: ['bb_cone'], stat: 'leech', per: 0.06 },
-  { id: 'bb_skel', branch: 'heroes', hero: 'Berserker', name: 'Knochenerbe', desc: 'Beschwört beim Tod ein Skelett', base: 80, max: 1, requires: ['bb_leech'], stat: 'skelDeath', per: 1 },
+  { id: 'bb_cone', branch: 'units', hero: 'Berserker', name: 'Großer Kegel', desc: '+25% Kegel-Reichweite', base: 24, max: 4, requires: ['u_barbarian'], stat: 'coneBonus', per: 0.25 },
+  { id: 'bb_leech', branch: 'units', hero: 'Berserker', name: 'Blutdurst', desc: 'Heilt bei Kills +6% Max-HP je Stufe', base: 40, max: 4, requires: ['bb_cone'], stat: 'leech', per: 0.06 },
+  { id: 'bb_skel', branch: 'units', hero: 'Berserker', name: 'Knochenerbe', desc: 'Beschwört beim Tod ein Skelett', base: 80, max: 1, requires: ['bb_leech'], stat: 'skelDeath', per: 1 },
   // Bogner / Jägerin
   { id: 'ar_range', branch: 'heroes', hero: 'Bogner', name: 'Weitschuss', desc: '+12% Reichweite für Bogner und Jägerin', base: 20, max: 4, requires: ['hrng'], stat: 'archerRange', per: 0.12 },
   { id: 'ar_bounce', branch: 'heroes', hero: 'Bogner', name: 'Prallpfeile', desc: 'Pfeile prallen zum nächsten Gegner ab', base: 60, max: 3, requires: ['ar_range'], stat: 'bounce', per: 1 },
   // Faustmeister
-  { id: 'mk_dash', branch: 'heroes', hero: 'Faustmeister', name: 'Doppelsprung', desc: 'Kill setzt den Sprung zurück', base: 70, max: 1, requires: ['u_monk'], stat: 'monkReset', per: 1 },
+  { id: 'mk_dash', branch: 'units', hero: 'Faustmeister', name: 'Doppelsprung', desc: 'Kill setzt den Sprung zurück', base: 70, max: 1, requires: ['u_monk'], stat: 'monkReset', per: 1 },
   // Ritter (Paladin-Rolle)
-  { id: 'kn_block', branch: 'heroes', hero: 'Ritter', name: 'Schildwall', desc: '+10% Block-Chance für Ritter', base: 25, max: 5, requires: ['u_knight'], stat: 'knightBlock', per: 0.1 },
-  { id: 'kn_stun', branch: 'heroes', hero: 'Ritter', name: 'Schildstoß', desc: 'Ein Block betäubt den nächsten Gegner', base: 70, max: 1, requires: ['kn_block'], stat: 'knightStun', per: 1 },
+  { id: 'kn_block', branch: 'units', hero: 'Ritter', name: 'Schildwall', desc: '+10% Block-Chance für Ritter', base: 25, max: 5, requires: ['u_knight'], stat: 'knightBlock', per: 0.1 },
+  { id: 'kn_stun', branch: 'units', hero: 'Ritter', name: 'Schildstoß', desc: 'Ein Block betäubt den nächsten Gegner', base: 70, max: 1, requires: ['kn_block'], stat: 'knightStun', per: 1 },
   // Feuerhexer
-  { id: 'py_dmg', branch: 'heroes', hero: 'Feuerhexer', name: 'Glutkern', desc: '+30% Schaden des Feuerhexers (teuer)', base: 90, max: 4, requires: ['u_pyromancer'], stat: 'pyroDmg', per: 0.3 },
+  { id: 'py_dmg', branch: 'units', hero: 'Feuerhexer', name: 'Glutkern', desc: '+30% Schaden des Feuerhexers (teuer)', base: 90, max: 4, requires: ['u_pyromancer'], stat: 'pyroDmg', per: 0.3 },
 
   // ---- 3. Cursor ----
   { id: 'cdm', branch: 'cursor', name: 'Cursor-Schaden', desc: '+25% Cursor-Schaden', base: 5, max: 20, stat: 'cursorDmg', per: 0.25 },
@@ -78,16 +78,16 @@ export const SKILLS: SkillDef[] = [
   { id: 'crd', branch: 'cursor', name: 'Cursor-Radius', desc: '+8% Radius', base: 12, max: 8, requires: ['cdm'], stat: 'cursorRadius', per: 0.08 },
   { id: 'frenzy', branch: 'cursor', name: 'Clicking Frenzy', desc: 'Jeder 8. Treffer: dreifacher Schaden, größerer Radius', base: 60, max: 1, requires: ['csp', 'crd'], stat: 'frenzy', per: 1 },
 
-  // ---- 4. Coins und Quests ----
-  { id: 'kill', branch: 'coins', name: 'Kopfgeld', desc: '+15% Coins pro Kill', base: 6, max: 20, stat: 'killCoins', per: 0.15 },
-  { id: 'inc', branch: 'coins', name: 'Wellenbonus', desc: '+15% Coins pro Welle', base: 8, max: 25, requires: ['kill'], stat: 'waveCoins', per: 0.15 },
-  { id: 'qst', branch: 'coins', name: 'Questbonus', desc: '+20% Quest-Bonus', base: 14, max: 10, requires: ['kill'], stat: 'questBonus', per: 0.2 },
-  { id: 'start', branch: 'coins', name: 'Meisterschaft', desc: '+10% Mastery', base: 12, max: 20, requires: ['inc'], stat: 'masteryGain', per: 0.1 },
-  { id: 'freep', branch: 'coins', name: 'Gratis-Packs', desc: '+4% Chance je gekauftem Pack auf ein Gratis-Pack', base: 40, max: 10, requires: ['qst', 'inc'], stat: 'freePack', per: 0.04 },
+  // ---- 4. Coins, Packs und Gebäude ----
+  { id: 'qinc', branch: 'coins', name: 'Einkommen', desc: '+1 Start-Coin im Shop', base: 25, max: 5, stat: 'startCoins', per: 1 },
+  { id: 'phit', branch: 'coins', name: 'Schnelles Öffnen', desc: 'Packs brauchen 1 Klick weniger', base: 15, max: 2, stat: 'packHits', per: 1 },
+  { id: 'mgain', branch: 'coins', name: 'Meisterschaft', desc: '+10% Mastery', base: 12, max: 20, requires: ['phit'], stat: 'masteryGain', per: 0.1 },
+  { id: 'b_tavern', branch: 'coins', hero: 'Gebäude', name: 'Taverne', desc: 'Baut eine Taverne: 1 Basic-Pack alle 20 Sek. auf dem Feld', base: 18, max: 1, stat: 'tavern', per: 1 },
+  { id: 'b_barracks', branch: 'coins', hero: 'Gebäude', name: 'Kaserne', desc: 'Stufe 1: 1 Advanced-Pack alle 25 Sek. Stufe 2: 22 Sek. und 10% Riesen-Held', base: 60, max: 2, requires: ['b_tavern'], stat: 'barracks', per: 1 },
+  { id: 'b_temple', branch: 'coins', hero: 'Gebäude', name: 'Tempel', desc: 'Stufe 1: 1 Magic-Pack alle 30 Sek. Stufe 2: +10% Foil-Chance', base: 160, max: 2, requires: ['b_barracks'], stat: 'temple', per: 1 },
+  { id: 'b_smith', branch: 'coins', hero: 'Gebäude', name: 'Schmiede', desc: 'Macht alle 40 Sek. aus einem zufälligen Pack ein Royal-Pack', base: 420, max: 1, requires: ['b_temple'], stat: 'smith', per: 1 },
 
   // ---- 5. Zauber und Shop ----
-  { id: 'disc', branch: 'spells', name: 'Händlerrabatt', desc: '-3% Packpreise', base: 10, max: 10, stat: 'packDiscount', per: 0.03 },
-  { id: 'rrl', branch: 'spells', name: 'Shop-Reroll', desc: '+1 Reroll pro Runde', base: 15, max: 5, requires: ['disc'], stat: 'rerolls', per: 1 },
   unlock('heal', 'Turmheilung', 12, undefined, 'spells'),
   unlock('frost', 'Frostzone', 30, ['u_heal'], 'spells'),
   unlock('shield', 'Schutzschild', 40, ['u_heal'], 'spells'),

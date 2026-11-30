@@ -8,18 +8,19 @@ import type { Enemy, RunState, Unit } from './state';
 const defOf = (u: Unit): HeroDef => (u.minion ? MINION : HEROES[u.id]);
 
 /** Held auf das Spielfeld setzen (Foil: +50% Werte). */
-export function addUnit(run: RunState, id: HeroId, foil: boolean, opts: { minion?: boolean; owner?: number; x?: number; y?: number } = {}): Unit {
+export function addUnit(run: RunState, id: HeroId, foil: boolean, opts: { minion?: boolean; owner?: number; x?: number; y?: number; giant?: boolean } = {}): Unit {
   const def = opts.minion ? MINION : HEROES[id];
   const a = run.rng() * Math.PI * 2, r = 46 + run.rng() * 40;
   const f = foil ? BALANCE.foilStatMult : 1;
   const lv = opts.minion ? 1 : heroLevelMult(run.meta, id);
-  const hp = def.hp * run.mods.heroHp * f * lv;
+  const gHp = opts.giant ? BALANCE.giantHp : 1, gDmg = opts.giant ? BALANCE.giantDmg : 1;
+  const hp = def.hp * run.mods.heroHp * f * lv * gHp;
   const u: Unit = {
     uid: run.nextUid++, id, minion: !!opts.minion, owner: opts.owner ?? 0,
     x: opts.x ?? TOWER.x + Math.cos(a) * r, y: opts.y ?? TOWER.y + Math.sin(a) * r * 0.8,
-    hp, maxHp: hp, dmg: def.dmg * run.mods.heroDmg * f * lv * (!opts.minion && id === 'pyromancer' ? run.mods.pyroDmg : 1), cd: run.rng() * 0.4, ability: 2 + run.rng() * 2,
+    hp, maxHp: hp, dmg: def.dmg * run.mods.heroDmg * f * lv * gDmg * (!opts.minion && id === 'pyromancer' ? run.mods.pyroDmg : 1), cd: run.rng() * 0.4, ability: 2 + run.rng() * 2,
     facing: 1, foil, buff: 1, atkAnim: 0, dead: false, life: opts.minion ? 16 : 0,
-    homeA: a, homeR: 52 + run.rng() * 44, stun: 0
+    homeA: a, homeR: 52 + run.rng() * 44, stun: 0, giant: !!opts.giant
   };
   run.units.push(u);
   run.events.push({ t: 'unitSpawn', unit: u });
