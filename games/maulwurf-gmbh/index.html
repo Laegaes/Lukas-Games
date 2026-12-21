@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maulwurf GmbH</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<!-- Titel -->
+<div id="title" class="screen on">
+  <div class="logo"><span class="hat">⛑️</span><h1>Maulwurf GmbH</h1><p>Grab dich bis zum Erdkern.</p></div>
+  <div class="menu">
+    <button id="btnPlay" class="big">Spielen</button>
+    <button id="btnNew">Neues Spiel</button>
+    <button id="btnOptT">Optionen</button>
+  </div>
+  <p class="foot">Maus bewegen = graben · Esc = Schicht beenden</p>
+</div>
+
+<!-- Graben -->
+<div id="hud" class="hud">
+  <div class="money"><b id="hTaler">0</b><span>Taler diese Schicht</span><small id="hKr"></small></div>
+  <div class="puste"><div class="bar"><i id="hPuste"></i></div><span id="hPusteT"></span></div>
+  <div class="depth"><b id="hDepth">0 m</b><span id="hLayer"></span></div>
+  <button id="btnEnd" class="small">Schicht beenden</button>
+  <div id="chain" class="chain"></div>
+  <div id="hint" class="hint"></div>
+</div>
+
+<!-- Firmen-Bildschirm (Upgrade-Baum) -->
+<div id="shop" class="screen">
+  <div class="topbar">
+    <div class="res"><span>💰 <b id="sTaler">0</b> Taler</span><span id="sKrBox">💎 <b id="sKr">0</b></span><span id="sAkBox">📈 <b id="sAk">0</b> Aktien</span><span id="sIdle" class="idle"></span></div>
+    <div class="tabs">
+      <button data-tab="tree" class="on">Firma</button>
+      <button data-tab="gems">Kristall-Laden</button>
+      <button data-tab="board">Börse</button>
+      <button data-tab="ach">Erfolge</button>
+      <button data-tab="opt">Optionen</button>
+    </div>
+  </div>
+  <div id="tabTree" class="tab on"><div id="tree" class="tree"><svg id="treeLines"></svg><div id="treeNodes"></div></div><div class="treehint">Ziehen zum Verschieben · Mausrad zum Zoomen</div></div>
+  <div id="tabGems" class="tab"><div class="panel"><h2>Kristall-Laden</h2><p class="sub">Kristalle findest du tief unten. Was du hier kaufst, bleibt auch nach dem Börsengang.</p><div id="gemList" class="cards"></div></div></div>
+  <div id="tabBoard" class="tab"><div class="panel"><h2>Börsengang</h2><div id="boardInfo"></div><div id="boardList" class="cards"></div></div></div>
+  <div id="tabAch" class="tab"><div class="panel"><h2>Erfolge</h2><p class="sub">Jeder Erfolg gibt +2 % Taler.</p><div id="achList" class="achs"></div></div></div>
+  <div id="tabOpt" class="tab"><div class="panel" id="optPanel"></div></div>
+  <div class="bottombar">
+    <div id="heartBox" class="heart"></div>
+    <button id="btnDig" class="big dig">⛏️ Graben!</button>
+    <div class="stats" id="miniStats"></div>
+  </div>
+  <div id="tip" class="tip"></div>
+</div>
+
+<div id="modal" class="modal"><div class="panel" id="modalBox"></div></div>
+<div id="toasts" class="toasts"></div>
+
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
