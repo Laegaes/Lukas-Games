@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wirtshaus-Rauferei</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="menu" class="screen on">
+  <div class="panel wide">
+    <h1>Wirtshaus-Rauferei</h1>
+    <p class="sub">Online-Gaudi für 2–8 Leute: Schubs alle anderen vom Stammtisch. Wer zuletzt noch oben steht, gewinnt die Runde.</p>
+    <div class="row name-row">
+      <label for="name">Dein Name</label>
+      <input id="name" maxlength="14" autocomplete="off" placeholder="z. B. Lukas">
+    </div>
+    <div id="heroes" class="heroes"></div>
+    <div class="actions">
+      <button id="btnHost" class="big">Raum erstellen</button>
+      <div class="join">
+        <input id="code" maxlength="4" autocomplete="off" placeholder="CODE" spellcheck="false">
+        <button id="btnJoin" class="big">Beitreten</button>
+      </div>
+      <button id="btnSolo">Üben gegen Bots</button>
+    </div>
+    <p id="status" class="status"></p>
+    <details class="help">
+      <summary>Steuerung und Regeln</summary>
+      <div class="cols">
+        <div>
+          <b>Tastatur und Maus</b>
+          <ul>
+            <li><kbd>W A S D</kbd> oder Pfeiltasten: laufen</li>
+            <li>Maus: zielen</li>
+            <li><kbd>Linksklick</kbd> oder <kbd>Leertaste</kbd>: Schubser</li>
+            <li><kbd>Rechtsklick</kbd> oder <kbd>Shift</kbd>: Rempler (Sprint nach vorn, rammt Gegner)</li>
+            <li><kbd>E</kbd> oder <kbd>Q</kbd>: Spezialattacke</li>
+            <li><kbd>Esc</kbd>: Menü</li>
+          </ul>
+          <b>Controller</b>
+          <ul><li>Linker Stick laufen, rechter Stick zielen, A Schubser, B Rempler, X oder RB Spezial</li></ul>
+        </div>
+        <div>
+          <b>Regeln</b>
+          <ul>
+            <li>Jeder Treffer erhöht deinen <b>Pegel</b>. Je höher der Pegel, desto weiter fliegst du.</li>
+            <li>Wer vom Tisch fällt, ist für die Runde raus. Der Letzte auf dem Tisch bekommt einen Punkt.</li>
+            <li>Nach 20 Sekunden bricht der Tischrand nach und nach weg.</li>
+            <li>Auf dem Tisch tauchen <b>Bier</b> (Pegel runter), <b>Brezeln</b> (schneller) und <b>Senf</b> (nächster Treffer extra stark) auf.</li>
+            <li>So spielt ihr online: Einer erstellt einen Raum und schickt den 4-stelligen Code herum. Alle anderen öffnen dieselbe Datei und treten mit dem Code bei.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div id="lobby" class="screen">
+  <div class="panel">
+    <h2>Raum <span id="lobbyCode" class="code"></span></h2>
+    <p class="sub" id="lobbyHint"></p>
+    <div id="lobbyList" class="plist"></div>
+    <div id="hostCtl" class="hostctl">
+      <button id="btnBot">+ Bot</button>
+      <label>Siege zum Gewinnen
+        <select id="toWin"><option>3</option><option selected>5</option><option>7</option><option>10</option></select>
+      </label>
+    </div>
+    <div class="pick"><span>Dein Held:</span><div id="lobbyHeroes" class="minihero"></div></div>
+    <div class="actions">
+      <button id="btnStart" class="big">Los geht's!</button>
+      <button id="btnLeave">Verlassen</button>
+    </div>
+    <p id="lobbyStatus" class="status"></p>
+  </div>
+</div>
+
+<div id="game" class="screen">
+  <canvas id="cv"></canvas>
+  <div id="score" class="hud score"></div>
+  <div id="feed" class="hud feed"></div>
+  <div id="top" class="hud top"></div>
+  <div id="banner" class="hud banner"></div>
+  <div id="spect" class="hud spect"></div>
+  <div id="abil" class="hud abil"></div>
+  <div id="result" class="overlay"></div>
+  <div id="pause" class="overlay">
+    <div class="panel">
+      <h2>Pause</h2>
+      <p class="sub">Das Spiel läuft für die anderen weiter.</p>
+      <label class="vol">Lautstärke <input id="vol" type="range" min="0" max="1" step="0.05"></label>
+      <div class="actions">
+        <button id="btnResume" class="big">Weiter</button>
+        <button id="btnQuit">Raum verlassen</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="lib/peerjs.min.js"></script>
+<script src="sim.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

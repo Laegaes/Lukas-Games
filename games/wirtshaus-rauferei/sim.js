@@ -1,15 +1,15 @@
 // Wirtshaus-Rauferei – Spielregeln und Physik ohne Grafik. Läuft beim Gastgeber (und in Node für Tests).
 const Sim = (() => {
   const HEROES = {
-    lukas: { name: 'Lukas', title: 'Der Bergwächter', color: '#e0382b', mass: 1.25, speed: 245,
-      special: { id: 'stoss', name: 'Hellebardenstoss', desc: 'Kurz ausholen, dann ein langer, sehr harter Stoss geradeaus.', cd: 5.5 } },
-    jan: { name: 'Jan', title: 'Der Braumönch', color: '#f2b21d', mass: 1.2, speed: 250,
+    wirtin: { name: 'Berta', title: 'Die Wirtin', color: '#e0382b', mass: 1.25, speed: 245,
+      special: { id: 'stoss', name: 'Nudelholz-Stoß', desc: 'Kurz ausholen, dann ein langer, sehr harter Stoß geradeaus.', cd: 5.5 } },
+    moench: { name: 'Ambrosius', title: 'Der Braumönch', color: '#f2b21d', mass: 1.2, speed: 250,
       special: { id: 'krug', name: 'Bierkrug-Wurf', desc: 'Wirft einen Krug. Trifft hart und hinterlässt eine rutschige Bierpfütze.', cd: 5 } },
-    felix: { name: 'Felix', title: 'Der Schelm', color: '#49c45e', mass: 0.85, speed: 290,
-      special: { id: 'blitz', name: 'Blitzsprung', desc: 'Springt ein Stück in Zielrichtung. Der nächste Schubser danach ist doppelt so stark.', cd: 4.5 } },
-    jason: { name: 'Jason', title: 'Der Runenweber', color: '#22cfc0', mass: 1.0, speed: 260,
-      special: { id: 'kaefer', name: 'Käferfalle', desc: 'Legt eine Falle. Wer hineintritt, ist kurz gelähmt (höchstens 2 Fallen).', cd: 4 } },
-    brian: { name: 'Brian', title: 'Der Büchsenjäger', color: '#f07a2a', mass: 1.15, speed: 250,
+    gaukler: { name: 'Fips', title: 'Der Gaukler', color: '#49c45e', mass: 1.0, speed: 290,
+      special: { id: 'blitz', name: 'Salto-Sprung', desc: 'Springt ein Stück in Zielrichtung. Der nächste Schubser danach ist doppelt so stark.', cd: 4.5 } },
+    rattenfaenger: { name: 'Rudi', title: 'Der Rattenfänger', color: '#22cfc0', mass: 1.05, speed: 260,
+      special: { id: 'kaefer', name: 'Mausefalle', desc: 'Legt eine Falle. Wer hineintritt, ist kurz gelähmt (höchstens 2 Fallen).', cd: 4 } },
+    kanonier: { name: 'Kuno', title: 'Der Kanonier', color: '#f07a2a', mass: 1.15, speed: 250,
       special: { id: 'buechse', name: 'Donnerbüchse', desc: 'Schrotladung im Kegel nach vorn, wirft alle weg – auch dich ein Stück zurück.', cd: 6 } },
   };
   const HERO_IDS = Object.keys(HEROES);
@@ -35,7 +35,7 @@ const Sim = (() => {
 
   function newPlayer(info, i) {
     return {
-      id: info.id, name: info.name, hero: HEROES[info.hero] ? info.hero : 'lukas', bot: !!info.bot,
+      id: info.id, name: info.name, hero: HEROES[info.hero] ? info.hero : 'wirtin', bot: !!info.bot,
       x: 0, y: 0, vx: 0, vy: 0, ax: 1, ay: 0, pegel: 0, alive: true, falling: 0,
       cdShove: 0, cdDash: 0, cdSpecial: 0, dashT: 0, dashHit: [], stunT: 0, hitT: 0, castT: 0, speedT: 0, powerT: 0, blitzT: 0,
       seen: { shove: 0, dash: 0, special: 0 }, lastHit: null, score: 0, kos: 0, slot: i,
@@ -255,7 +255,7 @@ const Sim = (() => {
         const o = s.players[id];
         if (id === tr.by || !o.alive || o.falling) continue;
         if (Math.hypot(o.x - tr.x, o.y - tr.y) < R + 18) {
-          o.stunT = 1.2; o.vx *= 0.2; o.vy *= 0.2; o.pegel = Math.min(PEGEL_MAX, o.pegel + 6);
+          o.stunT = 1.5; o.vx *= 0.2; o.vy *= 0.2; o.pegel = Math.min(PEGEL_MAX, o.pegel + 12);
           o.lastHit = { by: tr.by, t: s.t };
           tr.gone = true;
           emit(s, { k: 'trapped', id: o.id, by: tr.by, x: Math.round(tr.x), y: Math.round(tr.y) });

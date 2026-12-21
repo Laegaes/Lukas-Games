@@ -17,7 +17,7 @@ function run(s, secs, inputs = {}) { for (let i = 0; i < secs / DT; i++) Sim.ste
 
 // Schubser: trifft vorne, stösst weg, erhöht Pegel; Abklingzeit verhindert Dauerfeuer
 {
-  const s = Sim.newMatch([{ id: 'a', name: 'A', hero: 'lukas' }, { id: 'b', name: 'B', hero: 'felix' }]);
+  const s = Sim.newMatch([{ id: 'a', name: 'A', hero: 'wirtin' }, { id: 'b', name: 'B', hero: 'gaukler' }]);
   run(s, 3.1);
   Object.assign(s.players.a, { x: 0, y: 0, ax: 1, ay: 0 });
   Object.assign(s.players.b, { x: 60, y: 0, vx: 0, vy: 0 });
@@ -33,7 +33,7 @@ function run(s, secs, inputs = {}) { for (let i = 0; i < secs / DT; i++) Sim.ste
 // Höherer Pegel = weiterer Flug
 {
   const fly = (pegel) => {
-    const s = Sim.newMatch([{ id: 'a', name: 'A', hero: 'jason' }, { id: 'b', name: 'B', hero: 'jason' }]);
+    const s = Sim.newMatch([{ id: 'a', name: 'A', hero: 'rattenfaenger' }, { id: 'b', name: 'B', hero: 'rattenfaenger' }]);
     run(s, 3.1);
     Object.assign(s.players.a, { x: 0, y: 0, ax: 1, ay: 0 });
     Object.assign(s.players.b, { x: 60, y: 0, vx: 0, vy: 0, pegel });
@@ -45,7 +45,7 @@ function run(s, secs, inputs = {}) { for (let i = 0; i < secs / DT; i++) Sim.ste
 
 // Vom Tisch fallen: Runde endet, Sieger bekommt einen Punkt, nächste Runde startet
 {
-  const s = Sim.newMatch([{ id: 'a', name: 'A', hero: 'brian' }, { id: 'b', name: 'B', hero: 'jan' }], { toWin: 2 });
+  const s = Sim.newMatch([{ id: 'a', name: 'A', hero: 'kanonier' }, { id: 'b', name: 'B', hero: 'moench' }], { toWin: 2 });
   run(s, 3.1);
   Object.assign(s.players.b, { x: s.radius + 40, y: 0 });
   run(s, 1);
@@ -64,7 +64,7 @@ function run(s, secs, inputs = {}) { for (let i = 0; i < secs / DT; i++) Sim.ste
 
 // Jede Spezialattacke tut etwas
 for (const hero of Sim.HERO_IDS) {
-  const s = Sim.newMatch([{ id: 'a', name: 'A', hero }, { id: 'b', name: 'B', hero: 'lukas' }]);
+  const s = Sim.newMatch([{ id: 'a', name: 'A', hero }, { id: 'b', name: 'B', hero: 'wirtin' }]);
   run(s, 3.1);
   s.players.a.cdSpecial = 0;
   Object.assign(s.players.a, { x: -60, y: 0, ax: 1, ay: 0 });
