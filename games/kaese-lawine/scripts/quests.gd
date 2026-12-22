@@ -12,7 +12,8 @@ static var active: Array = []         # [{k, goal, p}]
 static var level := {}                # Zähler -> wie oft schon geschafft
 
 static func fill() -> void:
-	active = active.filter(func(q): return q is Dictionary and q.get("k", "") in LIST and q.has("goal") and q.has("p"))
+	active = active.filter(func(q): return q is Dictionary and q.get("k", "") in LIST and Farm._f(q.get("goal")) >= 1.0 and (q.get("p") is float or q.get("p") is int))
+	for k in level.keys(): level[k] = int(Farm._f(level[k]))
 	while active.size() > 3: active.pop_back()
 	while active.size() < 3:
 		var free: Array = LIST.keys().filter(func(k): return not active.any(func(q): return q.k == k))

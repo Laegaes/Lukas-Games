@@ -17,6 +17,8 @@ var panels := Panels.new()
 var roulette := Roulette.new()
 var party := Party.new()
 var riders := Riders.new()     # die KI-Fahrer
+var guide := Guide.new()
+var _feat_in := 1.0
 var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
 var _hold := 0.0
@@ -87,7 +89,7 @@ var _shove_cd := 0.0
 func _ready() -> void:
 	Profile.write = Profile.write and not bot
 	Profile.load_file()
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(Profile.volume, 0.0001)))
+	Settings.apply()
 	week = int((Time.get_unix_time_from_system() / 86400.0 + 3.0) / 7.0)   # Montag = neuer Berg
 	Maps.cur = Maps.cur if Net.on() else Profile.map
 	eco.pay = Maps.m().pay
@@ -99,6 +101,9 @@ func _ready() -> void:
 	add_child(track)
 	add_child(sfx)
 	sfx.muted = DisplayServer.get_name() == "headless"
+	Settings.wire(sfx)
+	guide.track = track
+	add_child(guide)
 	walker.track = track
 	walker.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_ON
 	walker.jumped.connect(func() -> void: sfx.play("whoosh", -6.0, 1.3))
@@ -114,10 +119,10 @@ func _ready() -> void:
 	hud.use.connect(interact)
 	hud.to_alm.connect(func() -> void: get_tree().reload_current_scene())
 	hud.dress.connect(open_wardrobe)
-	hud.volume.connect(func() -> void:
-		Profile.volume = 0.0 if Profile.volume > 0.7 else Profile.volume + 0.5
-		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(Profile.volume, 0.0001)))
-		Profile.save())
+	hud.feats.connect(open_panel.bind("feats"))
+	hud.options.connect(open_panel.bind("options"))
+	hud.go.connect(func() -> void:
+		if state == St.READY and charge > 0.2: launch(power()))
 	hud.friends.connect(open_panel.bind("friends"))
 	hud.shop.connect(open_panel.bind("shop"))
 	hud.add_child(wardrobe)
@@ -370,7 +375,7 @@ func _ready_roll() -> void:
 	hud.prompt("")
 	_thrown = false
 	hud.message("")
-	hud.hint("LEERTASTE drücken, wenn der Zeiger im GRÜNEN steht" if not hud.is_touch else "Tippen, wenn der Zeiger im GRÜNEN steht")
+	hud.hint("LEERTASTE, wenn der Zeiger im GRÜNEN steht" if not hud.is_touch else "LOS drücken, wenn der Zeiger im GRÜNEN steht")
 
 func _spawn(role: String, s: float, lat: float) -> Cheese:
 	var c := Cheese.new()
@@ -456,7 +461,7 @@ func launch(power: float) -> void:
 		var c := _spawn("extra", 4.0 + (i / 2) * 1.6, clampf(side * 1.9 * eco.radius(), -11.0, 11.0))
 		c.offset = clampf(side * 1.5, -6.0, 6.0)
 		c.linear_velocity = Vector3(0, 0, -v * randf_range(1.05, 1.2))
-	hud.hint("A / D lenken  ·  LEERTASTE hüpfen  ·  E loslassen und abspringen" if not hud.is_touch else "Links / rechts drücken zum Lenken")
+	hud.hint("A / D lenken  ·  LEERTASTE hüpfen" if not hud.is_touch else "Links / rechts drücken zum Lenken")
 
 func hop() -> void:
 	if state == St.ROLL and is_instance_valid(lead) and lead.hop():
@@ -628,6 +633,7 @@ func bail() -> void:
 	if state != St.ROLL or lead.s < 30.0 or lead.done:
 		return
 	var n := floorf(cargo * 0.7 * lead.s / Track.FINISH)
+	Feats.count("bail", 1)
 	lead.role = "helper"
 	lead.rausch = false
 	_give_mouse(lead, _mouse_mesh)
@@ -704,18 +710,24 @@ func _unhandled_input(e: InputEvent) -> void:
 				KEY_K: open_wardrobe()
 				KEY_F: open_panel("friends")
 				KEY_B: open_panel("shop")
+				KEY_J: open_panel("feats")
+				KEY_F11: Settings.toggle_full()
 				KEY_T: yodel()
 				KEY_R:
 					if state == St.WALK: walker.place(-4.5, 0.0)
 				KEY_ESCAPE:
 					if state == St.DRESS: wardrobe.close()
 					elif state == St.MENU: panels.close()
+					elif state == St.WALK: open_panel("options")
 				KEY_F3: hud.debug.visible = not hud.debug.visible
 	elif e is InputEventJoypadButton:
 		if e.button_index == JOY_BUTTON_A:
 			press = e.pressed
 			release = not e.pressed
 		elif e.button_index == JOY_BUTTON_X and e.pressed: interact()
+		elif e.button_index == JOY_BUTTON_Y and e.pressed: open_panel("shop")
+		elif e.button_index == JOY_BUTTON_START and e.pressed: open_panel("options")
+		elif e.button_index == JOY_BUTTON_B and e.pressed and state == St.MENU: panels.close()
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and state in [St.READY, St.RESULT]:
 		press = e.pressed
 		release = not e.pressed
@@ -736,8 +748,8 @@ func _look(d: Vector2) -> void:
 	if state == St.DRESS:
 		_dress_yaw += d.x * 0.012
 		return
-	yaw -= d.x * 0.005
-	pitch = clampf(pitch - d.y * 0.004, -1.2, 0.35)
+	yaw -= d.x * 0.005 * Profile.sens
+	pitch = clampf(pitch - d.y * 0.004 * Profile.sens, -1.2, 0.35)
 	_auto_cam = 2.0
 
 func _code(k: Key) -> void:
@@ -907,7 +919,11 @@ func _process(dt: float) -> void:
 	if _stars: _stars.position = cam.position
 	if _trail.emitting:
 		_trail.position = lead.get_global_transform_interpolated().origin + Vector3(0, -lead.r * 0.6, 0.5)
+	if state != St.WALK: guide.visible = false
 	hud.tick(self, sp)
+	if state == St.ROLL: Feats.count("tempo", sp * 3.6)
+	_feat_in -= real
+	if _feat_in <= 0.0 and not bot: _check_feats()
 	_farm_life(real)
 	if not bot:
 		_save_in -= real
@@ -915,6 +931,15 @@ func _process(dt: float) -> void:
 			_save_in = 15.0
 			Profile.save()
 	if _lamp.visible: _lamp.position = hero.position + Vector3(0, 5, -7)
+
+func _check_feats() -> void:
+	_feat_in = 1.0
+	var got := Feats.check()
+	if got.is_empty(): return
+	sfx.play("fanfare", -2.0)
+	if got.size() > 3: hud.toast("%d ERFOLGE auf einmal! Schau in die Erfolge" % got.size())
+	else:
+		for id: String in got: hud.toast("ERFOLG: %s   +%d Marken" % [Feats.LIST[id][0], Feats.LIST[id][4]])
 
 func _place_hero(dt: float) -> void:
 	match state:
@@ -1025,7 +1050,7 @@ func _camera(k: float) -> void:
 	cam.position = Vector3(lerpf(cam.position.x, want.x, k), lerpf(cam.position.y, want.y, k), lerpf(cam.position.z, want.z, minf(k * 2.2, 1.0)))
 	track.clear_view(cam.position)
 	cam.look_at(p + Vector3.UP if _thrown else track.world(s + 14.0, lerpf(0.0, p.x - Track.cx(s), 0.75), 1.0 + r * 0.5))
-	var sh := trauma * trauma
+	var sh := trauma * trauma if Profile.shake else 0.0
 	var t := Time.get_ticks_msec() * 0.03
 	cam.h_offset = sin(t * 1.7) * sh * 0.8
 	cam.v_offset = sin(t * 2.3) * sh * 0.6
@@ -1057,6 +1082,7 @@ func _wire_extras() -> void:
 		hud.mode(state)
 		walker.active = true)
 	panels.bought.connect(_farm_props)
+	panels.wiped.connect(func() -> void: get_tree().reload_current_scene())
 	panels.skin_changed.connect(func() -> void:
 		for m in _pile_up: m.material_override = Skins.material(Profile.skin)
 		if is_instance_valid(lead): lead.visual.material_override = Skins.material(Profile.skin, shiny)
@@ -1145,7 +1171,12 @@ func open_panel(id: String) -> void:
 	hud.prompt("")
 	match id:
 		"slot": panels.open_slot()
-		"shop": panels.open_shop()
+		"shop":
+			var at: String = Guide.step().at
+			if at.begins_with("shop:"): panels.shop_tab = at.trim_prefix("shop:")
+			panels.open_shop()
+		"feats": panels.open_feats()
+		"options": panels.open_options()
 		"maps": panels.open_maps()
 		"friends": panels.open_friends()
 
@@ -1165,6 +1196,7 @@ func open_roulette() -> void:
 
 func quest(k: String, n: float) -> void:
 	if bot: return
+	Feats.count(k, n)
 	for d in Quests.count(k, n):
 		hud.toast("AUFTRAG ERLEDIGT: %s   +%d Marken, +1 Shiny" % d)
 		sfx.play("fanfare", -2.0)

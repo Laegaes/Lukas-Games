@@ -10,12 +10,17 @@ signal map_chosen(i: int)
 signal host_asked
 signal join_asked(code: String)
 signal leave_asked
+signal building_bought(id: String)
+signal wiped
 
 const CELL := 118.0
 const STOP := 40
 
 var page := ""
 var shop_tab := "stall"
+var amount := 1               # Kaufmenge: 1, 10 oder 0 = Max
+var feat_tab := "feats"
+var pad := false              # Gamepad in der Hand: Knöpfe bekommen einen Rahmen
 var pulling := false
 var last := {}
 var _box: VBoxContainer
@@ -29,6 +34,14 @@ var _status: Label
 var _name: LineEdit
 var _tw: Tween
 var _cell := 0
+var _cards: Array = []        # Shop: {id, emp, b, ...}
+var _list: ScrollContainer
+var _tabs := {}
+var _chain: Array = []
+var _amounts: Array = []
+var _gold: Button
+var _row_buys := 0            # Käufe in Folge: der Kling wird höher
+var _row_t := 0.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -42,17 +55,18 @@ func _begin(title: String, id: String, w := 940.0) -> void:
 	page = id
 	visible = true
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Hud.style(Color(0.1, 0.09, 0.13, 0.94), 20))
+	p.add_theme_stylebox_override("panel", Hud.style(Color(0.1, 0.09, 0.13, 0.96), 14))
 	add_child(p)
 	p.set_anchors_preset(PRESET_VCENTER_WIDE)
 	p.anchor_left = 0.5
 	p.anchor_right = 0.5
 	p.anchor_top = 0.0
 	p.anchor_bottom = 1.0
+	w = minf(w, get_viewport_rect().size.x - 24.0)
 	p.offset_left = -w / 2
 	p.offset_right = w / 2
-	p.offset_top = 18
-	p.offset_bottom = -18
+	p.offset_top = 10
+	p.offset_bottom = -10
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 10)
 	p.add_child(_box)
@@ -67,6 +81,28 @@ func _begin(title: String, id: String, w := 940.0) -> void:
 	var x := Hud.button("Fertig", 18, Vector2(110, 44), Color("3f8f46"))
 	x.pressed.connect(close)
 	h.add_child(x)
+	_focus.call_deferred()
+
+## Gamepad: erst beim ersten Knopfdruck bekommen die Knöpfe einen Rahmen
+func _input(e: InputEvent) -> void:
+	if not visible: return
+	if e is InputEventJoypadButton and not pad:
+		pad = true
+		_focus()
+	elif e is InputEventMouseButton or e is InputEventScreenTouch: pad = false
+
+func _focus() -> void:
+	if not pad or not visible: return
+	var sb := Hud.style(Color.TRANSPARENT, 8)
+	sb.draw_center = false
+	sb.set_border_width_all(4)
+	sb.border_color = Color("fff2a0")
+	var first: Control = null
+	for b in find_children("*", "Button", true, false) + find_children("*", "HSlider", true, false):
+		b.focus_mode = FOCUS_ALL
+		if b is Button: b.add_theme_stylebox_override("focus", sb)
+		if first == null and not (b is Button and b.text == "Fertig"): first = b
+	if first and get_viewport().gui_get_focus_owner() == null: first.grab_focus()
 
 func close() -> void:
 	if pulling or not visible:
@@ -251,80 +287,408 @@ func _refresh_slot() -> void:
 		b.add_child(l)
 		_grid.add_child(b)
 
-# --- Käserei: dauerhafte Upgrades ----------------------------------------
+# --- Shop ----------------------------------------------------------------
 
 func open_shop() -> void:
-	_begin("Shop", "shop")
-	_info = Hud.text("", 18, Color("d8d4e4"))
-	_box.add_child(_info)
+	if shop_tab != "imperium" and not shop_tab in Farm.TABS: shop_tab = "stall"
+	_begin("Shop", "shop", 980.0)
+	_cards.clear()
+	_tabs.clear()
+	_chain.clear()
+	_amounts.clear()
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
+	tabs.add_theme_constant_override("separation", 6)
 	_box.add_child(tabs)
-	for t: String in Farm.TABS:
-		var b := Hud.button(Farm.TABS[t], 21, Vector2(0, 50), Color("d98a1e") if t == shop_tab else Color("3a3d4d"))
+	var all := Farm.TABS.duplicate()
+	all["imperium"] = "Imperium"
+	for t: String in all:
+		var b := Hud.button(all[t], 20, Vector2(0, 48), Color("d98a1e") if t == shop_tab else Color("3a3d4d"))
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		b.pressed.connect(func() -> void:
 			shop_tab = t
 			open_shop())
+		var l := Hud.text("", 16, Color.WHITE)
+		l.add_theme_stylebox_override("normal", Hud.style(Color("d8362a"), 4))
+		b.add_child(l)
+		l.set_anchors_preset(PRESET_TOP_RIGHT)
+		l.offset_left = -30
+		l.offset_right = -4
+		l.offset_top = 4
+		l.offset_bottom = 30
+		_tabs[t] = l
 		tabs.add_child(b)
-	for id: String in Farm.LIST:
-		if Farm.LIST[id].tab != shop_tab: continue
-		var b := Hud.button("", 18, Vector2(0, 72), Color("3f8f46"))
-		b.set_meta("id", id)
+	_box.add_child(_flow_row())
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_box.add_child(row)
+	_info = Hud.text("", 17, Color("d8d4e4"))
+	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(_info)
+	for a in [[1, "x1"], [10, "x10"], [0, "Max"]]:
+		var b := Hud.button(a[1], 19, Vector2(68, 44), Color("3a3d4d"))
 		b.pressed.connect(func() -> void:
-			var ok := Farm.buy(id)
-			sound.emit("cash" if ok else "quak", 1.0)
-			if ok: bought.emit()
+			amount = a[0]
+			sound.emit("coin", 1.0)
 			_refresh_shop())
-		for part in [["name", HORIZONTAL_ALIGNMENT_LEFT, 20], ["cost", HORIZONTAL_ALIGNMENT_RIGHT, 22]]:
-			var l := Hud.text("", part[2], Color.WHITE)
-			l.name = part[0]
-			l.horizontal_alignment = part[1]
-			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			b.add_child(l)
-			l.set_anchors_preset(PRESET_FULL_RECT)
-			l.offset_left = 16
-			l.offset_right = -16
-		_box.add_child(b)
-	var gap := Control.new()
-	gap.size_flags_vertical = SIZE_EXPAND_FILL
-	_box.add_child(gap)
-	var p := Hud.button("", 18, Vector2(0, 60), Color("b0801a"))
+		b.set_meta("amount", a[0])
+		row.add_child(b)
+		_amounts.append(b)
+	_list = ScrollContainer.new()
+	_list.size_flags_vertical = SIZE_EXPAND_FILL
+	_list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_list.follow_focus = true
+	_box.add_child(_list)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 7)
+	_list.add_child(v)
+	_gold = null
+	if shop_tab == "imperium":
+		var later := 0
+		for id: String in Empire.LIST:
+			if not Empire.unlocked(id): later += 1
+			if later <= 3 or Empire.unlocked(id): v.add_child(_card(id, true))
+		if later > 3: v.add_child(Hud.text("... und %d weitere Bauplätze. Noch streng geheim." % (later - 3), 17, Color("b9b4c8")))
+	else:
+		for id: String in Farm.LIST:
+			if Farm.LIST[id].tab == shop_tab: v.add_child(_card(id, false))
+		v.add_child(_gold_button())
+	_refresh_shop()
+
+## Die ganze Kette auf einen Blick: Milch > Käse > KI-Fahrer > Taler, der Engpass ist orange
+func _flow_row() -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	for x in ["milk", "cheese", "helper", "coin"]:
+		var p := PanelContainer.new()
+		p.size_flags_horizontal = SIZE_EXPAND_FILL
+		p.mouse_filter = MOUSE_FILTER_IGNORE
+		h.add_child(p)
+		var r := HBoxContainer.new()
+		r.alignment = BoxContainer.ALIGNMENT_CENTER
+		p.add_child(r)
+		r.add_child(Icon.make(x, 24))
+		_chain.append([p, _bit(r, 16, Color.WHITE)])
+	return h
+
+func _card(id: String, emp: bool) -> Button:
+	var b := Hud.button("", 18, Vector2(0, 84), Color("35513a"))
+	b.mouse_filter = MOUSE_FILTER_PASS           # Wischen scrollt die Liste
+	b.set_meta("id", id)
+	var tile := ColorRect.new()
+	tile.color = Color(1, 1, 1, 0.1)
+	tile.mouse_filter = MOUSE_FILTER_IGNORE
+	tile.position = Vector2(8, 8)
+	tile.size = Vector2(68, 68)
+	b.add_child(tile)
+	var ic := Icon.make(id, 56)
+	ic.position = Vector2(14, 14)
+	b.add_child(ic)
+	var c := {"id": id, "emp": emp, "b": b, "icon": ic}
+	var top := HBoxContainer.new()               # Name, Stufe, Tipp
+	top.add_theme_constant_override("separation", 12)
+	var mid := HBoxContainer.new()               # jetzt > danach
+	mid.add_theme_constant_override("separation", 8)
+	for h: HBoxContainer in [top, mid]:
+		h.mouse_filter = MOUSE_FILTER_IGNORE
+		b.add_child(h)
+		h.set_anchors_preset(PRESET_TOP_WIDE)
+		h.offset_left = 88
+		h.offset_right = -218
+	top.offset_top = 7
+	mid.offset_top = 33 if emp else 42
+	c.name = _bit(top, 21, Color.WHITE)
+	c.lvl = _bit(top, 16, Color("c9d8ff"))
+	c.tip = _bit(top, 15, Color("ffd83d"))
+	c.now = _bit(mid, 18, Color("dcd8e6"))
+	c.sign = _bit(mid, 18, Color("ffb347"))
+	c.next = _bit(mid, 19, Color("8dff9a"))
+	if emp:
+		var j := Hud.text(Empire.LIST[id].joke, 14, Color("b9b4c8"))
+		j.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		j.clip_text = true
+		b.add_child(j)
+		j.set_anchors_preset(PRESET_TOP_WIDE)
+		j.offset_left = 88
+		j.offset_right = -218
+		j.offset_top = 59
+	for x in [["cost", 22, 14], ["wait", 15, 47]]:
+		var l := Hud.text("", x[1], Color.WHITE)
+		b.add_child(l)
+		l.set_anchors_preset(PRESET_TOP_RIGHT)
+		l.offset_left = -212
+		l.offset_right = -10
+		l.offset_top = x[2]
+		c[x[0]] = l
+	b.pressed.connect(_buy.bind(c))
+	_cards.append(c)
+	return b
+
+func _bit(h: HBoxContainer, size: int, col: Color) -> Label:
+	var l := Hud.text("", size, col)
+	l.size_flags_vertical = SIZE_SHRINK_CENTER
+	h.add_child(l)
+	return l
+
+func _buy(c: Dictionary) -> void:
+	var n := Calc.buy(c.emp, c.id, amount)
+	if n < 1:
+		sound.emit("quak", 1.0)
+		return
+	Feats.count("buys", n)
+	_row_buys = mini(_row_buys + 1, 12) if _row_t > 0.0 else 0
+	_row_t = 1.5
+	sound.emit("cash", 1.0 + 0.06 * _row_buys)
+	if c.emp: sound.emit("thud", 0.8)
+	_cheer(c, n)
+	bought.emit()
+	if c.emp: building_bought.emit(c.id)
+	_refresh_shop()
+
+## Aufblitzen, hüpfendes Bild und "+3" zum Mitfreuen
+func _cheer(c: Dictionary, n: int) -> void:
+	var b: Button = c.b
+	b.modulate = Color(1.8, 1.8, 1.3)
+	b.create_tween().tween_property(b, "modulate", Color.WHITE, 0.35)
+	var ic: Icon = c.icon
+	ic.scale = Vector2.ONE * 1.45
+	ic.create_tween().tween_property(ic, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	var l := Hud.text("+%d" % n, 34, Color("ffe26b"))
+	l.add_theme_color_override("font_outline_color", Color(0.12, 0.09, 0.06))
+	l.add_theme_constant_override("outline_size", 10)
+	l.top_level = true
+	b.add_child(l)
+	l.position = b.global_position + Vector2(36, 4)
+	var t := l.create_tween()
+	t.tween_property(l, "position:y", l.position.y - 46.0, 0.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	t.parallel().tween_property(l, "modulate:a", 0.0, 0.25).set_delay(0.4)
+	t.tween_callback(l.queue_free)
+	var now := Calc.lvl(c.emp, c.id)
+	if now / 10 > (now - n) / 10 or (c.emp and now == n):       # jede 10. Stufe und jedes neue Gebäude wird gefeiert
+		_confetti(Color("ffd23a"))
+		sound.emit("fanfare", 1.0)
+
+func _gold_button() -> Button:
+	var p := Hud.button("", 17, Vector2(0, 56), Color("b0801a"))
+	p.mouse_filter = MOUSE_FILTER_PASS
 	p.set_meta("id", "gold")
-	var sure := [false]
+	p.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	p.pressed.connect(func() -> void:
-		if not sure[0]:
-			sure[0] = true
-			p.text = "Wirklich? Taler, Lager und Upgrades gehen auf null. Nochmal klicken zum Reifen."
+		if not p.has_meta("sure"):
+			p.set_meta("sure", true)
+			p.text = "Wirklich? Taler, Lager und Upgrades gehen auf null, Gebäude bleiben. Nochmal klicken."
 			return
 		sound.emit("fanfare", 1.0)
 		Farm.prestige()
 		bought.emit()
 		open_shop()
 		_confetti(Color("ffd23a")))
-	_box.add_child(p)
-	_refresh_shop()
+	_gold = p
+	return p
 
 func _refresh_shop() -> void:
-	_info.text = {"stall": "Mehr Milch. Mit Robotern melkt sich die Kuh von allein.", "kueche": "Mehr und teurerer Käse. Mäuse rühren von allein.", "fahrt": "Für deine eigenen Fahrten ins Tal.", "ki": "Fahren den Käse ohne dich ins Tal, auch wenn das Spiel zu ist (bis 8 Stunden)."}[shop_tab]
-	for b in _box.get_children():
-		if not b.has_meta("id"): continue
-		var id: String = b.get_meta("id")
-		if id == "gold":
-			b.disabled = Farm.ripe() < 1
-			b.text = "REIFEKELLER: neu anfangen für +%d goldene Laibe (jeder +5 %% auf Milch und Preis, Gebäude bleiben, du hast %d)" % [Farm.ripe(), Farm.gold] if Farm.ripe() else "REIFEKELLER: ab %s verkauften Käsen (bisher %s)" % [Economy.fmt(Farm.GOLD_BASE), Economy.fmt(Farm.run)]
-		else:
-			b.get_node("name").text = "%s   Stufe %d\n%s" % [Farm.LIST[id].name, Farm.level(id), Farm.effect(id)]
+	_info.text = {"stall": "Mehr Milch. Mit Robotern melkt sich die Kuh von allein.", "kueche": "Mehr und teurerer Käse. Mäuse rühren von allein.", "fahrt": "Für deine eigenen Fahrten ins Tal.", "ki": "Liefern ohne dich, auch wenn das Spiel zu ist (bis 8 Stunden).",
+		"imperium": "Gebäude verstärken alles und bleiben für immer."}.get(shop_tab, "")
+	for b: Button in _amounts:
+		for st in ["normal", "hover"]: b.add_theme_stylebox_override(st, Hud.style(Color("d98a1e") if b.get_meta("amount") == amount else Color("3a3d4d"), 8))
+	if _gold != null and not _gold.has_meta("sure"):
+		_gold.disabled = Farm.ripe() < 1
+		_gold.text = "REIFEKELLER: neu anfangen für +%d goldene Laibe (jeder +5 %% auf Milch und Preis, Gebäude bleiben, du hast %d)" % [Farm.ripe(), Farm.gold] if Farm.ripe() else "REIFEKELLER: ab %s verkauften Käsen (bisher %s)" % [Economy.fmt(Farm.GOLD_BASE), Economy.fmt(Farm.run)]
 	_process(0.0)
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	_row_t -= dt
 	if page != "shop": return
-	_have.text = "%s Taler   " % Economy.fmt(Farm.bank)
-	for b in _box.get_children():
-		if b.has_meta("id") and b.get_meta("id") != "gold":
-			var id: String = b.get_meta("id")
-			b.disabled = not Farm.can_buy(id)
-			b.get_node("cost").text = "MAX" if Farm.maxed(id) else Economy.fmt(Farm.cost(id)) + " Taler"
+	var inc := Calc.income()
+	_have.text = "%s Taler   +%s/s   " % [Economy.fmt(Farm.bank), Farm.num(inc)] if inc > 0.0 else "%s Taler   " % Economy.fmt(Farm.bank)
+	for t: String in _tabs:
+		var n := Calc.ready(t)
+		_tabs[t].visible = n > 0
+		_tabs[t].text = str(n)
+	var f := Calc.flow()
+	var jam: int = Calc.jam()[2]
+	for i in 4:
+		_chain[i][1].text = ["Milch für %s Käse/s", "macht %s Käse/s", "fährt %s Käse/s", "bringt %s Taler/s"][i] % Farm.num(f[i] if i < 3 else inc)
+		if not _chain[i][0].has_meta("on") or _chain[i][0].get_meta("on") != (i == jam):
+			_chain[i][0].set_meta("on", i == jam)
+			_chain[i][0].add_theme_stylebox_override("panel", Hud.style(Color("a8541a") if i == jam else Color("26242f"), 6))
+	var tip := Calc.tip()
+	for c in _cards: _show_card(c, tip)
+
+func _show_card(c: Dictionary, tip: String) -> void:
+	var emp: bool = c.emp
+	var id: String = c.id
+	var o := Calc.offer(emp, id, amount)
+	var n := Calc.lvl(emp, id)
+	var open := Calc.open(emp, id)
+	var can: bool = open and o[0] > 0 and Farm.bank >= o[1]
+	var d: Dictionary = Empire.LIST[id] if emp else Farm.LIST[id]
+	c.b.disabled = not can
+	c.icon.dim = not open
+	c.name.text = d.name
+	c.lvl.text = "" if not open else "noch nicht gebaut" if emp and n == 0 else "Stufe %d" % n
+	c.tip.text = "TIPP" if id == tip and not emp else ""
+	var e := Calc.effect(emp, id, o[0])
+	c.now.text = e[0] if open else "Geheimer Bauplatz"
+	c.sign.text = ">" if open and e[1] != "" else ""
+	c.next.text = e[1] if open else ""
+	if not open:
+		c.cost.text = "ab %s Käse" % Economy.fmt(d.unlock)
+		c.wait.text = "noch %s verkaufen" % Economy.fmt(ceilf(d.unlock - Farm.sold))
+	elif o[0] < 1:
+		c.cost.text = "MAX"
+		c.wait.text = "voll ausgebaut"
+	else:
+		c.cost.text = Economy.fmt(o[1]) + " Taler"
+		c.wait.text = ("KAUFEN" if o[0] == 1 else "KAUFEN  +%d" % o[0]) if can else Calc.wait(o[1])
+	c.cost.modulate = Color("ffe26b") if can else Color(1, 1, 1, 0.65)
+
+# --- Erfolge und Statistik -------------------------------------------------
+
+func open_feats() -> void:
+	_begin("Erfolge" if feat_tab == "feats" else "Statistik", "feats")
+	_have.text = "%d / %d geschafft   " % [Profile.feats.size(), Feats.LIST.size()]
+	var tabs := HBoxContainer.new()
+	_box.add_child(tabs)
+	for t in [["feats", "Erfolge"], ["stats", "Statistik"]]:
+		var b := Hud.button(t[1], 20, Vector2(0, 48), Color("d98a1e") if t[0] == feat_tab else Color("3a3d4d"))
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		b.pressed.connect(func() -> void:
+			feat_tab = t[0]
+			open_feats())
+		tabs.add_child(b)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_box.add_child(sc)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.size_flags_horizontal = SIZE_EXPAND_FILL
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 8)
+	sc.add_child(g)
+	if feat_tab == "stats":
+		for x in Feats.PAGE:
+			var h := HBoxContainer.new()
+			_plate(g, Color("26242f")).add_child(h)
+			var a := _bit(h, 19, Color("d8d4e4"))
+			a.text = x[0]
+			a.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			a.size_flags_horizontal = SIZE_EXPAND_FILL
+			_bit(h, 21, Color("ffe26b")).text = Feats.show(x[1])
+		return
+	var part := func(id: String) -> float: return -1.0 if Profile.feats.has(id) else minf(Feats.value(Feats.LIST[id][2]) / Feats.LIST[id][3], 1.0)
+	var ids: Array = Feats.LIST.keys()
+	ids.sort_custom(func(a, b): return part.call(a) > part.call(b))      # fast Geschafftes zuerst, Fertiges ans Ende
+	for id: String in ids:
+		var f: Array = Feats.LIST[id]
+		var done: bool = Profile.feats.has(id)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		_plate(g, Color("4a3f1c") if done else Color("26242f")).add_child(h)
+		h.add_child(Icon.make("trophy" if done else "lock", 44))
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = SIZE_EXPAND_FILL
+		v.add_theme_constant_override("separation", 1)
+		h.add_child(v)
+		var third := "geschafft" if done else "%s / %s     +%d Marken" % [Economy.fmt(minf(Feats.value(f[2]), f[3])), Economy.fmt(f[3]), f[4]]
+		for x in [[f[0], 19, Color("ffe26b") if done else Color.WHITE], [f[1], 15, Color("c9c4d6")], [third, 15, Color("8dff9a") if done else Color("9fe8ff")]]:
+			var l := Hud.text(x[0], x[1], x[2])
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			v.add_child(l)
+
+func _plate(g: Control, col: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Hud.style(col, 9))
+	p.size_flags_horizontal = SIZE_EXPAND_FILL
+	p.mouse_filter = MOUSE_FILTER_PASS
+	g.add_child(p)
+	return p
+
+# --- Einstellungen ---------------------------------------------------------
+
+func open_options() -> void:
+	_begin("Einstellungen", "options", 760.0)
+	for x in [["Alles laut", "volume", 0.0, 1.0], ["Musik", "vol_music", 0.0, 1.0], ["Effekte", "vol_fx", 0.0, 1.0], ["Kamera-Tempo", "sens", 0.3, 2.5]]:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 14)
+		_box.add_child(h)
+		var l := Hud.text(x[0], 21, Color.WHITE)
+		l.custom_minimum_size.x = 170
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		h.add_child(l)
+		var s := HSlider.new()
+		s.name = x[1]
+		s.min_value = x[2]
+		s.max_value = x[3]
+		s.step = 0.05
+		s.value = {"volume": Profile.volume, "vol_music": Profile.vol_music, "vol_fx": Profile.vol_fx, "sens": Profile.sens}[x[1]]
+		s.focus_mode = FOCUS_NONE
+		s.custom_minimum_size.y = 46
+		s.size_flags_horizontal = SIZE_EXPAND_FILL
+		for part in [["slider", Color(0, 0, 0, 0.6)], ["grabber_area", Color("d98a1e")], ["grabber_area_highlight", Color("f0a838")]]:
+			s.add_theme_stylebox_override(part[0], Hud.style(part[1], 6))
+		h.add_child(s)
+		var n := Hud.text("%d %%" % roundi(s.value * 100), 20, Color("ffe26b"))
+		n.custom_minimum_size.x = 76
+		h.add_child(n)
+		s.value_changed.connect(func(v: float) -> void:
+			match x[1]:
+				"volume": Profile.volume = v
+				"vol_music": Profile.vol_music = v
+				"vol_fx": Profile.vol_fx = v
+				"sens": Profile.sens = v
+			n.text = "%d %%" % roundi(v * 100)
+			Settings.apply())
+		s.drag_ended.connect(func(_c: bool) -> void:
+			if x[1] in ["volume", "vol_fx"]: sound.emit("coin", 1.0)
+			Profile.save())
+	_switch("Kamera-Wackeln", func(): return Profile.shake, func() -> void: Profile.shake = not Profile.shake)
+	_switch("Vollbild (F11)", Settings.full, Settings.toggle_full)
+	var gap := Control.new()
+	gap.size_flags_vertical = SIZE_EXPAND_FILL
+	_box.add_child(gap)
+	var step := [0]
+	var w := Hud.button("Spielstand löschen", 20, Vector2(0, 54), Color("a03a34"))
+	w.name = "wipe"
+	w.pressed.connect(func() -> void:
+		step[0] += 1
+		sound.emit("quak", 1.0)
+		if step[0] == 1: w.text = "Wirklich? Kühe, Käse, Imperium: alles futsch!"
+		elif step[0] == 2: w.text = "Ganz, ganz sicher? Das geht nie wieder zurück!"
+		else:
+			Profile.wipe()
+			visible = false
+			page = ""
+			wiped.emit())
+	_box.add_child(w)
+	if not OS.has_feature("web"):
+		var q := Hud.button("Speichern und beenden", 20, Vector2(0, 54), Color("3a3d4d"))
+		q.pressed.connect(func() -> void:
+			Profile.save()
+			get_tree().quit())
+		_box.add_child(q)
+
+func _switch(t: String, on: Callable, flip: Callable) -> void:
+	var h := HBoxContainer.new()
+	_box.add_child(h)
+	var l := Hud.text(t, 21, Color.WHITE)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.size_flags_horizontal = SIZE_EXPAND_FILL
+	h.add_child(l)
+	var b := Hud.button("", 20, Vector2(110, 46), Color("3a3d4d"))
+	var look := func() -> void:
+		b.text = "AN" if on.call() else "AUS"
+		for st in ["normal", "hover"]: b.add_theme_stylebox_override(st, Hud.style(Color("3f8f46") if on.call() else Color("5a5563"), 8))
+	b.pressed.connect(func() -> void:
+		flip.call()
+		sound.emit("coin", 1.0)
+		look.call()
+		Profile.save())
+	look.call()
+	h.add_child(b)
 
 # --- Bergkarte -----------------------------------------------------------
 
@@ -334,7 +698,7 @@ func open_maps() -> void:
 	for i in Maps.LIST.size():
 		var m: Dictionary = Maps.LIST[i]
 		var open := Maps.open(i)
-		var b := Hud.button("", 18, Vector2(0, 112), Color(m.g1).darkened(0.35) if open else Color("2a2a32"))
+		var b := Hud.button("", 18, Vector2(0, 104), Color(m.g1).darkened(0.35) if open else Color("2a2a32"))
 		b.size_flags_vertical = SIZE_EXPAND_FILL
 		b.disabled = not open
 		if i == Maps.cur:
@@ -363,6 +727,8 @@ func open_friends() -> void:
 	_box.add_child(Hud.text("Dein Name", 18, Color("9fe8ff")))
 	_name = _field(Profile.pname, "Name", 14)
 	_name.text_changed.connect(func(_t: String) -> void: _store_name())
+	for l in _box.get_children():
+		if l is Label: l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status = Hud.text("", 22, Color("ffe26b"))
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if Net.on():
@@ -389,6 +755,7 @@ func open_friends() -> void:
 		_box.add_child(j)
 	_box.add_child(_status)
 	_box.add_child(Hud.text("Zusammen rollen bringt +25 % Geld, wenn ihr nah beieinander seid. Käserausch ist ansteckend!\nDie Verbindung läuft direkt zwischen euren Geräten. Spiel nur mit Leuten, die du kennst.", 15, Color("b9b4c8")))
+	(_box.get_child(-1) as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func status(t: String) -> void:
 	if _status != null and is_instance_valid(_status): _status.text = t
