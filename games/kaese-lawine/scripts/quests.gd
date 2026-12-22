@@ -8,7 +8,8 @@ const LIST := {
 	"sold": ["Bring %s Käse ins Tal", 30, 2.2], "gate": ["Rolle durch %s Werttore", 8, 1.4], "perfect": ["Schaffe %s perfekte Starts", 3, 1.4], "rausch": ["Hol dir %s Mal Käserausch", 4, 1.5],
 	"flight": ["Mach %s weite Sprünge", 8, 1.4], "combo": ["Erreiche eine %ser-Kombo", 40, 1.25], "crash": ["Stürze %s Mal spektakulär", 3, 1.3], "casino": ["Gewinne %s Mal beim Roulette", 1, 1.5], "score": ["Verdiene %s Taler in einer Fahrt", 150, 3.0], "milk": ["Melke %s Mal von Hand", 80, 1.4], "cook": ["Rühre %s Mal im Kessel", 20, 1.4],
 	"pour": ["Leere %s Eimer in den Kessel", 5, 1.3], "press": ["Zieh %s Mal am Presshebel", 30, 1.4], "carry": ["Trag %s Laibe zur Rampe", 8, 1.6],
-	"auto": ["Kauf eine neue Maschine", 1, 1.0], "line": ["Bau noch eine Fertigungsstraße", 1, 1.0]}
+	"auto": ["Bau eine neue Maschine", 1, 1.0], "line": ["Bau noch eine Fabrikhalle", 1, 1.0],
+	"hand": ["Kauf %s Handverbesserungen", 3, 1.25], "bau": ["Stell %s Maschinen oder Gebäude hin", 2, 1.2], "up": ["Bau %s Mal etwas aus", 3, 1.3], "move": ["Verschieb %s Dinge mit dem Bauhammer", 2, 1.0]}
 const HAND := {"milk": "robo", "pour": "leitung", "cook": "senn", "press": "presse", "carry": "band"}      # Handgriff -> Maschine
 const BEST := ["combo", "score"]     # Bestwert statt Summe
 static var active: Array = []         # [{k, goal, p}]
@@ -17,9 +18,13 @@ static var level := {}                # Zähler -> wie oft schon geschafft
 ## Geht der Auftrag gerade überhaupt? Handgriffe nur, solange keine Maschine sie macht
 static func fits(k: String) -> bool:
 	match k:
-		"auto": return Calc.next() != ""
+		"auto": return Farm.has("hammer") and Calc.next() != ""
+		"hand": return Farm.LIST.keys().any(func(id): return Calc.hand(id) and not Farm.maxed(id))
+		"bau": return (Farm.AUTO + Empire.LIST.keys()).any(func(id): return Calc.puts(id) and Bau.locked(id) == "")
+		"up": return Farm.has("hammer") and Bau.items.any(func(i): return Bau.src(i.k) in ["farm", "empire"] and i.k not in ["linien", "kuh"] and not Bau.maxed(i.k))
+		"move": return Farm.has("hammer") and not level.has(k)      # nur einmal: Hin und Her kostet nichts
 		"casino": return Roulette.open_yet()
-		"line": return Calc.next() == "" and not Farm.maxed("linien")
+		"line": return Farm.has("hammer") and Farm.open("linien") and not Farm.maxed("linien")
 		"pour", "press", "carry": return not Farm.has(HAND[k]) and Farm._f(Profile.stats.get(k)) > 0.0      # erst, wenn man es schon kennt
 	return k not in HAND or not Farm.has(HAND[k])
 

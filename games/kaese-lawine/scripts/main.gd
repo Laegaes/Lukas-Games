@@ -25,13 +25,15 @@ var works := Works.new()       # Maschinen und Fließbänder
 var hof := Hof.new()           # Besuch, Bauschild, Begrüßung
 var dinge := Hofdinge.new()    # Hütte, Stationen, Shop, Deko
 var bauen := Bauen.new()       # Bauhammer: hinstellen, verschieben, verkaufen
+var geschichte := Geschichte.new()   # Szenen, Post, Ziel, Käsefest
 var _new_building := ""
+var _glide := 1.0             # < 1: die Kamera fährt weich in den Baumodus oder heraus
+var _glide_from := Transform3D()
 var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
 var _bot_t := 0.0
 var _cows: Array[Kuh] = []
 const MOST_COWS := 23
-const ROBO_COW := Vector3.ZERO      # Platz der Kuh im Melkroboter, kommt aus Works.KUH
 var _props_key := []          # Stand des Hofs beim letzten _farm_props()
 var _leben: Hofleben
 var _pile_up: MultiMeshInstance3D       # Käselager auf dem Hof, 21 Laibe in einem Zug gezeichnet
@@ -70,6 +72,7 @@ var _thrown := false
 var _spin := 0.0
 var _drag := false
 var _auto_cam := 0.0
+var _intro := 0.0             # ganz am Anfang: erst Blick auf den Shop, dann Schwenk zur Kuh. Wer sich rührt, übernimmt
 var _idle := 0.0
 var _konami := 0
 var _near: Dictionary = {}
@@ -78,6 +81,7 @@ var _rained := false
 var _timed := false
 var _mouse_mesh: ArrayMesh
 var _dress_yaw := 0.0
+var _dress := Transform3D.IDENTITY     # Anprobe vor dem Schrank, siehe Hofdinge
 var _step := 0
 var _trail: CPUParticles3D
 var shiny := false            # dieser Laib glitzert
@@ -118,10 +122,12 @@ func _ready() -> void:
 	eco.pay = Maps.m().pay
 	while _step < Farm.STEPS.size() and Farm.sold >= Farm.STEPS[_step][1]: _step += 1
 	Quests.fill()
+	Bau.sync()                    # neues Spiel: Hütte, Kessel und Rampe stehen von Anfang an auch im Spielstand
 	PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, Maps.m().grav)
 	_world()
 	track.setup(week)
 	track.zoned.connect(_on_zone)
+	track.dorf.funken.connect(func(p: Vector3, c: Color) -> void: burst(p, c, 34, "stern", 3.0))
 	add_child(track)
 	add_child(sfx)
 	sfx.muted = DisplayServer.get_name() == "headless"
@@ -164,6 +170,7 @@ func _ready() -> void:
 		if state == St.READY and charge > 0.2: launch(power()))
 	hud.friends.connect(open_panel.bind("friends"))
 	hud.shop.connect(open_panel.bind("shop"))
+	hud.bau.connect(open_build)
 	hud.add_child(wardrobe)
 	hud.add_child(panels)
 	_wire_extras()
@@ -201,17 +208,22 @@ func _ready() -> void:
 	add_child(bauen)
 	bauen.closed.connect(func() -> void:
 		if state != St.BAU: return
+		glide()
+		touch.clear()
+		_drag = false
 		state = St.WALK
 		hud.mode(state)
 		walker.active = true
 		_auto_cam = 2.0
 		works.parade())
+	geschichte.setup(self)
+	add_child(geschichte)
 	_start_walk()
 	_place_hero(1.0)
 	_camera(1.0)
 	var warm := Vorwaermen.new()
 	cam.add_child(warm)
-	warm.setup([Meshes.mat(), Meshes.mat("wind"), Teile.puls(), Skins.material(""), Skins.material("", true), Tiere.herde(), works._mat, works._loaf_mat, Effekte.stoff("wolke")])
+	warm.setup([Meshes.mat(), track.dorf._mat, Meshes.mat("wind"), Teile.puls(), Skins.material(""), Skins.material("", true), Tiere.herde(), works._mat, works._loaf_mat, Effekte.stoff("wolke")])
 	if not bot:
 		var away := Time.get_unix_time_from_system() - Farm.stamp if Farm.stamp > 0.0 else 0.0
 		var got := Farm.offline(Time.get_unix_time_from_system())
@@ -290,7 +302,6 @@ func _to_alm() -> void:
 	sfx.music_pitch = 1.0
 	sfx.music("alm")
 	track.relay(week * 1000 + Profile.rounds)
-	for m in track.stations: m.visible = true
 	empire.visible = true
 	works.visible = true
 	dinge.visible = true
@@ -309,6 +320,7 @@ func _to_alm() -> void:
 	walker.face = Vector3.FORWARD
 	walker.active = true
 	yaw = 0.55 if Farm.sold < 1.0 else 0.0      # beim ersten Mal schaut man gleich zur Kuh
+	if Farm.sold < 1.0 and Profile.rounds == 0 and not bot: _intro = 4.0
 	pitch = -0.28
 	if Farm.sold >= Farm.GOAL and not Farm.won: _win()
 
@@ -320,10 +332,20 @@ func _spot(k: String) -> Vector3:
 	var p := Bau.point(k)
 	return track.world(p.x, p.y)
 
-## Baumodus öffnen. k = gleich dieses Ding hinstellen (Kühe gehen auch ohne Hammer), "" = umsehen
+## Bauhammer: ohne k das Baumenü, sonst gleich dieses Ding hinstellen (Kühe gehen auch ohne Hammer)
 func open_build(k := "") -> void:
+	if k == "":
+		if Farm.has("hammer"): open_panel("bau")
+	else: start_build(k)
+
+## In den Baumodus: k hinstellen, "" = umsehen und umbauen
+func start_build(k: String) -> void:
 	if state not in [St.WALK, St.MENU] or not Farm.has("hammer") and k != "kuh": return
 	if state == St.MENU: panels.close()
+	if state != St.WALK: return            # der Käsomat dreht noch
+	glide()
+	touch.clear()
+	_drag = false
 	state = St.BAU
 	hud.mode(state)
 	walker.active = false
@@ -332,10 +354,17 @@ func open_build(k := "") -> void:
 	if k == "": bauen.look()
 	else: bauen.start(k)
 
+func glide() -> void:
+	_glide = 0.0
+	_glide_from = cam.global_transform
+
 func _find_near() -> void:
 	var p := walker.position
 	_near = {}
 	_cow = null
+	if geschichte.fesselt():               # E und Leertaste blättern gerade im Gespräch
+		hud.prompt("")
+		return
 	var all: Array = [
 		{"pos": _spot("schrank"), "r": 3.0, "text": "Kleiderschrank öffnen", "go": open_wardrobe},
 		{"pos": _spot("automat"), "r": 3.0, "text": "Käsomat: Skin ziehen (%d Shiny)" % Profile.shinies, "go": open_panel.bind("slot")},
@@ -369,12 +398,16 @@ func interact() -> void:
 		if _near.has("rep"): hand.tap(_near.rep)
 		elif hand.rest <= 0.0: (_near.go as Callable).call()
 
-## Vor einem Gebäude gedrückt: eine Stufe drauf
+## Vor einem Gebäude gedrückt: ausbauen, oder hinstellen, wenn es noch nicht steht
 func build(id: String) -> void:
 	if empire.scene_t > 1.6: return            # erst zu Ende hämmern
-	if Bau.up(Bau.first(id).get("uid", -1)):
+	var i := Bau.first(id)
+	if not i.is_empty() and Bau.up(i.uid):
+		quest("up", 1)
 		empire.built(id)
 		trauma = 0.5
+	elif i.is_empty() and Bau.can_buy(id): open_build(id)
+	elif Bau.locked(id) != "": hud.talk("Baustellen-Beat", Bau.locked(id) + ". Vorschrift ist Vorschrift.")
 	else:
 		hud.talk("Baustellen-Beat", Empire.LIST[id].joke if Empire.maxed(id) else "Da fehlen noch %s Taler. Ich warte. Bezahlte Pause." % Farm.num(Empire.cost(id) - Farm.bank))
 
@@ -384,7 +417,8 @@ func open_wardrobe() -> void:
 	state = St.DRESS
 	hud.mode(state)
 	walker.active = false
-	walker.place(7.5, -1.5)
+	_dress = dinge.anprobe()
+	walker.place(-_dress.origin.z, _dress.origin.x - Track.cx(-_dress.origin.z))
 	_dress_yaw = 0.0
 	hud.title(false)
 	hud.prompt("")
@@ -411,7 +445,6 @@ func start_round() -> void:
 	hud.title(false)
 	hud.prompt("")
 	if is_instance_valid(lead): _remove(lead)
-	for m in track.stations: m.visible = false
 	empire.visible = false
 	works.visible = false
 	dinge.visible = false
@@ -693,6 +726,7 @@ func _on_finish(c: Cheese) -> void:
 			sfx.play("fanfare")
 		elif ride != "" and ride != "rennen": v *= _ride_value()
 		_deliver(cargo, v)
+		track.dorf.ankunft()
 		fx.konfetti(track.world(Track.FINISH + 10.0, c.lat, 1.0))
 		var tw := create_tween()                # die Marktleute werfen auch noch welches
 		for i in 4: tw.tween_callback(func() -> void: burst(track.world(636.0 + (i / 2) * 13.0, -12.0 if i % 2 else 12.0, 3.0), Color(Effekte.BUNT[i]), 26, "konfetti", 1.3)).set_delay(0.35)
@@ -763,13 +797,13 @@ func bail() -> void:
 	_end_roll("Losgelassen! Die Maus rettet %s Käse" % Economy.fmt(n))
 
 func _stack() -> void:            # der Käseberg im Tal wächst mit
-	if _pile >= 160:
+	if _pile >= 44:           # eine Lage, dahinter soll man das Dorf sehen
 		return
 	var laib := Meshes.cheese(eco.sort_def(), -1)
 	var mat := Skins.material(Profile.skin)
 	var mi: MultiMeshInstance3D = _berge.get([laib, mat])
 	if mi == null:
-		mi = Meshes.many(laib, 160)
+		mi = Meshes.many(laib, 44)
 		mi.material_override = mat
 		add_child(mi)
 		_berge[[laib, mat]] = mi
@@ -791,17 +825,24 @@ func _win() -> void:
 	hero.position = track.world(643.0, 0.0)
 	hero.rotation = Vector3(0, PI, 0)
 	hero.pose = "dance"
-	for i in 120: _stack()
+	while _pile < 44: _stack()       # eine Lage, dahinter soll man das Fest sehen
+	track.dorf.ankunft()          # Käsefest
 	sfx.play("fanfare", 2.0)
 	sfx.play("jodel")
 	hud.mode(state)
-	hud.win()
-	secrets.cow_rain(func() -> Vector3: return hero.position)
+	geschichte.fest(func() -> void:
+		hud.win()
+		sfx.play("jodel")
+		secrets.cow_rain(func() -> Vector3: return hero.position))
 
 # --- Eingabe --------------------------------------------------------------
 
 func _unhandled_input(e: InputEvent) -> void:
 	_idle = 0.0 if not e is InputEventMouseMotion else _idle
+	if state == St.BAU:
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11: Settings.toggle_full()
+		else: bauen.event(e)
+		return
 	if e is InputEventScreenTouch:
 		hud.set_touch()
 		if e.pressed: touch[e.index] = {"start": e.position, "pos": e.position}
@@ -850,6 +891,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			release = not e.pressed
 		elif e.button_index == JOY_BUTTON_X and e.pressed: interact()
 		elif e.button_index == JOY_BUTTON_Y and e.pressed: open_panel("shop")
+		elif e.button_index == JOY_BUTTON_DPAD_UP and e.pressed: open_build()
 		elif e.button_index == JOY_BUTTON_START and e.pressed: open_panel("options")
 		elif e.button_index == JOY_BUTTON_B and e.pressed: _back()
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and state in [St.READY, St.RESULT]:
@@ -870,6 +912,7 @@ func _back() -> void:
 		St.DRESS: wardrobe.close()
 		St.MENU: panels.close()
 		St.CASINO: roulette.leave()
+		St.BAU: bauen.back()
 		St.END: hud.to_alm.emit()
 
 func _press_jump() -> void:
@@ -877,6 +920,10 @@ func _press_jump() -> void:
 	else: hop()
 
 func _look(d: Vector2) -> void:
+	if _intro > 0.0:
+		_intro = 0.0
+		pitch = -0.28
+		zoom = 5.6
 	if state == St.DRESS:
 		_dress_yaw += d.x * 0.012
 		return
@@ -1072,6 +1119,9 @@ func _process(dt: float) -> void:
 			m.global_transform = Transform3D(Basis(Vector3.UP, atan2(-c.dir.x, -c.dir.z)).scaled(Vector3.ONE * Looks.MAUS), c.get_global_transform_interpolated().origin + c.up * c.r)
 	track.held = lead.s if state == St.ROLL and is_instance_valid(lead) else INF
 	_camera(minf(real * 7.0, 1.0))
+	if _glide < 1.0:
+		_glide = minf(_glide + real / 0.9, 1.0)
+		cam.transform = _glide_from.interpolate_with(cam.transform, smoothstep(0.0, 1.0, _glide))
 	var sp := lead.linear_velocity.length() if is_instance_valid(lead) and state in [St.ROLL, St.RESULT] and not _thrown else 0.0
 	sfx.set_wind(sp)
 	sfx.set_roll(sp if sp > 0.0 and lead.grounded else 0.0, lead.r if is_instance_valid(lead) else 1.0)
@@ -1126,8 +1176,8 @@ func _place_hero(dt: float) -> void:
 			elif _idle > 25.0: hero.pose = "sleep"
 			else: hero.pose = "dance" if secrets.disco_t > 0.0 else "idle"
 		St.DRESS:
-			hero.position = track.world(7.5, -1.5)
-			hero.rotation = Vector3(0, PI - 0.35 + _dress_yaw, 0)
+			hero.position = _dress.origin
+			hero.rotation = Vector3(0, _dress.basis.get_euler().y + PI - 0.35 + _dress_yaw, 0)
 			if hero.pose != "dance": hero.pose = "idle"
 		St.CASINO:
 			hero.position = roulette.ball_pos + Vector3.UP * roulette.ball_r * 0.97
@@ -1135,7 +1185,8 @@ func _place_hero(dt: float) -> void:
 			hero.lean = 0.0
 			hero.speed = 20.0
 			hero.pose = "ride" if roulette.spinning else ("dance" if roulette.won else ("lie" if roulette.stake <= 0.0 else "wave"))
-		St.MENU:
+		St.MENU, St.BAU:
+			hero.position = walker.position      # beim Bauen kann man beiseite gestellt werden
 			hero.pose = "idle"
 			hero.speed = 0.0
 		St.READY:
@@ -1168,6 +1219,13 @@ func _camera(k: float) -> void:
 				cam.look_at(view[1])
 				return
 			p = hero.position + Vector3(0, 1.5, 0)
+			if _intro > 0.0:
+				if not hud._title.visible: _intro -= get_process_delta_time()
+				var u := smoothstep(1.8, 0.0, _intro)
+				yaw = lerpf(-0.9, 0.55, u)
+				pitch = lerpf(-0.05, -0.28, u)
+				zoom = lerpf(3.3, 5.6, u)
+				if hero.speed > 0.5 or hand.pose() != "": _look(Vector2.ZERO)
 			_auto_cam -= get_process_delta_time()
 			if _auto_cam < 0.0 and hero.speed > 2.0:
 				var want_yaw := atan2(-walker.face.x, -walker.face.z)
@@ -1184,11 +1242,15 @@ func _camera(k: float) -> void:
 			return
 		St.DRESS:
 			p = hero.position
-			cam.position = cam.position.lerp(p + Vector3(-1.0, 1.5, 3.9), k)
-			cam.look_at(cam.position + Vector3(0.0, -0.1, -1.0))
+			cam.position = cam.position.lerp(p + _dress.basis * Vector3(-1.0, 1.5, 3.9), k)
+			cam.look_at(cam.position + _dress.basis * Vector3(0.0, -0.1, -1.0))
 			cam.fov = lerpf(cam.fov, 52.0, k)
 			return
-		St.MENU, St.BAU:
+		St.MENU:
+			return
+		St.BAU:
+			bauen.camera(cam, k)
+			track.clear_view(cam.position)
 			return
 		St.CASINO:
 			var mid := Roulette.PLACE
@@ -1273,6 +1335,7 @@ func _wire_extras() -> void:
 	panels.wiped.connect(func() -> void:
 		save_now()                    # sonst holt die zweite Kopie im Browser den alten Stand zurück
 		get_tree().reload_current_scene())
+	panels.build_asked.connect(start_build)
 	panels.building_bought.connect(func(id: String) -> void: _new_building = id)   # gebaut wird, sobald der Shop zu ist
 	panels.skin_changed.connect(func() -> void:
 		_pile_up.material_override = Skins.material(Profile.skin)
@@ -1367,8 +1430,11 @@ func open_panel(id: String) -> void:
 	match id:
 		"slot": panels.open_slot()
 		"shop":
-			if Guide.tab() != "": panels.shop_tab = Guide.tab()
+			if Guide.tab() in Farm.TABS: panels.shop_tab = Guide.tab()
 			panels.open_shop()
+		"bau":
+			if Guide.tab() in Farm.BUILD: panels.bau_tab = Guide.tab()
+			panels.open_bau()
 		"feats": panels.open_feats()
 		"options": panels.open_options()
 		"maps": panels.open_maps()
@@ -1547,7 +1613,7 @@ func _farm_props() -> void:
 	var want := {0: Handwork.lay("cow") * Transform3D(Handwork.COW)}      # die Melkkuh
 	for i: Dictionary in Bau.all("kuh"): want[i.uid] = Bau.xf(i) * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 0.38))
 	for i: Dictionary in Bau.all("robo"):                                 # in jedem Roboter steht eine Kuh von ihm
-		if want.size() < MOST_COWS: want[i.uid] = Bau.xf(i) * Transform3D(Basis.IDENTITY, ROBO_COW)
+		if want.size() < MOST_COWS: want[i.uid] = Bau.xf(i) * Works.KUH
 	var had := {}
 	for m in _cows:
 		if want.has(m.get_meta("uid")) and m.rasse == Farm.level("rasse"): had[m.get_meta("uid")] = m
@@ -1561,6 +1627,7 @@ func _farm_props() -> void:
 			m.baue(_cows.size(), Farm.level("rasse"))
 			add_child(m)
 		m.transform = Handwork.ground(track, want[uid], Vector2(0.4, 1.1))
+		m.position.y += want[uid].origin.y + (Handwork.sunk("cow") if uid == 0 else -60.0 if uid == Bau.lifted else 0.0)
 		_cows.append(m)
 	if _pile_up == null:
 		_pile_up = Meshes.many(null, 21)
@@ -1570,7 +1637,7 @@ func _farm_props() -> void:
 		add_child(_pile_up)
 	_pile_up.multimesh.mesh = Meshes.cheese(eco.sort_def(), -1)
 	_pile_up.material_override = Skins.material(Profile.skin)
-	_pile_up.transform = Handwork.ground(track, Handwork.lay("pile"), Vector2(2.2, 1.1))
+	_pile_up.transform = Handwork.ground(track, Handwork.lay("pile"), Vector2(2.2, 1.1)).translated(Vector3.UP * Handwork.sunk("pile"))
 
 func _props_now() -> Array: return [Bau.rev, Farm.level("kuh"), Farm.level("robo"), Farm.level("rasse"), Farm.level("sort"), Farm.level("presse"), Farm.level("helper")]
 

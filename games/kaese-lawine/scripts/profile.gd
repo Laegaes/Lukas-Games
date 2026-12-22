@@ -36,6 +36,7 @@ static var map := 0
 static var pname: String = ["Gouda-Gustl", "Brie-Gitte", "Emmen-Tim", "Rolf Rolle", "Camem-Bert", "Raclett-Anne"].pick_random()
 static var stats := {}        # Zähler für Erfolge und Statistik, siehe Feats
 static var feats := {}        # Erfolg -> true
+static var story := {}        # gesehene Szenen und Briefe, siehe Geschichte
 static var vol_music := 1.0
 static var vol_fx := 1.0
 static var sens := 1.0        # Kamera-Empfindlichkeit
@@ -75,6 +76,7 @@ static func read(d: Dictionary) -> void:
 	if d.get("feats") is Dictionary:
 		for k in d.feats:
 			if k in Feats.LIST: feats[k] = true
+	story = Geschichte.lesen(d.get("story"))
 	owned = d.get("owned", {}) if d.get("owned") is Dictionary else {}
 	chars = d.get("chars", {}) if d.get("chars") is Dictionary else {}
 	secrets = d.get("secrets", {}) if d.get("secrets") is Dictionary else {}
@@ -120,7 +122,7 @@ static func data() -> Dictionary:
 	return {"version": 2, "marks": marks, "best": best, "rounds": rounds, "volume": volume, "owned": owned, "chars": chars, "secrets": secrets, "look": look, "farm": Farm.data(),
 		"shinies": shinies, "skins": skins, "skin": skin, "since_epic": since_epic, "since_legend": since_legend, "since_shiny": since_shiny, "map": map, "pname": pname,
 		"quests": Quests.active, "quest_level": Quests.level,
-		"empire": Empire.data(), "stats": stats, "feats": feats, "vol_music": vol_music, "vol_fx": vol_fx, "sens": sens, "shake": shake, "grafik": grafik}
+		"empire": Empire.data(), "stats": stats, "feats": feats, "story": story, "vol_music": vol_music, "vol_fx": vol_fx, "sens": sens, "shake": shake, "grafik": grafik}
 
 static func save() -> void:
 	if not write:

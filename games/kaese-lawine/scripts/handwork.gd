@@ -60,7 +60,6 @@ var _blade := Vector3.ZERO
 var _shaft := Vector3.UP
 var _fire: MeshInstance3D
 var _steam: CPUParticles3D
-var _met := {}
 var _held: Node3D             # hängt an der Hand
 var _load: Array[MeshInstance3D] = []
 var _drops: CPUParticles3D
@@ -106,6 +105,13 @@ static func _beside(i: Dictionary) -> Transform3D:
 		var q := Bau.corners(Vector2(2.8, 1.1), p.x, p.z, i.r + turn)
 		if not Bau.items.any(func(o: Dictionary) -> bool: return o.uid != i.uid and o.k != "weg" and Bau.shown(o) and Bau.hit(q, Bau.corners(Bau.size(o.k, o.get("s", "")), o.x, o.z, o.r))): return Transform3D(Bau.xf(i).basis * out, p)
 	return Transform3D(Bau.xf(i).basis, Bau.front(i, 0.7))
+
+## Hat der Bauhammer die Station gerade in der Hand, versinkt alles, was dazugehört. Die Vorschau zeigt sie dann.
+static func sunk(id: String) -> float:
+	if Bau.lifted < 0: return 0.0
+	var k: String = {"cow": "melkplatz", "kettle": "kessel_hand", "press": "presse_hand", "table": "presse_hand", "can": "robo"}.get(id, "rampe")
+	if k == "presse_hand" and Farm.has("presse"): k = "presse"
+	return -60.0 if Bau.first(k).get("uid", -2) == Bau.lifted else 0.0
 
 ## Die Station als (s, quer)
 static func spot(id: String) -> Vector2:
@@ -194,7 +200,7 @@ func spots() -> Array:
 
 func pos(id: String, up := 0.0) -> Vector3:
 	var p := spot(id)
-	return g.track.world(p.x, p.y, up)
+	return g.track.world(p.x, p.y, up + sunk(id))
 
 ## Taste gedrückt: Zug anfangen, oder im grünen Bereich den nächsten anhängen
 func tap(where: String) -> void:
@@ -450,6 +456,7 @@ func _arrange() -> void:
 	_press_node.transform = ground(g.track, lay("press"))
 	_pallet.transform = ground(g.track, lay("table"))
 	_can.transform = ground(g.track, lay("can"))
+	for q: Array in [[_ramp, "ramp"], [_rost, "pile"], [_press_node, "press"], [_pallet, "table"], [_can, "can"]]: q[0].position.y += sunk(q[1])
 	_fire.position = pos("kettle", 0.12)
 	_steam.position = pos("kettle", 1.75)
 	_stool_at = _home(Vector3(1.35, 0.03, 1.75))
@@ -458,7 +465,7 @@ func _arrange() -> void:
 ## Ein Punkt im Unterstand
 func _home(p: Vector3) -> Vector3:
 	var o := lay("cow") * p
-	return g.track.world(-o.z, o.x, p.y)
+	return g.track.world(-o.z, o.x, p.y + sunk("cow"))
 
 ## Der Hebel, um d Meter verlängert: Griff und Kugel rücken nach außen, die Stange streckt sich
 static func _longer(d: float) -> ArrayMesh:
@@ -652,13 +659,6 @@ func _process(dt: float) -> void:
 	if not _raw.is_empty() and _raw[0].visible:      # der erste liegt unter der Platte
 		_raw[0].position = Vector3(0, 0.67 + (_plate_y - 0.82) * 0.5, 0)
 		_raw[0].scale = Vector3(0.6 * clampf((_plate_y - 0.72) / 0.8, 0.35, 1.2), 0.6, 0.6)
-	# Schrank, Käsomat und Bergkarte hüpfen kurz, wenn man zu ihnen kommt
-	for i in 3:
-		var st: MeshInstance3D = g.track.stations[i]
-		var close: bool = on and g.walker.position.distance_to(st.position) < 2.9
-		if close and not _met.get(i, false):
-			st.create_tween().tween_property(st, "scale", Vector3.ONE, 0.7).from(Vector3(1.08, 0.88, 1.08)).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-		_met[i] = close
 	# Schweiss
 	_drops.emitting = on and _sweat > 0.55
 	_drops.position = hero.position + Vector3.UP * (1.9 + hero.raise if hero.pose != "milk" else 1.6)

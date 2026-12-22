@@ -53,6 +53,8 @@ func run() -> bool:
 	# Kleine Käufe
 	Farm.bank = 0.0
 	Farm.lv.leitung = 1
+	Farm.lv.hammer = 1
+	Feats.count("move", 1)
 	ok(Calc.snack().is_empty(), "ohne Geld kein Vorschlag")
 	Farm.bank = Farm.cost("kuh")
 	ok(Calc.snack().size() == 2 and Calc.snack()[1] in Farm.TABS and Guide.step().text.contains(Calc.snack()[0]) and not Guide.step().at.begins_with("shop") and Guide.tab() == Calc.snack()[1], Guide.step().text.replace("\n", " / "))
@@ -77,7 +79,9 @@ func run() -> bool:
 	await wait(20)
 	g.hud.title(false)
 	g.hof.wait_in = 0.0
-	await wait(60)
+	await wait(5)
+	ok(g.yaw < -0.5, "ganz am Anfang: Blick auf den Shop")
+	await wait(255)
 	ok(g.hof.kind == "" and not g.hof._sign.visible and g.yaw > 0.3, "vor dem ersten Verkauf: kein Besuch, kein Schild, Blick zur Kuh")
 	Farm.stock = 1.0
 	g.start_round()
@@ -98,14 +102,14 @@ func run() -> bool:
 	g.interact()
 	await wait(3)
 	ok(g.panels.page != "", "Schild öffnet den Shop")
-	Farm.bank = Farm.cost("kuh")
-	g.panels.jump_to("kuh")
+	Farm.bank = Farm.cost("griff")
+	g.panels.jump_to("griff")
 	var pops: int = g.find_children("*", "Label3D", false, false).size()
 	for c in g.panels._cards:
-		if c.id == "kuh": c.b.pressed.emit()
+		if c.id == "griff": c.b.pressed.emit()
 	g.panels.close()
 	await wait(20)
-	ok(Farm.level("kuh") == 1 and g.find_children("*", "Label3D", false, false).size() > pops, "Kauf zeigt sich an der Kuh")
+	ok(Farm.level("griff") == 1 and g.find_children("*", "Label3D", false, false).size() > pops, "Kauf zeigt sich an der Kuh")
 	g.panels.closed.emit()
 	ok(g.hof._had == Farm.lv, "und nur einmal")
 

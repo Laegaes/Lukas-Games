@@ -2,10 +2,11 @@
 Einmalig: `python3 -m venv v && v/bin/pip install bpy==5.3.1`. Danach `v/bin/python tools/blender/<datei>.py`, das Ergebnis liegt in `models/`.
 `kit.py` ist der gemeinsame Werkzeugkasten. Im Spiel: `Models.mesh("name")` oder `Models.scene("name", ["stehen"])`.
 Tiere und Roboter: `tiere.py [name]`, im Spiel über `Tiere` (scripts/tiere.gd) und `shaders/tier.gdshader`.
-`hof.py` baut Hütte, Stall, Stationen und Hof-Deko, `natur.py` Bäume, Felsen, Blumen, Wolken und Bergketten, beide mit `weltkit.py`. Nur einzelne Modelle: `hof.py kessel presse`.
+`hof.py` baut Hütte, Stall, Stationen und Hof-Deko, `natur.py` Bäume, Felsen, Blumen, Wolken und Bergketten, `shop.py` den Shop, die KI-Startrampe, den Bauhammer und die Pflasterplatte, alle mit `weltkit.py`. Nur einzelne Modelle: `hof.py kessel presse`.
 Pink (ff00ff) und Türkis (00ffff) sind Platzhalter, `Meshes.tinted()` färbt sie je Berg um.
 
 Abfahrt: `kaese.py` (Laib, angebissene Stufen, Stapel-Fassung), `strecke.py` (alle Strecken-Extras, Markt, Zielbogen), `gefaehrte.py` (Anbau je Fahrt-Art), `teilchen.py` (Splitter, Flammen, Konfetti). Gemeinsames in `fahrt_kit.py`.
+Dorf am Ziel: `dorf.py` baut alle Teile von Unterkäsingen, `scripts/dorf.gd` stellt sie auf und färbt sie je Haus, Berg und Kapitel.
 Jede Datei baut ein Sammel-glb. Im Spiel: `Teile.raw("strecke", "traktor")`. In den `.import`-Dateien sind LOD und Schattennetze aus, weil die Netze beim Laden zusammengelegt werden.
 
 ## Menschen (`figur.py` → `models/figur.glb`)

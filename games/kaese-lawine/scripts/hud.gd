@@ -8,6 +8,7 @@ signal use
 signal dress
 signal friends
 signal shop
+signal bau
 signal feats
 signal options
 signal go                     # Käse anschieben, wenn der Zeiger stimmt
@@ -58,6 +59,8 @@ var _prog: ProgressBar
 var _bar: Control
 var _needle: ColorRect
 var _shop_btn: Button
+var _bau_btn: Button          # erst mit dem Bauhammer
+var _bau_badge: Label
 var _goal: Label
 var _goal_bar: ProgressBar
 var _jump: Tap
@@ -72,7 +75,7 @@ var _toast_box: PanelContainer
 var _rate: Label
 var _chips := {}              # Eimer, Kessel, Rohkäse ...: nur sichtbar, was gerade zählt
 var _chip_row: HFlowContainer
-var _auto: HBoxContainer
+var _auto: HBoxContainer      # Kette der Maschinen, vorher der Weg zum Bauhammer
 var _auto_text: Label
 var _pips: Array = []
 var _load: ProgressBar
@@ -252,10 +255,10 @@ func _extra() -> void:
 		l.reparent(_title)
 	_menu = HBoxContainer.new()
 	_menu.add_theme_constant_override("separation", 8)
-	_place(_menu, Control.PRESET_TOP_RIGHT, Rect2(-494, 12, 482, 70))
+	_place(_menu, Control.PRESET_TOP_RIGHT, Rect2(-592, 12, 580, 70))
 	_menu.alignment = BoxContainer.ALIGNMENT_END
-	for m in [["SHOP", "B", "shop", shop], ["Kleidung", "K", "shirt", dress], ["Erfolge", "J", "trophy", feats], ["Freunde", "F", "friends", friends], ["Optionen", "ESC", "gear", options]]:
-		var bt := button("", 15, Vector2(90, 70), Color(0.1, 0.1, 0.15, 0.7) if m[2] != "shop" else Color("d98a1e"))
+	for m in [["BAUEN", "H", "hammer", bau], ["SHOP", "B", "shop", shop], ["Kleidung", "K", "shirt", dress], ["Erfolge", "J", "trophy", feats], ["Freunde", "F", "friends", friends], ["Optionen", "ESC", "gear", options]]:
+		var bt := button("", 15, Vector2(90, 70), Color("d98a1e") if m[2] == "shop" else Color("2f6fb0") if m[2] == "hammer" else Color(0.1, 0.1, 0.15, 0.7))
 		bt.set_meta("cap", [m[0], m[1]])
 		bt.pressed.connect(func() -> void: m[3].emit())
 		var ic := Icon.make(m[2], 36)
@@ -269,12 +272,10 @@ func _extra() -> void:
 		l.offset_bottom = -3
 		_menu.add_child(bt)
 		if m[2] == "shop": _shop_btn = bt
+		elif m[2] == "hammer": _bau_btn = bt
 	_captions()
-	_badge = text("", 17, Color.WHITE)
-	_badge.add_theme_stylebox_override("normal", style(Color("d8362a"), 4))
-	_shop_btn.add_child(_badge)
-	_badge.position = Vector2(-6, -6)
-	_badge.custom_minimum_size = Vector2(28, 28)
+	_badge = _mark(_shop_btn)
+	_bau_badge = _mark(_bau_btn)
 	_down = Icon.make("down", 40)
 	_root.add_child(_down)
 	_prompt = _tap("", 23, Color("3f8f46"), Control.PRESET_CENTER_BOTTOM, Rect2(-240, -256, 480, 64))
@@ -319,6 +320,19 @@ func _extra() -> void:
 	_white.color = Color(1, 1, 1, 0)
 	_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(_white, Control.PRESET_FULL_RECT, Rect2())
+
+func _mark(b: Button) -> Label:
+	var l := text("", 17, Color.WHITE)
+	l.add_theme_stylebox_override("normal", style(Color("d8362a"), 4))
+	b.add_child(l)
+	l.position = Vector2(-6, -6)
+	l.custom_minimum_size = Vector2(28, 28)
+	return l
+
+func _show_mark(b: Button, l: Label, n: int) -> void:
+	l.visible = n > 0
+	l.text = str(n)
+	b.modulate = Color.WHITE.lerp(Color(1.4, 1.3, 1.1), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)) if n else Color.WHITE
 
 ## Linke Spalte: Taler, was gerade zählt, Käselager, Weg zur Million, Automatik, Engpass, Aufträge
 func _side() -> void:
@@ -418,7 +432,7 @@ func _captions() -> void:
 		var c: Array = b.get_meta("cap")
 		b.get_node("cap").text = c[0] if is_touch or c[1] == "ESC" else "%s (%s)" % c
 
-func mode(st: int) -> void:       # 0 anschieben, 1 rollen, 2 Ergebnis, 3 Sieg, 4 laufen, 5 anziehen, 6 Käsino, 7 Fenster
+func mode(st: int) -> void:       # 0 anschieben, 1 rollen, 2 Ergebnis, 3 Sieg, 4 laufen, 5 anziehen, 6 Käsino, 7 Fenster, 8 bauen
 	_state = st
 	var play := st <= 2
 	for c: Control in [_hp, _speed, _prog, _hint, _time, _money, _combo, _msg, _msg2]:
@@ -441,7 +455,7 @@ func title(on: bool) -> void:
 	_panel.visible = not on and _state == 4
 
 func prompt(t: String) -> void:
-	_prompt.visible = t != ""
+	_prompt.visible = t != "" and not _title.visible
 	_prompt.text = "E   " + t if not is_touch else t
 
 func talk(who: String, text: String) -> void:
@@ -481,6 +495,7 @@ func _arrange() -> void:
 	elif _state in [0, 1]: y = 216.0
 	elif _state == 2: y = full.y / 2 - 28.0
 	elif _state == 6: y = 70.0
+	elif _state == 8: y = 112.0
 	_mid.position = Vector2(clampf(full.x / 2 - w / 2, left, maxf(right - w, left)), y)
 	_mid.size = Vector2(w, 0)
 	var x := maxf(-240.0, left - full.x / 2) if _panel.visible else -240.0      # am Handy rückt der Knopf neben die linke Spalte
@@ -534,33 +549,25 @@ func _walk_tick(g: Node, dt: float) -> void:
 	var to := float(Farm.STEPS[mini(g._step, Farm.STEPS.size() - 1)][1])
 	_goal_bar.value = clampf((Farm.sold - from) / maxf(to - from, 1.0), 0.0, 1.0)
 	_goal_text.text = "%s / %s: %s" % [Economy.fmt(Farm.sold), Economy.fmt(to), Farm.STEPS[g._step][0]] if g._step < Farm.STEPS.size() else "Käsekönig!"
-	var n_auto := Calc.autos()
 	_auto.visible = Farm.sold >= 1.0
-	_auto_text.text = "Automatisiert %d/%d" % [n_auto, _pips.size()] if n_auto < _pips.size() else "Alles automatisch!"
-	for i in _pips.size():
-		var on := Farm.has(Calc.CHAIN[i].id)
-		if _pips[i].has_meta("on") and _pips[i].get_meta("on") == on: continue
-		_pips[i].set_meta("on", on)
-		var sb := style(Color("5fdc82") if on else Color(1, 1, 1, 0.2), 0)
-		sb.set_corner_radius_all(3)
-		_pips[i].add_theme_stylebox_override("panel", sb)
+	_show_auto()
 	_goal.text = step.text
 	_goal_box.visible = step.text != ""
 	_jam.text = Calc.jam()[0] if step.text == "" else ""
 	_jam.visible = _jam.text != ""
-	var q := "Noch %s Käse bis zur Million\n" % Economy.fmt(Farm.GOAL - Farm.sold) if Farm.sold < Farm.GOAL else ""
+	var q := ""
 	q += "Aufträge (je +1 Shiny-Käse)"
 	for a in Quests.active: q += "\n%s   %s/%s" % [Quests.text(a), Economy.fmt(minf(a.p, a.goal)), Economy.fmt(a.goal)]
 	_quests.text = q
 	_quests.visible = Farm.sold >= 1.0
 	_panel.size = Vector2(COL - 24, 0)
-	var n := Farm.buyable() + Empire.buyable()
-	_badge.visible = n > 0
-	_badge.text = str(n)
-	_shop_btn.modulate = Color.WHITE.lerp(Color(1.4, 1.3, 1.1), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)) if n else Color.WHITE
-	_down.visible = step.at.begins_with("shop:")
+	_show_mark(_shop_btn, _badge, Calc.ready_shop())
+	_bau_btn.visible = Farm.has("hammer")
+	_menu.offset_left = -592.0 if _bau_btn.visible else -494.0
+	_show_mark(_bau_btn, _bau_badge, Calc.ready_bau())
+	_down.visible = ":" in step.at
 	if _down.visible:
-		var r := _shop_btn.get_global_rect()
+		var r := (_bau_btn if step.at.begins_with("bau:") and _bau_btn.visible else _shop_btn).get_global_rect()
 		_down.rotation = -PI / 2                    # zeigt nach rechts auf den Knopf
 		_down.position = Vector2(r.position.x - 52.0 - 8.0 * absf(sin(Time.get_ticks_msec() * 0.005)), r.get_center().y - 20.0)
 	_stick.visible = is_touch and not _title.visible
@@ -569,6 +576,26 @@ func _walk_tick(g: Node, dt: float) -> void:
 		_stick.queue_redraw()
 	_point(g, g.guide.point(not _title.visible))
 
+## Mit Hammer: welche Handgriffe schon Maschinen machen. Ohne: wie weit es bis zum Hammer ist (ein Kästchen pro Handarbeit)
+func _show_auto() -> void:
+	var own := Farm.has("hammer")
+	var tabs := Farm.NEED.keys()
+	var on: Array = Calc.CHAIN.map(func(c): return Farm.has(c.id)) if own else tabs.map(func(t): return Farm.effort(t) >= Farm.NEED[t])
+	if own: _auto_text.text = "Automatisiert %d/%d" % [Calc.autos(), on.size()] if Calc.autos() < on.size() else "Alles automatisch!"
+	elif Farm.earned(): _auto_text.text = "Bauhammer: %s Taler" % Economy.fmt(Farm.cost("hammer"))
+	else: _auto_text.text = "Bauhammer verdient: %d/%d" % [tabs.reduce(func(n, t): return n + mini(Farm.effort(t), Farm.NEED[t]), 0), Farm.NEED.values().reduce(func(a, b): return a + b, 0)]
+	if _auto.has_meta("on") and _auto.get_meta("on") == on: return
+	_auto.set_meta("on", on)
+	var ic: Icon = _auto.get_child(0)
+	ic.id = "auto" if own else "hammer"
+	ic.queue_redraw()
+	for i in _pips.size():
+		_pips[i].visible = i < on.size()
+		if i >= on.size(): continue
+		var sb := style(Color("5fdc82") if on[i] else Color(1, 1, 1, 0.2), 0)
+		sb.set_corner_radius_all(3)
+		_pips[i].add_theme_stylebox_override("panel", sb)
+
 ## Eimer, Kessel, Rohkäse, gepresst, in der Hand: nur was da ist. Was der Einstieg gerade meint, ist gelb.
 func _show_chips(at: String) -> void:
 	var own := not Farm.has("leitung")
@@ -576,8 +603,8 @@ func _show_chips(at: String) -> void:
 	var show := {
 		"pail": "%s / %s L" % [Farm.num(snappedf(Farm.pail, 0.01)), Farm.num(snappedf(Farm.pail_max(), 0.01))] if own else "",
 		"can": "%s L im Stall" % Economy.fmt(Farm.can) if own and Farm.can >= 1.0 else "",
-		"milk": "Rühren %d / %d" % [Farm.stir, Farm.STIRS] if Farm.stir > 0 else "%s L%s" % [Economy.fmt(Farm.milk), "  +%s/s" % Farm.num(rate) if not own and rate > 0.0 else ""] if Farm.milk >= 1.0 or not own else "",
-		"raw": ("Pressen %d / %d" % [Farm.push, Farm.PUSHES] if Farm.push > 0 else "%s roh" % Economy.fmt(Farm.raw)) if Farm.raw >= 1.0 else "",
+		"milk": "Rühren %d / %d" % [Farm.stir, Farm.stirs()] if Farm.stir > 0 else "%s L%s" % [Economy.fmt(Farm.milk), "  +%s/s" % Farm.num(rate) if not own and rate > 0.0 else ""] if Farm.milk >= 1.0 or not own else "",
+		"raw": ("Pressen %d / %d" % [Farm.push, Farm.pushes()] if Farm.push > 0 else "%s roh" % Economy.fmt(Farm.raw)) if Farm.raw >= 1.0 else "",
 		"done": "%s gepresst" % Economy.fmt(Farm.done) if Farm.done >= 1.0 else "",
 		"hands": "%s / %s in der Hand" % [Economy.fmt(Farm.hands), Economy.fmt(Farm.hands_max())] if Farm.hands >= 1.0 else ""}
 	var hot := "hands" if Farm.hands >= 1.0 else str({"cow": "pail" if own else "milk", "kettle": "pail" if Farm.stir == 0 and Farm.pail > 0.0 and Farm.milk < Farm.MILK else "milk", "press": "done" if Farm.done >= 1.0 else "raw"}.get(at, ""))
@@ -610,8 +637,8 @@ func win() -> void:
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
 	_line(v, "1 MILLION KÄSE!", 52, Color("ffd83d"))
-	_line(v, "Du bist der Käsekönig.", 30, Color("7dff8a"))
-	_line(v, "Angefangen mit einer Kuh, einem Eimer und kalten Händen.", 19, Color("e8e8ee"))
+	_line(v, "Wette gewonnen! Der Berg gehört dir.", 30, Color("7dff8a"))
+	_line(v, "Angefangen mit einer Kuh, einem Eimer und kalten Händen.\nUnterkäsingen feiert dich als Käsekönig. Und Graf Gouda\nfängt morgen um vier als Praktikant bei den Mäusen an.", 19, Color("e8e8ee"))
 	_line(v, "Spielzeit: %d Std. %d Min.  ·  Fahrten: %d  ·  Geheimnisse: %d/%d" % [int(Farm.played / 3600.0), int(Farm.played / 60.0) % 60, Profile.rounds, Profile.secrets.size(), Profile.SECRETS.size()], 18, Color("9fe8ff"))
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL

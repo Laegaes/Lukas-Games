@@ -11,7 +11,13 @@ Es gibt keine Uhr: Gefahren wird, wann du willst, und der Betrieb läuft auch we
 | Alm | WASD oder Pfeile | laufen (Umschalt: rennen, C: Bauchrutscher, Leertaste: springen) |
 | Alm | Maus ziehen, Mausrad | umsehen, Abstand |
 | Alm | E oder Enter | benutzen; an Kuh, Kessel und Presse gedrückt halten (im grünen Bereich neu drücken geht schneller) |
-| Alm | B, K, F, J | Shop, Kleiderschrank, Freunde, Erfolge |
+| Alm | B, K, F, J, G | Shop, Kleiderschrank, Freunde, Erfolge, Geschichte |
+| Alm | H | Baumenü (sobald du den Bauhammer hast) |
+| Bauen | Maus, Klick | Vorschau bewegen, hinstellen oder ein Ding auswählen |
+| Bauen | Q/R oder Umschalt+Mausrad | drehen |
+| Bauen | WASD, Pfeile, rechte Maustaste, Mausrad | Kamera schieben, Zoom |
+| Bauen | Strg oder Alt halten | ohne Einrasten |
+| Bauen | Esc | einen Schritt zurück |
 | Alm | R | zurück zur Hütte |
 | Fahrt | Leertaste oder Klick | anschieben, wenn der Zeiger im Grünen steht |
 | Fahrt | A/D oder Pfeile, Leertaste | lenken, hüpfen |
@@ -20,15 +26,15 @@ Es gibt keine Uhr: Gefahren wird, wann du willst, und der Betrieb läuft auch we
 | Immer | T, F11, F3 | jodeln, Vollbild, Messwerte |
 | Immer | ESC | Fenster zu, auf der Alm: Einstellungen |
 
-Handy (Querformat): links ziehen = laufen, rechts ziehen = umsehen, auf der Fahrt links oder rechts drücken = lenken, dazu Knöpfe.
-Gamepad: Sticks, A springen, X benutzen, B rutschen, rechte Schultertaste rennen.
+Handy (Querformat): links ziehen = laufen, rechts ziehen = umsehen, auf der Fahrt links oder rechts drücken = lenken, dazu Knöpfe. Beim Bauen: Vorschau mit dem Finger ziehen, daneben ziehen schiebt die Kamera, zwei Finger zoomen.
+Gamepad: Sticks, A springen, X benutzen, B rutschen, rechte Schultertaste rennen, Y Shop, Steuerkreuz hoch Baumenü. Beim Bauen: linker Stick Vorschau, rechter Stick Blick, Schultertasten drehen, Trigger zoomen, A hinstellen, B zurück.
 
 ## Wo steht was
-Godot 4.8, alles im Code. `handwork.gd` ist die Handarbeit auf der Alm, `hof.gd` der Besuch, das Bauschild und die Begrüßung nach einer Pause, `farm.gd` und `empire.gd` sind Wirtschaft und Gebäude, `economy.gd` die Fahrt-Zahlen, `cheese.gd` das Rollgefühl, `riders.gd` die KI-Fahrer, `sfx.gd` der Ton, `looks.gd` die Kleidung. `secrets.gd` und `profile.gd` verraten die Geheimnisse (Achtung, Spoiler).
+Godot 4.8, alles im Code. `handwork.gd` ist die Handarbeit auf der Alm, `hofdinge.gd` alles Verschiebbare auf dem Hof samt Shop, `hof.gd` der Besuch, das Bauschild und die Begrüßung nach einer Pause, `farm.gd` und `empire.gd` sind Wirtschaft und Gebäude, `economy.gd` die Fahrt-Zahlen, `cheese.gd` das Rollgefühl, `riders.gd` die KI-Fahrer, `sfx.gd` der Ton, `looks.gd` die Kleidung. `secrets.gd` und `profile.gd` verraten die Geheimnisse (Achtung, Spoiler).
 
 ```bash
 godot --headless --path . --import            # einmal vorab
-for t in farm hand hof fabrik welt neu runner hud ki imperium strecke ton; do godot --headless --fixed-fps 60 --path . --script res://tests/test_$t.gd; done
+for t in farm hand hof fabrik welt neu runner hud ki imperium strecke ton geschichte; do godot --headless --fixed-fps 60 --path . --script res://tests/test_$t.gd; done
 python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuft per Doppelklick
 ```
 
@@ -46,6 +52,7 @@ python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuf
 | `test_imperium` | Gebäude an freien Plätzen, verschieben, verkaufen, Trampelpfade, Bau-Szene |
 | `test_strecke` | Strecken-Baukasten, alle Fahrt-Arten |
 | `test_ton` | Geräusche, Musikschichten, Speichern während der Fahrt |
+| `test_geschichte` | Kapitel, Szenen, Post, Zielanzeige, Käsefest |
 
 `sim_imperium.gd` spielt vier Spielertypen mit allen Handgriffen und Wegen bis zur Million durch.
 

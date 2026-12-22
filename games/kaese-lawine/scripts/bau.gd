@@ -7,7 +7,8 @@ extends RefCounted
 
 const BACK := 0.75                                  # so viel vom Kaufpreis gibt es beim Verkauf zurück
 const STEP := 15.0                                  # Drehschritt in Grad
-const SHOP := [14.0, 2.0, 90.0, Vector2(5.0, 4.5)]  # x, z, Drehung, Größe: unverrückbar
+const SHOP := [14.8, 1.6, 110.0, Vector2(5.0, 4.5)]  # x, z, Drehung, Größe: unverrückbar. Schaut schräg zum Startplatz
+const FEST := [[16.5, -10.0, 1.9, "Brunnen"], [1.5, 170.0, 1.5, "Schild"]]      # x, z, Radius: steht für immer da
 
 ## src: hof = von Anfang an da, unverkäuflich / farm = Farm.LIST / empire = Empire.LIST / deko = nur schön
 ## size = Grundfläche (Breite, Tiefe) um den Mittelpunkt, slots = so viele kann man hinstellen (weitere Stufen bauen aus), home = [x, z, r]
@@ -19,10 +20,10 @@ const KINDS := {
 	"schrank": {"src": "hof", "name": "Kleiderschrank", "size": Vector2(2.6, 1.8), "slots": 1, "home": [[-7.5, -7.0, 180.0]]},
 	"automat": {"src": "hof", "name": "Käsomat", "size": Vector2(2.4, 2.0), "slots": 1, "home": [[6.0, -8.5, 180.0]]},
 	"karte": {"src": "hof", "name": "Bergkarte", "size": Vector2(3.0, 1.4), "slots": 1, "home": [[11.0, -7.5, 180.0]]},
-	"huette": {"src": "hof", "name": "Deine Hütte", "size": Vector2(9.0, 8.0), "slots": 1, "home": [[-15.5, -3.0, 0.0]]},
-	"garten": {"src": "hof", "name": "Gemüsegarten", "size": Vector2(4.0, 4.0), "slots": 1, "home": [[19.5, -4.0, 0.0]]},
-	"leine": {"src": "hof", "name": "Wäscheleine", "size": Vector2(5.0, 1.4), "slots": 1, "home": [[21.0, 1.0, 0.0]]},
-	"bienen": {"src": "hof", "name": "Bienenhaus", "size": Vector2(2.4, 1.8), "slots": 1, "home": [[17.0, -13.0, 0.0]]},
+	"huette": {"src": "hof", "name": "Deine Hütte", "size": Vector2(9.0, 8.0), "slots": 1, "home": [[-15.5, -3.0, 210.0]]},
+	"garten": {"src": "hof", "name": "Gemüsegarten", "size": Vector2(4.0, 4.0), "slots": 1, "home": [[19.5, -4.0, 165.0]]},
+	"leine": {"src": "hof", "name": "Wäscheleine", "size": Vector2(5.0, 1.4), "slots": 1, "home": [[21.0, 1.0, 150.0]]},
+	"bienen": {"src": "hof", "name": "Bienenhaus", "size": Vector2(2.4, 1.8), "slots": 1, "home": [[17.0, -13.0, 180.0]]},
 
 	"kuh": {"src": "farm", "name": "Kuh", "size": Vector2(2.2, 3.4), "slots": 13, "home": [[-13.5, -12.0, 45.0], [-10.0, -12.0, 105.0], [-13.5, 6.0, 45.0]]},
 	"leitung": {"src": "farm", "name": "Milchtank mit Pumpe", "size": Vector2(2.4, 2.4), "slots": 1, "home": [[-11.0, 3.5, 0.0]]},
@@ -48,6 +49,7 @@ const ORDER := ["A", "T", "B", "A", "W", "T", "B", "L", "A", "O", "T", "W", "B",
 
 static var items: Array[Dictionary] = []
 static var rev := 0                                 # zählt jede Änderung
+static var lifted := -1                             # uid, das der Bauhammer gerade in der Hand hat: steht so lange nirgends
 static var _uid := 0
 static var _rings := PackedVector2Array()
 
@@ -84,8 +86,8 @@ static func point(k: String, x := 0.0, z := 0.0) -> Vector2:
 ## Punkt in der Mitte vor der Vorderkante, gap Meter davor: hier steht man, um es zu benutzen
 static func front(i: Dictionary, gap := 1.5) -> Vector3: return xf(i) * Vector3(0, 0, -size(i.k, i.get("s", "")).y * 0.5 - gap)
 
-## Steht es sichtbar da? Die Handpresse ist eingemottet, solange die Dampfpresse läuft.
-static func shown(i: Dictionary) -> bool: return i.k != "presse_hand" or not Farm.has("presse")
+## Steht es sichtbar da? Die Handpresse ist eingemottet, solange die Dampfpresse läuft, und was man gerade verschiebt, trägt man.
+static func shown(i: Dictionary) -> bool: return i.uid != lifted and (i.k != "presse_hand" or not Farm.has("presse"))
 
 # --- Platz -------------------------------------------------------------------
 
@@ -124,6 +126,8 @@ static func fits(k: String, x: float, z: float, r: float, form := "", skip := -1
 		if absf(p.x) > minf(Track.half(-p.y) - 1.0, Track.WIDE - 2.0) and (p.y > 0.0 or absf(p.x) > 24.0): return "Hier ist es zu steil"
 	if k == "helper" and (absf(x) > 13.0 or z < 3.0 or z > 7.0 or fposmod(r, 360.0) != 0.0): return "Die KI-Rampe muss vorn an die Bergkante"
 	if hit(q, corners(SHOP[3], SHOP[0], SHOP[1], SHOP[2])): return "Der Shop bleibt, wo er ist"
+	for f: Array in FEST:
+		if _in(q, f): return "Hier steht schon: " + f[3]
 	var mine := size(k, form).length()
 	for i in items:
 		if i.uid == skip or not shown(i): continue
@@ -158,11 +162,23 @@ static func suggest(k: String, form := "") -> Array:
 	var l: Dictionary = had.back() if had.size() else {"x": homes(k)[0][0], "z": homes(k)[0][1], "r": homes(k)[0][2]}
 	return spot(k, l.x, l.z, l.r, form)
 
+## Berührt ein Rechteck etwas Festes? Als Kreis gerechnet
+static func _in(q: PackedVector2Array, f: Array) -> bool:
+	var m := (q[0] + q[2]) * 0.5
+	var d := Vector2(f[0], f[1]) - m
+	if d.length() > q[0].distance_to(m) + f[2]: return false
+	var ux := (q[1] - q[0]) * 0.5
+	var uz := (q[3] - q[0]) * 0.5
+	return Vector2(maxf(absf(d.dot(ux.normalized())) - ux.length(), 0.0), maxf(absf(d.dot(uz.normalized())) - uz.length(), 0.0)).length() < f[2]
+
 ## Ist dieser Punkt frei zum Stehen? (Figur, Besuch)
 static func free_at(x: float, z: float, room := 0.6) -> bool:
 	var q := corners(Vector2.ONE * room * 2.0, x, z, 0.0)
-	if hit(q, corners(SHOP[3], SHOP[0], SHOP[1], SHOP[2])): return false
+	if hit(q, corners(SHOP[3], SHOP[0], SHOP[1], SHOP[2])) or FEST.any(func(f: Array) -> bool: return _in(q, f)): return false
 	return not items.any(func(i: Dictionary) -> bool: return shown(i) and i.k != "weg" and hit(q, corners(size(i.k, i.get("s", "")), i.x, i.z, i.r)))
+
+## Dasselbe für alles, was einfach nur Platz braucht, samt Rand der Alm
+static func fits_round(x: float, z: float, r: float) -> bool: return free_at(x, z, r) and z > -15.5 and z < Track.BACK - 3.0 and absf(x) < Track.half(-z) + 3.0
 
 # --- Kaufen, verschieben, ausbauen, verkaufen ----------------------------------
 
@@ -306,6 +322,7 @@ static func _match(k: String, want: int, d: Dictionary) -> void:
 
 static func reset() -> void:
 	items.clear()
+	lifted = -1
 	rev += 1
 
 static func data() -> Array: return items.map(func(i: Dictionary) -> Dictionary:

@@ -68,6 +68,7 @@ func run() -> bool:
 	await tempo()
 	await tools()
 	await robot()
+	await lifted()
 	await anywhere()
 	return true
 
@@ -512,3 +513,23 @@ func robot() -> void:
 	Bau.sell(Bau.first("presse").uid)
 	await wait(3)
 	ok(h._press_node.visible and Handwork.spot("press").distance_to(Vector2(-9, -3)) < 0.6, "Dampfpresse verkauft: die Handpresse ist zurück")
+
+## Was der Bauhammer hochhebt, ist auf dem Hof so lange weg, samt Kuh, Feuer und Käsestapel
+func lifted() -> void:
+	var h: Handwork = g.hand
+	fresh(["hammer", "robo"])
+	await wait(3)
+	await process_frame
+	var parts := {"melkplatz": func(): return [g._cows[0], h._stool, h._pail], "kessel_hand": func(): return [h._fire, h._milk, h._steam], "presse_hand": func(): return [h._press_node, h._pallet],
+		"rampe": func(): return [h._ramp, h._rost, g._pile_up], "robo": func(): return [h._can, g._cows[-1]]}
+	var bad := ""
+	for held: String in parts:
+		for up: bool in [true, false]:
+			Bau.lifted = Bau.first(held).uid if up else -1
+			Bau.rev += 1
+			await wait(3)
+			await process_frame
+			for k: String in parts:
+				for n: Node3D in parts[k].call():
+					if n.global_position.y < -20.0 != (up and k == held): bad += " %s bei %s" % [n.name, held]
+	ok(bad == "", "hochgehobene Station verschwindet ganz und kommt wieder" + bad)

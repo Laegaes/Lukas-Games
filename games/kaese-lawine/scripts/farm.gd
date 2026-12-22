@@ -45,7 +45,7 @@ const STIRS := 10             # Umdrehungen pro Kessel
 const PUSHES := 6             # Hebelzüge pro Pressgang
 const BREEDS := ["Hauskuh", "Bergkuh", "Turbokuh", "Edelkuh", "Discokuh", "Goldkuh", "Weltraumkuh", "Legendenkuh"]
 ## Etappen auf dem Weg zur Million: [Name, verkaufte Käse]
-const STEPS := [["Nachbars Kater", 5], ["Maus Mimi", 25], ["Paketbote Paul", 50], ["Mo der Praktikant", 100], ["Der Musikverein", 200], ["Oma Resi", 400], ["Baustellen-Beat", 1500], ["Vreni", 5000], ["Graf Gouda", 20000],
+const STEPS := [["Nachbars Kater", 5], ["Maus Mimi", 25], ["Paketbote Paul", 50], ["Mo der Praktikant", 100], ["Der Skilift-Kiosk", 200], ["Oma Resi", 400], ["Baustellen-Beat", 1500], ["Vreni", 5000], ["Graf Gouda", 20000],
 	["Captain Cheddar", 70000], ["Senn-o-Mat", 200000], ["Don Camembert", 500000], ["Der Käsekönig", 1000000]]
 
 static var pail := 0.0        # Milch im Eimer, den man trägt

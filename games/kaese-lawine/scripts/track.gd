@@ -28,8 +28,8 @@ const BLUMEN := [          # [Modell, Blütenfarbe], Alpha < 0.9 leuchtet
 signal zoned(c: Cheese, o: Obj)       # ein Laib berührt gerade neu eine Zone
 
 const CLEAR := [Vector2(395, 22), Vector2(385, 26), Vector2(212, -22), Vector2(20, 21), Vector2(-3, -21), Vector2(10, 17), Vector2(-23, 2)]
-const HOF := [Vector3(3.6, -2.4, 2.0), Vector3(-4, 3.9, 1.2), Vector3(3, -15.5, 6.8), Vector3(1, -7, 3.0), Vector3(0.5, 5, 1.5), Vector3(-9, -3, 3.6), Vector3(0, 0, 2.6), Vector3(4, 4.5, 2.6), Vector3(7, -7.5, 1.5), Vector3(8.5, 6, 1.6), Vector3(-14, 0, 5.0), Vector3(2.5, 16, 2.0), Vector3(10, 16.5, 2.0)]     # hier wächst kein Gras durch die Sachen (s, quer, Radius)
 const p_clear := 13.0
+const TAL := Vector3(612.0, 652.0, 44.0)      # hinter dem Ziel öffnet sich das Tal fürs Dorf: von, bis, so viel breiter je Seite (auch in boden.gdshader)
 const FREI := [Vector2(95, 20), Vector2(262, -20.5), Vector2(505, 21), Vector2(395, 22), Vector2(212, -22), Vector2(20, 21)]     # hier wohnen Geheimnisse: keine Häuser
 
 class Obj:
@@ -68,11 +68,10 @@ var _sicht := 1.0             # Grafikstufe, siehe sicht()
 var _pool: Array[MeshInstance3D] = []      # Knoten werden wiederverwendet
 var _deco: Array[MeshInstance3D] = []
 var _seed := 0
-var _laundry: MeshInstance3D
-var _bees: MeshInstance3D
-var stations: Array[MeshInstance3D] = []   # stehen auf den Startbahnen, in der Runde unsichtbar
+var _rasen: Array = []         # Gras und Trittsteine am Hof: [MultiMesh, Nummer, Lage, Weltpunkt, gemäht], siehe maehen()
 var _h := PackedFloat32Array()
 var _noise := FastNoiseLite.new()
+var dorf := Dorf.new()                       # Unterkäsingen
 var boden: Boden                             # Aussehen des Geländes, siehe boden.gd
 
 func setup(seed_value: int) -> void:
@@ -103,7 +102,7 @@ static func dcx(s: float) -> float:
 
 ## Halbe Breite der ebenen Fläche: oben das weite Plateau, am Start läuft es trichterförmig zur Piste zu
 static func half(s: float) -> float:
-	return HALF + (WIDE - HALF) * (1.0 - smoothstep(-14.0, 6.0, s))
+	return HALF + (WIDE - HALF) * (1.0 - smoothstep(-14.0, 6.0, s)) + TAL.z * smoothstep(TAL.x, TAL.y, s)
 
 func height(s: float, lat: float) -> float:
 	var c := clampf(s, 0.0, 758.0)
@@ -119,6 +118,11 @@ func height(s: float, lat: float) -> float:
 	if d > 0.0:
 		y += 0.055 * d * d if d < 9.0 else 4.455 + 0.99 * (d - 9.0)
 		y += _noise.get_noise_2d(lat, s) * minf(d, 14.0) * 0.5
+		if s > 572.0 and d > 28.0: y -= 0.86 * (d - 28.0) * smoothstep(572.0, 603.0, s)      # ums Dorf runde Hügel statt Wände
+	if s > 625.0:                                           # Dorf: die Seiten steigen sanft an, hinter dem Platz geht es den Kirchberg hinauf
+		y += 0.19 * maxf(absf(lat) - 26.0, 0.0) * smoothstep(628.0, 660.0, s)
+		var u := s - 700.0
+		if u > 0.0: y += 0.31 * u * u / (u + 9.0) - 0.22 * maxf(u - 78.0, 0.0)
 	if s < -BACK:
 		y += (-BACK - s) * 1.1
 	return y
@@ -127,16 +131,17 @@ func world(s: float, lat: float, up := 0.0) -> Vector3:
 	return Vector3(cx(s) + lat, height(s, lat) + up, -s)
 
 func _terrain() -> void:
-	_ground(0.0, 288, 44)                                   # Piste
+	_ground(0.0, 244, 44)                                   # Piste bis zum Ziel
+	_ground(FINISH - 5.0, 45, 46, 2.0)                      # Tal mit dem Dorf, grobes Netz
 	_ground(-(BACK + 25.0), int((BACK + 25.0) / 2.5), 100)  # Plateau
 
-func _ground(from: float, rows: int, cols: int) -> void:
+func _ground(from: float, rows: int, cols: int, grob := 1.0) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for r in rows + 1:
-		var s := from + r * 2.5
+		var s := from + r * 2.5 * grob
 		for c in cols + 1:
-			var lat := (c - cols / 2.0) * 2.3
+			var lat := (c - cols / 2.0) * 2.3 * grob
 			var d := absf(lat) - half(s) + HALF
 			var g := Maps.col("g1") if posmod(floori(s / 7.5), 2) == 0 else Maps.col("g2")
 			if s < 0.0: g = Maps.col("g1").lerp(Maps.col("g2"), 0.5 + _noise.get_noise_2d(lat, s))
@@ -151,7 +156,7 @@ func _ground(from: float, rows: int, cols: int) -> void:
 					g = Maps.col("ramp1") if int((s - ra + 20.0) / 5.0) % 2 == 0 else Maps.col("ramp2")
 			st.set_color(g.lightened(absf(_noise.get_noise_2d(lat * 3.0, s * 3.0)) * 0.12))
 			st.set_uv(Vector2(s, lat))
-			st.add_vertex(world(s, lat))
+			st.add_vertex(world(s, lat, -0.5 if grob > 1.0 and r == 0 else 0.0))      # taucht unter die Piste, damit keine Fuge bleibt
 	for r in rows:
 		for c in cols:
 			var a := r * (cols + 1) + c
@@ -202,7 +207,9 @@ func _weite(n: MeshInstance3D, kind: String) -> void:
 func _teilen() -> void:
 	for m: MultiMeshInstance3D in find_children("*", "MultiMeshInstance3D", false, false):
 		var alt := m.multimesh
-		if alt.instance_count < 100: continue
+		if alt.instance_count < 100:
+			if m.has_meta("rasen"): _merken(alt, Vector3.ZERO)
+			continue
 		var teile := {}
 		for i in alt.instance_count: teile.get_or_add(int(floorf(-alt.get_instance_transform(i).origin.z / 80.0)), []).append(i)
 		var hoch := alt.mesh.get_aabb().size.y
@@ -222,10 +229,16 @@ func _teilen() -> void:
 			n.position = mitte
 			n.cast_shadow = m.cast_shadow
 			n.material_override = m.material_override
+			if m.has_meta("rasen") and k <= 0: _merken(mm, mitte)
 			n.set_meta("teil", 900.0 if hoch > 3.0 else 190.0)
 			n.visibility_range_end = n.get_meta("teil") * _sicht
 			add_child(n)
 		m.queue_free()
+
+func _merken(mm: MultiMesh, mitte: Vector3) -> void:
+	for i in mm.instance_count:
+		var t := mm.get_instance_transform(i)
+		if t.origin.z + mitte.z > -18.0: _rasen.append([mm, i, t, t.origin + mitte, false])
 
 func sicht(f: float) -> void:
 	_sicht = f
@@ -327,25 +340,14 @@ func _decor(seed_value: int) -> void:
 		var k := rng.randf_range(0.8, 1.7)
 		for p: Vector2 in CLEAR:       # Platz für Geheimnisse lassen
 			if Vector2(s, lat).distance_to(p) < p_clear: lat = signf(lat) * rng.randf_range(38.0, 46.0)
+		if s > 606.0: lat += signf(lat) * (half(s) - HALF)           # im Tal rückt der Wald hinter das Dorf
 		spots[[0, 1, 0, 1, 2][i / 2 % 5]].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(k * rng.randf_range(0.9, 1.1), k, k * rng.randf_range(0.9, 1.1))), world(s, lat, -0.4)))
 	for i in 3: _many(Meshes.tree(i, "wind"), spots[i])
 	_grass(rng)
 	_yard(rng)
-	stations.append(_prop(Meshes.closet(), 7.0, -7.5, 0.35))
-	stations.append(_prop(Meshes.kaesomat(), 8.5, 6.0, -0.2))
-	stations.append(_prop(Meshes.board(), 7.5, 11.0, -0.4))
-	stations.append(_prop(Meshes.stall_barn(), 1.0, -7.0, 0.5))
-	stations.append(_prop(Meshes.kettle(), 0.5, 5.0, 0.0))
-	var cols := [Color("e0412f"), Color("3b82c4"), Color("e8a72e"), Color("4aa35a")]
-	# Hütte, vier Buden und der Zielbogen als EIN Netz
-	var teile: Array = [Teile.part("ziel")]
-	var mitte := Transform3D(Basis.IDENTITY, world(FINISH, 0.0))
-	teile.append([Meshes.hut(), mitte.affine_inverse() * _at(664.0, 21.0, -0.5), Color.WHITE])
-	for i in 4:
-		var t := mitte.affine_inverse() * Transform3D(Basis(Vector3.UP, PI / 2 if i % 2 else -PI / 2), world(636.0 + (i / 2) * 13.0, -14.0 if i % 2 else 14.0))
-		teile.append_array([[Teile.raw("strecke", "markt"), t, Color.WHITE], [Teile.raw("strecke", "markt_tuch"), t, cols[i]]])
-	_prop(Meshes.merge(teile), FINISH, 0.0, 0.0)
-	_smoke(_at(664.0, 21.0, -0.5) * Vector3(2.72, 8.4, -1.2))
+	_prop(Teile.raw("strecke", "ziel"), FINISH, 0.0, 0.0)
+	dorf.setup(self)
+	add_child(dorf)
 
 ## Viele gleiche Dinge in einem Zug zeichnen
 func _many(mesh: Mesh, at: Array) -> MultiMeshInstance3D:
@@ -360,39 +362,33 @@ func _many(mesh: Mesh, at: Array) -> MultiMeshInstance3D:
 	add_child(mi)
 	return mi
 
-## Was auf dem Hof sonst noch steht: Trittsteine von Station zu Station, Wäsche, Garten, Bienen, Zaun
+## Was auf dem Hof fest steht: Trittsteine vom Startplatz zum Shop und ein Zaun am Rand. Alles andere stellt Hofdinge auf.
 func _yard(rng: RandomNumberGenerator) -> void:
 	var at: Array = []
-	for w: Array in [[Vector2(-2.6, -0.5), Vector2(-3.6, -7.0), Vector2(-1.6, -13.2)], [Vector2(-2.6, 0.5), Vector2(-3.0, 3.5), Vector2(-2.2, 8.0), Vector2(4.8, 11.0), Vector2(8.0, 13.8)], [Vector2(-3.4, -0.4), Vector2(-7.0, -1.2)], [Vector2(-3.4, -5.4), Vector2(-1.6, -5.9)], [Vector2(3.6, 9.6), Vector2(6.4, 6.6)]]:
-		for i in w.size() - 1:
-			var n := int(w[i].distance_to(w[i + 1]) / 0.95)
-			for j in n:
-				var p: Vector2 = w[i].lerp(w[i + 1], float(j) / n) + Vector2(rng.randf_range(-0.12, 0.12), 0.22 if j % 2 else -0.22)
-				at.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.15)), world(p.x, p.y)))
-	_many(Models.mesh("trittstein"), at)
+	var a := Vector2(-4.4, 1.6)
+	var t := Hofdinge.shop_xf() * Vector3(0, 0, -Bau.SHOP[3].y * 0.5 - 0.7)
+	var b := Vector2(-t.z, t.x)
+	var n := int(a.distance_to(b) / 0.95)
+	for j in n:
+		var p := a.lerp(b, (j + 0.5) / n) + Vector2(0.22 if j % 2 else -0.22, rng.randf_range(-0.12, 0.12))
+		at.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.15)), world(p.x, p.y)))
+	_many(Models.mesh("trittstein"), at).set_meta("rasen", true)
 	at = []
-	for i in range(2, 9): at.append(Transform3D(Basis(Vector3.UP, PI / 2 + rng.randf_range(-0.08, 0.08)), world(-8.5 + i * 2.95, 22.5 - maxf(i - 3.0, 0.0) * 0.6, 0.0)))
+	for i in 5: at.append(Transform3D(Basis(Vector3.UP, PI / 2 + rng.randf_range(-0.08, 0.08)), world(5.0 + i * 2.95, 25.2 - maxf(i - 1.0, 0.0) * 0.6)))
 	_many(Meshes.fence(), at)
-	var line := _at(-3.2, 18.0, -0.55)
-	var hut := _at(3.0, -15.5, 0.5)
-	_fused([[Meshes.hut(), hut], [Models.mesh("leine"), line], [Models.mesh("garten"), _at(2.5, 16.0, -0.35)], [Models.mesh("bienen"), _at(15.5, 14.8, -0.5)]])
-	_smoke(hut * Vector3(2.72, 8.4, -1.2))
-	var wand := StaticBody3D.new()             # hält nur die Kamera draußen
-	wand.collision_layer = SICHT
-	wand.collision_mask = 0
-	wand.transform = hut
-	var form := CollisionShape3D.new()
-	form.shape = Meshes.hut().create_trimesh_shape()
-	wand.add_child(form)
-	var halter := Node3D.new()                 # nicht direkt am Berg: riders.gd gibt dessen Körpern die Boden-Ebene
-	halter.add_child(wand)
-	add_child(halter)
-	_laundry = _prop(Models.mesh("waesche"), -3.2, 18.0, -0.55)
-	_laundry.position = line * Vector3(0, 2.4, 0)
-	_bees = _prop(Models.mesh("biene"), 15.0, 14.6, 0.0)
-	_bees.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_bees.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_laundry.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+
+## Blendet Gras und Trittsteine unter Gebautem aus. platz: [[Lage umgekehrt, halbe Größe], ...]
+func maehen(platz: Array) -> void:
+	for r: Array in _rasen:
+		var weg := false
+		for q: Array in platz:
+			var p: Vector3 = q[0] * r[3]
+			if absf(p.x) < q[1].x + 0.15 and absf(p.z) < q[1].y + 0.15:
+				weg = true
+				break
+		if weg != r[4]:
+			r[4] = weg
+			r[0].set_instance_transform(r[1], r[2] if not weg else Transform3D(Basis.from_scale(Vector3.ONE * 0.001), r[2].origin + Vector3.DOWN * 3.0))
 
 func _grass(rng: RandomNumberGenerator) -> void:   # Büschel und Blumen: man spürt das Tempo
 	var tuft := Maps.col("tuft")
@@ -403,38 +399,11 @@ func _grass(rng: RandomNumberGenerator) -> void:   # Büschel und Blumen: man sp
 		for i: int in k[1]:
 			var s := rng.randf_range(-40.0, 605.0) if i % 5 else rng.randf_range(-10.0, 22.0)      # auf dem Hof dichter
 			var lat := rng.randf_range(-26.0, 26.0)
-			if s < 14.0 and HOF.any(func(h: Vector3) -> bool: return Vector2(s, lat).distance_to(Vector2(h.x, h.y)) < h.z) or s < -10.0 and absf(lat) < 4.0: continue
+			if Bau.FEST.any(func(f: Array) -> bool: return Vector2(lat, -s).distance_to(Vector2(f[0], f[1])) < f[2]): continue
 			at.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.4)), world(s, lat)))
-		_many(k[0], at)
-
-## Rauch aus einem Kamin
-func _smoke(at: Vector3) -> void:
-	var p := CPUParticles3D.new()
-	p.mesh = Meshes.tinted("puff", Color("f4efe8"))
-	p.amount = 9
-	p.lifetime = 5.0
-	p.preprocess = 5.0
-	p.direction = Vector3(0.25, 1, 0)
-	p.spread = 7.0
-	p.gravity = Vector3(0.12, 0.05, 0)
-	p.initial_velocity_min = 0.7
-	p.initial_velocity_max = 1.0
-	p.angular_velocity_min = -20.0
-	p.angular_velocity_max = 20.0
-	p.scale_amount_min = 0.7
-	p.scale_amount_max = 1.1
-	p.scale_amount_curve = Curve.new()
-	for c: Vector2 in [Vector2(0, 0.25), Vector2(0.45, 0.9), Vector2(0.75, 0.8), Vector2(1, 0)]: p.scale_amount_curve.add_point(c)
-	p.position = at
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
+		_many(k[0], at).set_meta("rasen", true)
 
 func _at(s: float, lat: float, yaw: float) -> Transform3D: return Transform3D(Basis(Vector3.UP, yaw), world(s, lat))
-
-func _fused(parts: Array) -> void:
-	var mi := MeshInstance3D.new()
-	mi.mesh = Meshes.fuse(parts)
-	add_child(mi)
 
 func _prop(mesh: Mesh, s: float, lat: float, yaw: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -590,9 +559,6 @@ func _swing(o: Obj) -> void:                  # Traktor, Schafe, Pinguine, Alien
 func _process(dt: float) -> void:
 	clock += dt
 	var t := Time.get_ticks_msec() * 0.003
-	_laundry.rotation.x = 0.16 * sin(t * 0.55) + 0.09 * sin(t * 1.27 + 1.0) - 0.06
-	_bees.rotation.y = -t * 0.45
-	_bees.position.y = height(15.0, 14.6) + 1.25 + 0.18 * sin(t * 1.1)
 	for o in objs:
 		if not o.alive:
 			continue
