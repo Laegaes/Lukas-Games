@@ -167,6 +167,27 @@ def wellness():
     d += [ball(G(.1, 3.65, .7), (.2, .35, .3), "ffdc3a", (40, 0, 0), 8)]
     part("ente", d, dist=.7)
 
+def schilder():
+    """Bautafel wie auf dem Hof: Pfosten, Bretter (T1), Schindeldach (T2). Von beiden Seiten gleich schön. Laib mit Helm für den Dachfirst"""
+    o = [[cyl(G(s * 3.05, 1.95, 0), .24, .2, 3.9, HOLZ, seg=8, bevel=0), cyl(G(s * 3.05, .14, 0), .42, .34, .3, "a89c8c", seg=7, bevel=0)] for s in (-1, 1)]
+    for i in range(4): o.append(bx(G(0, 1.82 + i * .62, 0), (6.3 + .16 * (i % 2), .17, .59), shade((.95, 1, .9, .97)[i], T1), .05, (0, (.5, -.4, .3, -.5)[i], 0)))
+    o += [bx(G(0, y, 0), (6.7, .3, .16), WOOD, .04) for y in (1.46, 4.04)]
+    for s in (-1, 1):
+        for r in range(2):
+            for i in range(9): o.append(bx(G(-3.2 + i * .8, 4.5 - r * .27, s * (.17 + r * .36)), (.76, .5, .09), shade((.95, 1, .86)[(i + r) % 3], T2), 0, (-s * 36, 0, 0)))
+        o.append(cyl(G(s * 3.05, 4.1, 0), .16, .16, .3, HOLZ, seg=6, bevel=0))
+    o.append(cyl(G(0, 4.62, 0), .1, .1, 7.3, HOLZ, (0, 90, 0), 6, 0))
+    part("bautafel", o, k=.12, dist=.4)
+    d = [cy(G(0, 0, 0), .95, .95, .42, RIND, (90, 0, 0), 18, .1)]
+    for s in (-1, 1):
+        d.append(cy(G(0, 0, s * .2), .8, .8, .1, CHEESE, (90, 0, 0), 18, .02))
+        f = [q for e in (-1, 1) for q in flat(eye(G(e * .3, .12, .3), .21, (-e * .1, -.1), 10))] + [tube([G(-.34, -.22, .28), G(0, -.42, .3), G(.34, -.22, .28)], .05, DARK, 5, 4)] + [ball(G(x, y, .25), (r, .04, r), HOLE, seg=7) for x, y, r in ((-.6, -.2, .11), (.56, -.36, .13), (.1, -.62, .1))]
+        j = join(*f)
+        if s < 0: j.rotation_euler = (0, 0, math.pi)
+        d.append(j)
+    d += [grad(lathe([(0, .62), (.6, .5), (.8, .1), (1.02, .02), (1.02, -.06), (0, -.06)], None, G(0, .56, 0), seg=14), "f08a1e", "ffb03a", .5, 1.2), bx(G(0, 1.02, 0), (.16, 1.0, .3), "ffe9b0", .05)]
+    part("helmlaib", d, k=.25)
+
 def bahnhof():
     # Lok fährt nach -z, Schienen bei y = 0
     e = [bx(G(0, .72, .25), (1.95, 4.3, .4), "4a4048", .1), lathe([(0, -1.4), (.8, -1.4), (.92, -1.25), (.92, 1.2), (.86, 1.35), (0, 1.4)], None, G(0, 1.7, -.55), (90, 0, 0), 18)]
@@ -274,7 +295,7 @@ def denkmal():
     part("denkmal", l, j, dist=.8, k=.4)
 
 def alles():
-    kuhkopf(); molkerei(); oma(); fahrschule(); keller(); seilbahn(); fabrik(); boerse(); wellness(); bahnhof(); labor(); roboter(); tempel(); rakete(); denkmal()
+    kuhkopf(); molkerei(); oma(); fahrschule(); keller(); seilbahn(); fabrik(); boerse(); wellness(); bahnhof(); labor(); roboter(); tempel(); rakete(); denkmal(); schilder()
 
 if __name__ == "__main__":
     reset(); teile(); part("kuh_klein", kuhklein(), floor=True); part("kuh_bad", kuhklein(True)); alles()

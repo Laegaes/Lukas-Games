@@ -80,7 +80,7 @@ class Kit:
 		for k in f.size():
 			if f[k] < 1.0: c[from + k] = Color(col.r * f[k], col.g * f[k], col.b * f[k], col.a)
 
-	## Bauteil aus Blender (models/bau.glb, models/hof.glb). t1..t3 ersetzen die Platzhalterfarben
+	## Bauteil aus Blender (models/bau.glb, models/maschinen.glb). t1..t3 ersetzen die Platzhalterfarben
 	func part(id: String, t: Transform3D, t1 := Color.WHITE, t2 := Color.WHITE, t3 := Color.WHITE) -> void:
 		var m := Buildings.teil(id)
 		var base := v.size()
@@ -327,7 +327,7 @@ static var _teile := {}
 ## Netz eines Blender-Bauteils als [Ecken, Normalen, Ecknummern, Farben]
 static func teil(id: String) -> Array:
 	if _teile.is_empty():
-		for file: String in ["bau", "hof"]:
+		for file: String in ["bau", "maschinen"]:
 			if not ResourceLoader.exists("res://models/%s.glb" % file): continue
 			var root: Node = (load("res://models/%s.glb" % file) as PackedScene).instantiate()
 			for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
@@ -1267,9 +1267,7 @@ static func plot(id: String, sketch: bool) -> ArrayMesh:       # abgesteckter Ba
 		k.at("fass", hx * 0.75, 0.07, 1.2)
 		k.b(hx * 0.1, 0.6, -2.5, 1.2, 0.6, 1.6, GREEN)
 		k.cy(hx * 0.1, 0.4, -1.4, 0.4, 0.4, 0.2, DARK, Vector3(0, 0, 90), 10)
-	for sx: float in [-1.0, 1.0]: k.b(sx * 2.3, 0, hz - 0.6, 0.28, 3.6, 0.28, WOOD)
-	k.b(0, 1.5, hz - 0.6, 6.6, 2.5, 0.18, Color("fff0cc") if not sketch else Color("8a93a8"))
-	k.b(0, 3.95, hz - 0.6, 7.0, 0.25, 0.5, CHEESE if not sketch else STEEL)
+	k.at("bautafel", 0, 0, hz - 0.6, Vector3.ONE, 0.0, Color("fff2d4") if not sketch else Color("a4aec4"), RED if not sketch else STEEL)
 	return k.done()
 
 static func lamp() -> ArrayMesh:

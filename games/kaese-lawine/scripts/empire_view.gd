@@ -295,9 +295,14 @@ func _streets() -> void:
 		for i in int(absf(f.x) / 2.2): k.cy(sx * (w * 0.5 + 1.0 + i * 2.2), 0, f.y + sin(i * 2.7) * 0.8, 0.45, 0.42, y + 0.05, stone, Vector3.ZERO, 8)
 	var boxes := []
 	if _doors.is_empty():
-		k.b(-9.5, 0, 12.0, 0.35, 2.6, 0.35, Buildings.WOOD)
-		k.b(-9.5, 1.5, 11.9, 4.8, 2.0, 0.16, Color("d8a45c"))
-		_label(_street, {"text": "Hier entsteht ein\nKÄSE-IMPERIUM\n(irgendwann)", "pos": Vector3(-9.5, 2.5, 11.8), "h": 0.44, "col": Color("3a2412")}).rotation.y = PI
+		var at := Vector3(-9.5, 0, 11.9)                         # Tafel mit Dach, von Hof und Straße aus lesbar
+		k.at("bautafel", at.x, 0, at.z, Vector3(0.78, 0.86, 1.0), 0.0, Color("fff0c8"), Buildings.RED)
+		k.at("helmlaib", at.x, 4.72, at.z, Vector3.ONE * 0.95, 0.0)
+		k.at("kiste", at.x - 1.9, 0, at.z - 1.1, Vector3.ONE * 0.8, 20.0, Buildings.GREEN)
+		k.at("fass", at.x + 1.7, 0, at.z + 1.0, Vector3.ONE * 0.8)
+		for i in 3: k.at("huetchen", at.x + 0.4 + i * 0.8, 0, at.z - 1.0 - 0.2 * (i % 2), Vector3.ONE * 0.8, i * 40.0)
+		for side: float in [-1.0, 1.0]:
+			_label(_street, {"text": "Hier entsteht ein\nKÄSE-IMPERIUM\n(irgendwann)", "pos": at + Vector3(0, 2.36, side * 0.13), "h": 0.44, "col": Color("3a2412")}).rotation.y = PI if side < 0.0 else 0.0
 	else:
 		k.join(Buildings.gate(sum), Transform3D(Basis.IDENTITY, Vector3(0, 0, GATE_Z)))
 		for sz: float in [-1.0, 1.0]:

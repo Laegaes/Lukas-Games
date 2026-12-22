@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bb6qose3ienuq"
-path="res://.godot/imported/hof.glb-8f2eb56746650eeeb4595ffd0c95ff9d.scn"
+uid="uid://br1m0ahyc0ehy"
+path="res://.godot/imported/baum0a.glb-a179c2d687839c3f1c1eacd046d954ed.scn"
 
 [deps]
 
-source_file="res://models/hof.glb"
-dest_files=["res://.godot/imported/hof.glb-8f2eb56746650eeeb4595ffd0c95ff9d.scn"]
+source_file="res://models/baum0a.glb"
+dest_files=["res://.godot/imported/baum0a.glb-a179c2d687839c3f1c1eacd046d954ed.scn"]
 
 [params]
 

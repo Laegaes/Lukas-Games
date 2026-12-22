@@ -120,7 +120,8 @@ func arrive(k: String) -> void:
 		if k == "post":
 			m.scale = Vector3.ONE * 1.6 * Looks.MAUS
 			var box := MeshInstance3D.new()
-			box.mesh = Meshes.merge([[Meshes.box(0.7, 0.45, 0.5), Meshes.at(0, 1.72, -0.1), Color("c98d52")], [Meshes.box(0.72, 0.47, 0.1), Meshes.at(0, 1.72, -0.1), Color("c8323e")]])
+			box.mesh = Models.mesh("paket")
+			box.position = Vector3(0, 1.5, -0.1)
 			_guest.add_child(box)
 	add_child(_guest)
 	_tag.text = {"post": "POST!", "kunde": "KUNDSCHAFT!", "kuh": "BESUCH!"}[k]
@@ -236,8 +237,7 @@ func _board() -> void:
 	_sign.rotation.y = -0.15
 	add_child(_sign)
 	var m := MeshInstance3D.new()
-	m.mesh = Meshes.merge([[Meshes.box(0.16, 2.4, 0.16), Meshes.at(-1.15, 0.8, 0), Color("8a5a34")], [Meshes.box(0.16, 2.4, 0.16), Meshes.at(1.15, 0.8, 0), Color("8a5a34")],
-		[Meshes.box(3.1, 1.7, 0.12), Meshes.at(0, 1.85, 0), Color("2f5fa8")], [Meshes.box(2.7, 0.3, 0.04), Meshes.at(0, 1.32, 0.07), Color("16264a")]])
+	m.mesh = Meshes.snowy("bauschild", 2.6)
 	_sign.add_child(m)
 	_fill = MeshInstance3D.new()
 	_fill.mesh = Meshes.merge([[Meshes.box(1.0, 0.22, 0.04), Meshes.at(0.5, 0, 0), Color("5fdc62")]])
