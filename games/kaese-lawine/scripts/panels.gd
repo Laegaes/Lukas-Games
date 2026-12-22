@@ -19,7 +19,7 @@ const CELL := 118.0
 const STOP := 40
 
 var page := ""
-var shop_tab := "stall"
+var shop_tab := "melken"
 var amount := 1               # Kaufmenge: 1, 10 oder 0 = Max
 var feat_tab := "feats"
 var pad := false              # Gamepad in der Hand: Knöpfe bekommen einen Rahmen
@@ -299,7 +299,7 @@ func _refresh_slot() -> void:
 # --- Shop ----------------------------------------------------------------
 
 func open_shop() -> void:
-	if shop_tab != "imperium" and not shop_tab in Farm.TABS: shop_tab = "stall"
+	if shop_tab != "imperium" and not shop_tab in Farm.TABS: shop_tab = "melken"
 	_begin("Shop", "shop", 980.0)
 	_cards.clear()
 	_tabs.clear()

@@ -8,28 +8,39 @@ const GOAL := 1.0e6
 const MILK := 5.0             # Liter pro Käse
 const OFFLINE_MAX := 8.0 * 3600.0
 const GOLD_BASE := 2000.0     # verkaufte Käse seit dem letzten Reifen
-const TABS := {"stall": "Stall", "kueche": "Käserei", "auto": "Fließband", "fahrt": "Fahrt", "ki": "KI-Fahrer"}
+const TABS := {"melken": "Melken", "kaese": "Käse machen", "tragen": "Tragen", "fahrt": "Abfahrt"}      # Shop: alles, was deine Hände schneller macht
+const BUILD := {"maschinen": "Maschinen", "fabrik": "Fabrik", "ki": "KI-Fahrer", "haeuser": "Gebäude", "deko": "Deko"}      # Bauhammer-Menü
 const LIST := {
-	"kuh": {"tab": "stall", "name": "Noch eine Kuh", "cost": 25.0, "grow": 2.8, "max": 60},
-	"rasse": {"tab": "stall", "name": "Bessere Kühe", "cost": 400.0, "grow": 6.7, "max": 30},
-	"eimer": {"tab": "stall", "name": "Größerer Eimer", "cost": 40.0, "grow": 4.0, "max": 40},
-	"robo": {"tab": "stall", "name": "Melkroboter", "cost": 750.0, "grow": 4.2, "max": 40},
-	"kessel": {"tab": "kueche", "name": "Größerer Kessel", "cost": 45.0, "grow": 6.5, "max": 40},
-	"senn": {"tab": "kueche", "name": "Mäuse-Senn", "cost": 3800.0, "grow": 6.5, "max": 40},
-	"leitung": {"tab": "auto", "name": "Milchleitung", "cost": 80.0, "grow": 1.0, "max": 1},
-	"presse": {"tab": "auto", "name": "Dampfpresse", "cost": 260.0, "grow": 1.0, "max": 1},
-	"band": {"tab": "auto", "name": "Förderband", "cost": 2200.0, "grow": 1.0, "max": 1},
-	"linien": {"tab": "auto", "name": "Noch eine Fertigungsstraße", "cost": 12000.0, "grow": 6.0, "max": 20},
-	"sort": {"tab": "kueche", "name": "Teurere Käsesorte", "cost": 250.0, "grow": 12.0, "max": 25},
-	"rezept": {"tab": "kueche", "name": "Geheimrezept", "cost": 90.0, "grow": 4.5, "max": 50},
+	"griff": {"tab": "melken", "name": "Flinke Finger", "cost": 30.0, "grow": 2.6, "max": 6},
+	"eimer": {"tab": "melken", "name": "Größerer Eimer", "cost": 40.0, "grow": 4.0, "max": 40},
+	"kuh": {"tab": "melken", "name": "Noch eine Kuh", "cost": 60.0, "grow": 2.8, "max": 60},
+	"rasse": {"tab": "melken", "name": "Bessere Kühe", "cost": 400.0, "grow": 6.7, "max": 30},
+	"loeffel": {"tab": "kaese", "name": "Größerer Löffel", "cost": 35.0, "grow": 2.6, "max": 6},
+	"hebel": {"tab": "kaese", "name": "Längerer Hebel", "cost": 35.0, "grow": 3.2, "max": 4},
+	"kessel": {"tab": "kaese", "name": "Größerer Kessel", "cost": 45.0, "grow": 6.5, "max": 40},
+	"rezept": {"tab": "kaese", "name": "Geheimrezept", "cost": 90.0, "grow": 4.5, "max": 50},
+	"sort": {"tab": "kaese", "name": "Teurere Käsesorte", "cost": 250.0, "grow": 12.0, "max": 25},
+	"trage": {"tab": "tragen", "name": "Käsekorb für den Kopf", "cost": 30.0, "grow": 3.0, "max": 30},
+	"stiefel": {"tab": "tragen", "name": "Bergstiefel", "cost": 40.0, "grow": 2.8, "max": 6},
+	"polster": {"tab": "tragen", "name": "Schulterpolster", "cost": 45.0, "grow": 3.0, "max": 5},
 	"extra": {"tab": "fahrt", "name": "Größere Lawine", "cost": 60.0, "grow": 6.5, "max": 40},
 	"size": {"tab": "fahrt", "name": "Dickerer Laib", "cost": 80.0, "grow": 3.4, "max": 10},
 	"speed": {"tab": "fahrt", "name": "Mehr Schwung", "cost": 90.0, "grow": 3.4, "max": 8},
 	"rind": {"tab": "fahrt", "name": "Harte Rinde", "cost": 70.0, "grow": 3.2, "max": 8},
-	"helper": {"tab": "ki", "name": "KI-Fahrer", "cost": 7000.0, "grow": 7.0, "max": 40},
-	"kitempo": {"tab": "ki", "name": "KI-Rennmotor", "cost": 4000.0, "grow": 8.6, "max": 25},
-	"kihirn": {"tab": "ki", "name": "KI-Fahrschule", "cost": 2500.0, "grow": 8.0, "max": 10},
+	"hammer": {"tab": "hammer", "name": "Bauhammer", "cost": 1500.0, "grow": 1.0, "max": 1},
+	"leitung": {"tab": "maschinen", "name": "Milchtank mit Pumpe", "cost": 1200.0, "grow": 1.0, "max": 1},
+	"presse": {"tab": "maschinen", "name": "Dampfpresse", "cost": 2500.0, "grow": 1.0, "max": 1},
+	"robo": {"tab": "maschinen", "name": "Melkroboter", "cost": 5000.0, "grow": 4.2, "max": 40},
+	"band": {"tab": "maschinen", "name": "Förderband", "cost": 9000.0, "grow": 1.0, "max": 1},
+	"senn": {"tab": "maschinen", "name": "Mäuse-Rührwerk", "cost": 16000.0, "grow": 6.5, "max": 40},
+	"linien": {"tab": "fabrik", "name": "Fabrikhalle", "cost": 60000.0, "grow": 5.5, "max": 20},
+	"helper": {"tab": "ki", "name": "KI-Fahrer", "cost": 30000.0, "grow": 7.0, "max": 40},
+	"kitempo": {"tab": "ki", "name": "KI-Rennmotor", "cost": 15000.0, "grow": 8.6, "max": 25},
+	"kihirn": {"tab": "ki", "name": "KI-Fahrschule", "cost": 10000.0, "grow": 8.0, "max": 10},
 }
+## Der Bauhammer ist verdient, wenn jede Handarbeit so oft verbessert wurde: Reiter -> Käufe
+const NEED := {"melken": 4, "kaese": 4, "tragen": 4}
+const AUTO := ["leitung", "presse", "robo", "band", "senn", "linien", "helper", "kitempo", "kihirn"]      # nur mit Bauhammer
 const STIRS := 10             # Umdrehungen pro Kessel
 const PUSHES := 6             # Hebelzüge pro Pressgang
 const BREEDS := ["Hauskuh", "Bergkuh", "Turbokuh", "Edelkuh", "Discokuh", "Goldkuh", "Weltraumkuh", "Legendenkuh"]
@@ -72,18 +83,38 @@ static func reset() -> void:
 	bank = 0.0
 	run = 0.0
 	lv = {}
+	Bau.reset()
 	for id: String in LIST: lv[id] = 0
 
 static func level(id: String) -> int: return int(lv.get(id, 0))
 static func cost(id: String) -> float: return roundf(LIST[id].cost * pow(LIST[id].grow, level(id)))
 static func maxed(id: String) -> bool: return level(id) >= LIST[id].max
-static func can_buy(id: String) -> bool: return not maxed(id) and bank >= cost(id)
+static func can_buy(id: String) -> bool: return open(id) and not maxed(id) and bank >= cost(id)
+## So viele Käufe stecken schon in einem Reiter
+static func effort(tab: String) -> int:
+	var n := 0
+	for id: String in LIST:
+		if LIST[id].tab == tab: n += level(id)
+	return n
+static func earned() -> bool: return NEED.keys().all(func(t: String) -> bool: return effort(t) >= NEED[t])
+static func open(id: String) -> bool: return why(id) == ""
+## Warum man etwas noch nicht kaufen darf, "" = frei
+static func why(id: String) -> String:
+	if level(id) > 0: return ""
+	if id == "hammer":
+		for t: String in NEED:
+			if effort(t) < NEED[t]: return "Erst %s verbessern: %d von %d" % [TABS[t], effort(t), NEED[t]]
+	if id in AUTO and not has("hammer"): return "Dafür brauchst du den Bauhammer"
+	if id in ["kitempo", "kihirn"] and not has("helper"): return "Erst ein KI-Fahrer"
+	if id == "linien" and not (has("band") and has("senn")): return "Erst Rührwerk und Förderband"
+	return ""
 static func buyable() -> int: return LIST.keys().filter(can_buy).size()
 
 static func buy(id: String) -> bool:
 	if not can_buy(id): return false
 	bank -= cost(id)
 	lv[id] = level(id) + 1
+	Bau.sync()                  # Shop und Baumenü stellen über Bau.place hin, hier landen nur Bot und Tests
 	Profile.save()
 	return true
 
@@ -93,7 +124,12 @@ static func cows(n := level("kuh")) -> int: return 1 + n
 static func has(id: String) -> bool: return level(id) > 0
 static func lines(n := level("linien")) -> float: return pow(1.25, n)
 static func pail_max(e := level("eimer")) -> float: return maxf(5.0 * pow(1.6, e), squirt(level("kuh"), e) * 8.0)
-static func hands_max() -> float: return 1.0 if level("extra") == 0 else ceilf(load_max() / 4.0)
+static func hands_max(n := level("trage")) -> float: return floorf(pow(1.35, n) + n * 0.7)
+static func stirs(n := level("loeffel")) -> int: return STIRS - n              # Umdrehungen pro Kessel
+static func pushes(n := level("hebel")) -> int: return PUSHES - n             # Hebelzüge pro Pressgang
+static func grip(n := level("griff")) -> float: return pow(0.88, n)           # Zeit pro Zug am Euter
+static func walk(n := level("stiefel")) -> float: return 1.0 + 0.07 * n       # Laufen und Rennen auf der Alm
+static func burden(n := level("polster")) -> float: return 1.0 - 0.17 * n     # so stark bremst eine Last noch
 static func squirt(k := level("kuh"), e := level("eimer")) -> float: return 0.25 * cows(k) * pow(1.25, e) * pow(1.6, level("rasse")) * boost() * Empire.mult("milk")   # Liter pro Handgriff
 static func milk_rate(k := level("kuh"), e := level("eimer"), r := level("robo")) -> float: return squirt(k, e) * 1.4 * r * lines()
 static func batch(n := level("kessel")) -> float: return floorf((pow(1.3, n) + n * 0.7) * Empire.mult("cook"))      # Käse pro Rühren
@@ -107,6 +143,13 @@ static func effect(id: String) -> String:
 	var n := level(id)
 	match id:
 		"kuh": return _to("Kühe", cows(), cows(n + 1))
+		"griff": return "Ein Zug dauert: %d %%  >  %d %%" % [roundi(grip() * 100), roundi(grip(n + 1) * 100)]
+		"loeffel": return "Umdrehungen pro Kessel: %d  >  %d" % [stirs(), stirs(n + 1)]
+		"hebel": return "Hebelzüge pro Pressgang: %d  >  %d" % [pushes(), pushes(n + 1)]
+		"trage": return _to("Laibe auf einmal tragen", hands_max(), hands_max(n + 1))
+		"stiefel": return "Laufen: +%d %%  >  +%d %%" % [roundi(walk() * 100 - 100), roundi(walk(n + 1) * 100 - 100)]
+		"polster": return "Last bremst: %d %%  >  %d %%" % [roundi(burden() * 100), roundi(burden(n + 1) * 100)]
+		"hammer": return "Maschinen und Gebäude: gesperrt  >  selbst bauen, wo du willst"
 		"eimer": return _to("Liter pro Griff", squirt(), squirt(level("kuh"), n + 1))
 		"robo": return _to("Milch pro Sekunde", milk_rate(), milk_rate(level("kuh"), level("eimer"), n + 1))
 		"kessel": return _to("Käse pro Rühren", batch(), batch(n + 1))
@@ -161,7 +204,7 @@ static func cook() -> float:
 		stir = 0
 		return -1.0
 	stir += 1
-	if stir < STIRS: return 0.0
+	if stir < stirs(): return 0.0
 	stir = 0
 	var n := minf(batch(), floorf(milk / MILK))
 	milk -= n * MILK
@@ -175,7 +218,7 @@ static func press() -> float:
 		push = 0
 		return -1.0
 	push += 1
-	if push < PUSHES: return 0.0
+	if push < pushes(): return 0.0
 	push = 0
 	var n := minf(batch(), floorf(raw))
 	raw -= n
@@ -253,13 +296,17 @@ static func prestige() -> int:
 	var g := ripe()
 	if g < 1: return 0
 	gold += g
+	var keep := Bau.items.filter(func(i: Dictionary) -> bool: return Bau.src(i.k) != "farm")
+	var tool := level("hammer")
 	reset()
+	lv.hammer = tool              # den Hammer behält man, Gebäude und Hof auch
+	Bau.items.assign(keep)
 	Profile.save()
 	return g
 
 static func data() -> Dictionary:
 	stamp = Time.get_unix_time_from_system()
-	return {"stir": stir, "push": push, "pail": pail, "can": can, "raw": raw, "done": done, "hands": hands, "milk": milk, "stock": stock + away, "bank": maxf(bank + bet, 0.0), "sold": sold, "run": run, "gold": gold, "lv": lv, "stamp": stamp, "played": played, "won": won}
+	return {"stir": stir, "push": push, "pail": pail, "can": can, "raw": raw, "done": done, "hands": hands, "milk": milk, "stock": stock + away, "bank": maxf(bank + bet, 0.0), "sold": sold, "run": run, "gold": gold, "lv": lv, "bau": Bau.data(), "stamp": stamp, "played": played, "won": won}
 
 static func read(d: Dictionary) -> void:
 	reset()
@@ -284,6 +331,12 @@ static func read(d: Dictionary) -> void:
 		if not d.lv.has("band") and level("senn") > 0:      # Spielstand von vor der Fabrik: Automatik behalten
 			for id: String in ["leitung", "presse", "band"]: lv[id] = 1
 		elif not d.lv.has("leitung") and level("robo") > 0: lv.leitung = 1      # der alte Roboter molk direkt in den Kessel
+		if not d.lv.has("hammer"):                           # Spielstand von vor dem Bauhammer: nichts geht verloren
+			lv.trage = clampi(level("extra") + 1, 0, 30) if level("extra") > 0 else 0
+			if AUTO.any(has) or Empire.lv.size(): lv.hammer = 1
+	stir = mini(stir, stirs() - 1)
+	push = mini(push, pushes() - 1)
+	Bau.read(d.get("bau"))
 
 static func _f(v) -> float:
 	return clampf(float(v), 0.0, 1.0e60) if (v is float or v is int) and is_finite(float(v)) else 0.0

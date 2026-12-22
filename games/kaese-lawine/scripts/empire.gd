@@ -46,13 +46,14 @@ static func level(id: String) -> int: return int(lv.get(id, 0))
 static func cost(id: String) -> float: return roundf(LIST[id].cost * pow(LIST[id].grow, level(id)))
 static func maxed(id: String) -> bool: return level(id) >= MAX
 static func unlocked(id: String) -> bool: return level(id) > 0 or Farm.sold >= LIST[id].unlock
-static func can_buy(id: String) -> bool: return unlocked(id) and not maxed(id) and Farm.bank >= cost(id)
+static func can_buy(id: String) -> bool: return Farm.has("hammer") and unlocked(id) and not maxed(id) and Farm.bank >= cost(id)
 static func buyable() -> int: return LIST.keys().filter(can_buy).size()
 
 static func buy(id: String) -> bool:
 	if not can_buy(id): return false
 	Farm.bank -= cost(id)
 	lv[id] = level(id) + 1
+	Bau.sync()
 	Profile.save()
 	return true
 

@@ -91,8 +91,8 @@ static func read(d: Dictionary) -> void:
 	pname = str(d.get("pname", pname)).left(14)
 	Quests.level = d.get("quest_level", {}) if d.get("quest_level") is Dictionary else {}
 	Quests.active = d.get("quests", []) if d.get("quests") is Array else []
+	Empire.read(d.get("empire"))          # vor Farm: der Hof stellt danach alles an seinen Platz
 	Farm.read(d.get("farm") if d.get("farm") is Dictionary else {})
-	Empire.read(d.get("empire"))
 	Quests.fill()                         # erst jetzt ist bekannt, welche Maschinen stehen
 	if not Maps.open(map): map = 0        # erst jetzt sind die verkauften Käse bekannt
 	var l = d.get("look", {})
@@ -117,7 +117,7 @@ static func wipe() -> void:
 	save()
 
 static func data() -> Dictionary:
-	return {"version": 1, "marks": marks, "best": best, "rounds": rounds, "volume": volume, "owned": owned, "chars": chars, "secrets": secrets, "look": look, "farm": Farm.data(),
+	return {"version": 2, "marks": marks, "best": best, "rounds": rounds, "volume": volume, "owned": owned, "chars": chars, "secrets": secrets, "look": look, "farm": Farm.data(),
 		"shinies": shinies, "skins": skins, "skin": skin, "since_epic": since_epic, "since_legend": since_legend, "since_shiny": since_shiny, "map": map, "pname": pname,
 		"quests": Quests.active, "quest_level": Quests.level,
 		"empire": Empire.data(), "stats": stats, "feats": feats, "vol_music": vol_music, "vol_fx": vol_fx, "sens": sens, "shake": shake, "grafik": grafik}

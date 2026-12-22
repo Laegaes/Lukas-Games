@@ -1,7 +1,7 @@
 extends Node3D
 ## Ablauf: frei herumlaufen -> anschieben -> auf dem Käse reiten -> verkaufen -> aufrüsten. Es gibt keine Uhr: Jeder fährt, wann er will.
 
-enum St { READY, ROLL, RESULT, END, WALK, DRESS, CASINO, MENU }
+enum St { READY, ROLL, RESULT, END, WALK, DRESS, CASINO, MENU, BAU }
 const KONAMI := [KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_LEFT, KEY_RIGHT, KEY_B, KEY_A]
 
 var eco := Economy.new()
@@ -23,6 +23,8 @@ var empire := EmpireView.new()
 var hand := Handwork.new()     # Melken, Schleppen, Rühren, Pressen
 var works := Works.new()       # Maschinen und Fließbänder
 var hof := Hof.new()           # Besuch, Bauschild, Begrüßung
+var dinge := Hofdinge.new()    # Hütte, Stationen, Shop, Deko
+var bauen := Bauen.new()       # Bauhammer: hinstellen, verschieben, verkaufen
 var _new_building := ""
 var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
@@ -141,6 +143,8 @@ func _ready() -> void:
 	works.setup(track)
 	works.sound.connect(func(id: String) -> void: sfx.play({"klopf": "hammer"}.get(id, id), -4.0))
 	add_child(works)
+	dinge.setup(self)
+	add_child(dinge)
 	hero.dress(Profile.look)
 	add_child(hero)
 	Figure.star = hero
@@ -190,6 +194,15 @@ func _ready() -> void:
 	hof.setup(self)
 	add_child(hof)
 	panels.closed.connect(hof.cheer)
+	bauen.setup(self)
+	add_child(bauen)
+	bauen.closed.connect(func() -> void:
+		if state != St.BAU: return
+		state = St.WALK
+		hud.mode(state)
+		walker.active = true
+		_auto_cam = 2.0
+		works.parade())
 	_start_walk()
 	_place_hero(1.0)
 	_camera(1.0)
@@ -277,31 +290,56 @@ func _to_alm() -> void:
 	for m in track.stations: m.visible = true
 	empire.visible = true
 	works.visible = true
+	dinge.visible = true
 	mesh = Meshes.cheese(eco.sort_def())
 	shiny = false
 	lead = _spawn("lead", 0.0, 0.0)
+	lead.position = start_point() + Vector3.UP * (lead.r + 0.05)
+	lead.reset_physics_interpolation()
 	lead.freeze = true
 	state = St.WALK
 	hud.mode(state)
 	hud.message("")
 	hud.prompt("")
-	walker.place(-3.0 if Farm.has("presse") else -4.5, _lane() * 0.4)      # Freunde stehen nebeneinander, nicht ineinander
+	var free := Bau.spot("laterne", _lane() * 0.4, 4.5)      # Freunde stehen nebeneinander, und niemand in einem Gebäude
+	walker.place(-free[1], free[0])
 	walker.face = Vector3.FORWARD
 	walker.active = true
 	yaw = 0.55 if Farm.sold < 1.0 else 0.0      # beim ersten Mal schaut man gleich zur Kuh
 	pitch = -0.28
 	if Farm.sold >= Farm.GOAL and not Farm.won: _win()
 
+## Hier steht der Käse, mit dem die Fahrt beginnt: auf der Käserampe
+func start_point() -> Vector3:
+	var p := Bau.point("rampe", -0.6, 2.6)
+	return track.world(p.x, p.y)
+
+func _spot(k: String) -> Vector3:
+	var p := Bau.point(k)
+	return track.world(p.x, p.y)
+
+## Baumodus öffnen. k = gleich dieses Ding hinstellen (Kühe gehen auch ohne Hammer), "" = umsehen
+func open_build(k := "") -> void:
+	if state not in [St.WALK, St.MENU] or not Farm.has("hammer") and k != "kuh": return
+	if state == St.MENU: panels.close()
+	state = St.BAU
+	hud.mode(state)
+	walker.active = false
+	hud.title(false)
+	hud.prompt("")
+	if k == "": bauen.look()
+	else: bauen.start(k)
+
 func _find_near() -> void:
 	var p := walker.position
 	_near = {}
 	_cow = null
 	var all: Array = [
-		{"pos": track.world(7.0, -7.5), "r": 3.0, "text": "Kleiderschrank öffnen", "go": open_wardrobe},
-		{"pos": track.world(8.5, 6.0), "r": 3.0, "text": "Käsomat: Skin ziehen (%d Shiny)" % Profile.shinies, "go": open_panel.bind("slot")},
-		{"pos": track.world(7.5, 11.0), "r": 3.0, "text": "Bergkarte: Berg wählen", "go": open_panel.bind("maps")}] + hand.spots() + secrets.spots + empire.spots() + hof.spots()
+		{"pos": _spot("schrank"), "r": 3.0, "text": "Kleiderschrank öffnen", "go": open_wardrobe},
+		{"pos": _spot("automat"), "r": 3.0, "text": "Käsomat: Skin ziehen (%d Shiny)" % Profile.shinies, "go": open_panel.bind("slot")},
+		{"pos": _spot("karte"), "r": 3.0, "text": "Bergkarte: Berg wählen", "go": open_panel.bind("maps")}] + hand.spots() + secrets.spots + empire.spots() + hof.spots() + dinge.spots()
 	if Farm.hands <= 0.0:                  # erst ablegen, dann fahren
-		all.append({"pos": track.world(0.0, 0.0), "r": 3.4, "text": "Lieferfahrt mit %s Käse starten!" % Economy.fmt(minf(floorf(Farm.stock), Farm.load_max())) if Farm.stock >= 1.0 else "Käse anschieben", "go": start_round})
+		all.append({"pos": start_point(), "r": 3.4, "text": "Lieferfahrt mit %s Käse starten!" % Economy.fmt(minf(floorf(Farm.stock), Farm.load_max())) if Farm.stock >= 1.0 else "Käse anschieben", "go": start_round})
 	var best := 1.0
 	for sp in all:
 		var d: float = p.distance_to(sp.pos) / sp.r
@@ -374,6 +412,7 @@ func start_round() -> void:
 	for m in track.stations: m.visible = false
 	empire.visible = false
 	works.visible = false
+	dinge.visible = false
 	sfx.music("fahrt")
 	if Profile.rounds > 0: _roll_shiny()
 	if Profile.rounds == Rides.WILD_FROM: hud.toast("Jetzt wird es wild: %d neue Fahrt-Arten!" % Rides.WILD.size())
@@ -793,6 +832,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				KEY_K: open_wardrobe()
 				KEY_F: open_panel("friends")
 				KEY_B: open_panel("shop")
+				KEY_H: open_build()
 				KEY_J: open_panel("feats")
 				KEY_F11: Settings.toggle_full()
 				KEY_T: yodel()
@@ -1146,7 +1186,7 @@ func _camera(k: float) -> void:
 			cam.look_at(cam.position + Vector3(0.0, -0.1, -1.0))
 			cam.fov = lerpf(cam.fov, 52.0, k)
 			return
-		St.MENU:
+		St.MENU, St.BAU:
 			return
 		St.CASINO:
 			var mid := Roulette.PLACE
