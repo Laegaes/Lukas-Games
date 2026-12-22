@@ -99,6 +99,10 @@ var _seen := 0                # letztes Bild in ms, erkennt einen schlafenden Ta
 var _stride := 0.0
 
 func _ready() -> void:
+	var a := InputEventJoypadButton.new()      # Godot bestätigt Knöpfe sonst nur mit der Tastatur
+	a.button_index = JOY_BUTTON_A
+	a.device = -1
+	if not InputMap.action_has_event("ui_accept", a): InputMap.action_add_event("ui_accept", a)
 	Engine.time_scale = 1.0       # falls die Szene mitten in einer Zeitlupe neu geladen wurde
 	Profile.write = Profile.write and not bot
 	if Profile.write and not Profile.loaded: Net.restore(Profile.PATH)
@@ -1194,6 +1198,7 @@ func _wire_extras() -> void:
 	hud.add_child(roulette.ui)
 	add_child(roulette)
 	roulette.sound.connect(func(id: String, p: float) -> void: sfx.play(id, 0.0, p))
+	roulette.placed.connect(save_now)
 	roulette.paid.connect(func(delta: float, jackpot: bool) -> void:
 		Farm.bank = maxf(Farm.bank + delta, 0.0)
 		roll_money += delta
@@ -1240,7 +1245,8 @@ func _wire_extras() -> void:
 	panels.join_asked.connect(_connect)
 	panels.leave_asked.connect(func() -> void:
 		Net.leave()
-		for k in Party.mates.keys(): party.drop(k))
+		for k in Party.mates.keys(): party.drop(k)
+		party.home())
 	party.g = self
 	add_child(party)
 	party.told.connect(hud.toast)
