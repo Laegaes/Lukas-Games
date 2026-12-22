@@ -445,6 +445,7 @@ func _process(dt: float) -> void:
 
 func _move_puffs(dt: float) -> void:
 	var mm := _puff.multimesh
+	var eye := get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() else Vector3.INF
 	for i in PUFFS:
 		var q: Dictionary = _puffs[i]
 		if q.life <= 0.0: continue
@@ -457,7 +458,7 @@ func _move_puffs(dt: float) -> void:
 		else: q.v *= 1.0 - 0.7 * dt
 		q.p += q.v * dt
 		var u: float = q.age / q.life
-		var sc: float = q.size * (0.35 + 1.1 * u) * (1.0 - smoothstep(0.6, 1.0, u)) + 0.001
+		var sc: float = q.size * (0.35 + 1.1 * u) * (1.0 - smoothstep(0.6, 1.0, u)) * smoothstep(1.5, 9.0, eye.distance_to(q.p)) + 0.001      # nie als Klotz vor der Kamera
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, i + _t * 0.4).scaled(Vector3.ONE * sc), q.p))
 
 func _animate(m: Dictionary, root: Node3D, dt: float) -> void:

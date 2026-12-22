@@ -421,6 +421,10 @@ func _pop(id: String) -> void:
 	n.create_tween().tween_property(n, "scale:y", 1.0, 1.0).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	_dust.position = Vector3(box.get_center().x, 0.4, box.get_center().z)
 	_dust.emission_box_extents = Vector3(minf(box.size.x * 0.5, 14.0), 0.3, minf(box.size.z * 0.5, 14.0))
+	var cam := get_viewport().get_camera_3d()
+	var near := smoothstep(2.0, 12.0, cam.global_position.distance_to(_dust.global_position)) if cam else 1.0
+	_dust.scale_amount_min = lerpf(0.08, 0.3, near)      # dicht vor der Kamera nur feiner Staub
+	_dust.scale_amount_max = lerpf(0.2, 0.8, near)
 	_dust.restart()
 	sound.emit("klopf")
 	sound.emit("thud")
