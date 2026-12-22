@@ -190,7 +190,7 @@ static func fuse(parts: Array) -> ArrayMesh:
 static var _grob := {}
 static func fern(teile: Array) -> Dictionary:
 	var out := {}
-	for weit: float in [0.03, 0.07, 0.14, 0.28]:
+	for weit: float in [0.03, 0.07, 0.14, 0.28, 0.5]:
 		var ix := PackedInt32Array()
 		var base := 0
 		var voll := 0

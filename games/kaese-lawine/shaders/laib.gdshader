@@ -39,6 +39,6 @@ void fragment() {
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;
 	IRRADIANCE = vec4(umgebung(NORMAL, VIEW_MATRIX[1].xyz), 1.0);
-	EMISSION = c * 0.15;
+	EMISSION = c * 0.25;
 }
 void light() { DIFFUSE_LIGHT += stufen(dot(NORMAL, LIGHT), ATTENUATION) * LIGHT_COLOR; }

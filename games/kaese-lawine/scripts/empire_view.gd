@@ -14,6 +14,7 @@ const STATUE_Z := 53.0
 const AWAY := Transform3D(Basis(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001)), Vector3(0, -50, 0))
 
 var track: Track
+var _met := ""                 # Haus, vor dem der Spieler gerade steht
 var walker: Walker              # optional: wird von der Lok weggeschubst
 var _nodes := {}                # id -> {root, moves}
 var _state := {}                # id -> -2 unsichtbar, -1 Schemen, 0 Bauplatz, sonst Stufe
@@ -23,7 +24,8 @@ var _check := 0.0
 var _busy := false              # Bau-Szene läuft
 var _street: Node3D
 var _street_key := ""
-var _mice: MultiMeshInstance3D
+var _mice: MultiMeshInstance3D            # Mäuse nah an der Kamera
+var _mice_far: MultiMeshInstance3D        # und die übrigen, mit weniger Dreiecken
 var _crew: Array = []
 var _doors: Array = []          # ids fertiger Gebäude
 var _puff: MultiMeshInstance3D
@@ -45,6 +47,7 @@ func setup(t: Track) -> void:
 	_street = Node3D.new()
 	add_child(_street)
 	_mice = _multi(self, Buildings.worker(), CREW, true, false)
+	_mice_far = _multi(self, _coarse(Buildings.worker()), CREW, true, false)
 	_puff = _multi(self, Buildings.puff(), PUFFS, true, false)
 	for i in PUFFS:
 		_puffs.append({"p": Vector3.ZERO, "v": Vector3.ZERO, "age": 1.0, "life": 0.0, "size": 1.0, "fall": false})
@@ -225,12 +228,27 @@ func built(id: String) -> void:
 		sound.emit("fanfare" if Buildings.tier(Empire.level(id)) > before else "coin"))
 
 func _pop(id: String) -> void:
-	var r: Node3D = _nodes[id].root
-	r.scale = Vector3(1.12, 0.05, 1.12)
-	var tw := r.create_tween().set_parallel()
-	tw.tween_property(r, "scale:y", 1.0, 1.1).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(r, "scale:x", 1.0, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(r, "scale:z", 1.0, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_jelly(_nodes[id].root, 0.95, 1.2, 9.0)
+
+## Wackelpudding: amp zusammengestaucht, schiesst über und pendelt aus. Wird es niedriger, wird es breiter.
+func _jelly(r: Node3D, amp: float, time: float, damp: float) -> void:
+	var tw := r.create_tween()
+	tw.tween_method(func(u: float) -> void:
+		var s := maxf(1.0 - amp * exp(-damp * u) * (cos(u * 21.0) if amp > 0.5 else sin(u * 21.0)), 0.05)      # kleine Knickse fangen weich an
+		var w := clampf(1.0 / sqrt(s), 0.88, 1.2)
+		r.scale = Vector3(w, s, w), 0.0, 1.0, time)
+	tw.tween_callback(func() -> void: r.scale = Vector3.ONE)
+
+## Kommt der Spieler an die Tür, knickst das Haus kurz
+func _greet() -> void:
+	if walker == null or not walker.active: return
+	var near := ""
+	for id: String in _doors:
+		var f := front(id, 0.6)
+		var d := Vector2(track.world(-f.y, f.x).x - walker.position.x, track.world(-f.y, f.x).z - walker.position.z).length()
+		if d < (7.0 if id != _met else 14.0): near = id
+	if near != _met and near != "" and _nodes.has(near): _jelly(_nodes[near].root, 0.09, 1.0, 4.5)
+	_met = near
 
 func _ring(mid: Vector3, sz: Vector2, n: int) -> void:
 	for i in n:
@@ -267,7 +285,7 @@ func _streets() -> void:
 	var w := 7.0 if _doors.size() else 4.0
 	k.b(0, 0, (9.0 + far) * 0.5, w, 0.05, far - 9.0, road)
 	for i in int((far - 9.0) / 1.5):                           # Pflaster wie Käselöcher
-		for j in 3: k.cy(sin(i * 4.7 + j * 2.1) * w * 0.42, 0.0, 9.6 + i * 1.5 + j * 0.4, 0.42 + 0.12 * ((i + j) % 3), 0.42, 0.09, stone, Vector3.ZERO, 8)
+		for j in 3: k.cy(sin(i * 4.7 + j * 2.1) * w * 0.42, 0.0, 9.6 + i * 1.5 + j * 0.4, 0.42 + 0.12 * ((i + j) % 3), 0.42, 0.09, stone, Vector3.ZERO, 7)
 	for sx: float in [-1.0, 1.0]: k.b(sx * (w * 0.5 + 0.15), 0, (9.0 + far) * 0.5, 0.35, 0.16, far - 9.0, Buildings.CREAM)
 	var y := 0.06
 	for id: String in on:                                       # Querstraße zu jedem Platz
@@ -276,12 +294,19 @@ func _streets() -> void:
 		var end: float = f.x + sx * 3.0
 		k.b((end + sx * w * 0.5) * 0.5, 0, f.y, absf(end) - w * 0.5, y, 2.6, road)
 		y += 0.004                                                # keine flimmernden Überlappungen
-		for i in int(absf(f.x) / 2.2): k.cy(sx * (w * 0.5 + 1.0 + i * 2.2), 0, f.y + sin(i * 2.7) * 0.8, 0.45, 0.42, y + 0.05, stone, Vector3.ZERO, 8)
+		for i in int(absf(f.x) / 2.2): k.cy(sx * (w * 0.5 + 1.0 + i * 2.2), y, f.y + sin(i * 2.7) * 0.8, 0.45, 0.42, 0.05, stone, Vector3.ZERO, 7)
+	if k.v.size(): _mi(_street, k.done()).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # Pflaster wirft keinen Schatten
+	k = Buildings.Kit.new()
 	var boxes := []
 	if _doors.is_empty():
-		k.b(-9.5, 0, 12.0, 0.35, 2.6, 0.35, Buildings.WOOD)
-		k.b(-9.5, 1.5, 11.9, 4.8, 2.0, 0.16, Color("d8a45c"))
-		_label(_street, {"text": "Hier entsteht ein\nKÄSE-IMPERIUM\n(irgendwann)", "pos": Vector3(-9.5, 2.5, 11.8), "h": 0.44, "col": Color("3a2412")}).rotation.y = PI
+		var at := Vector3(-9.5, 0, 11.9)                         # Tafel mit Dach, von Hof und Straße aus lesbar
+		k.at("bautafel", at.x, 0, at.z, Vector3(0.78, 0.86, 1.0), 0.0, Color("fff0c8"), Buildings.RED)
+		k.at("helmlaib", at.x, 4.72, at.z, Vector3.ONE * 0.95, 0.0)
+		k.at("kiste", at.x - 1.9, 0, at.z - 1.1, Vector3.ONE * 0.8, 20.0, Buildings.GREEN)
+		k.at("fass", at.x + 1.7, 0, at.z + 1.0, Vector3.ONE * 0.8)
+		for i in 3: k.at("huetchen", at.x + 0.4 + i * 0.8, 0, at.z - 1.0 - 0.2 * (i % 2), Vector3.ONE * 0.8, i * 40.0)
+		for side: float in [-1.0, 1.0]:
+			_label(_street, {"text": "Hier entsteht ein\nKÄSE-IMPERIUM\n(irgendwann)", "pos": at + Vector3(0, 2.36, side * 0.13), "h": 0.44, "col": Color("3a2412")}).rotation.y = PI if side < 0.0 else 0.0
 	else:
 		k.join(Buildings.gate(sum), Transform3D(Basis.IDENTITY, Vector3(0, 0, GATE_Z)))
 		for sz: float in [-1.0, 1.0]:
@@ -295,9 +320,9 @@ func _streets() -> void:
 			for sx: float in [-1.0, 1.0]:
 				var p := Vector2(sx * 5.0, 23.0 + i * 11.0)
 				if absf(p.y - 71.0) < 3.0: continue              # Gleis frei halten
-				k.cy(p.x, 0, p.y, 0.55, 0.75, 0.7, Buildings.WOOD, Vector3.ZERO, 10)
-				for j in 5: k.s(p.x + cos(j * 1.26) * 0.4, 0.95, p.y + sin(j * 1.26) * 0.4, 0.3, [Color("ff6f9a"), Color("ffe04a"), Color("ffffff")][(i + j) % 3], Vector3.ONE, 6)
-	_mi(_street, k.done())
+				k.coarse = true
+				k.at("kuebel", p.x, 0, p.y, Vector3.ONE, i * 50.0, [Color("ff6f9a"), Color("ffe04a"), Color("fff6e8")][i % 3])
+	if k.v.size(): _mi(_street, k.done())
 	if boxes.size(): _body(_street, boxes)
 	if _doors.is_empty(): return
 	var at: Array[Vector3] = []
@@ -315,12 +340,13 @@ func _streets() -> void:
 func _hire() -> void:
 	var n := mini(3 + int(total() * 0.7), CREW) if _doors.size() else 0
 	_mice.multimesh.visible_instance_count = n
+	_mice_far.multimesh.visible_instance_count = 0
 	if _crew.size() > n: _crew.resize(n)
 	while _crew.size() < n:
 		var c := {}
 		_send(c)
 		c.d = _rng.randf() * c.len
-		_mice.multimesh.set_instance_color(_crew.size(), [Color.WHITE, Color("ffe0c8"), Color("d8e0ff")][_crew.size() % 3])
+		c.col = [Color.WHITE, Color("ffe0c8"), Color("d8e0ff")][_crew.size() % 3]
 		_crew.append(c)
 
 ## Weg: Tür -> Querstraße -> Hauptstraße -> Querstraße -> Tür. Sonst zum Käselager an der Hütte.
@@ -343,8 +369,26 @@ func _send(c: Dictionary) -> void:
 	c.yaw = 0.0
 	c.k = _rng.randf_range(0.85, 1.15)
 
+## Dasselbe Netz mit etwa einem Viertel der Dreiecke
+static func _coarse(m: ArrayMesh) -> ArrayMesh:
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(0))
+	im.generate_lods(60.0, 60.0, [])
+	var a := m.surface_get_arrays(0)
+	var all: int = a[Mesh.ARRAY_INDEX].size()
+	for j in im.get_surface_lod_count(0):
+		var ix := im.get_surface_lod_indices(0, j)
+		if ix.size() > all * 0.17: a[Mesh.ARRAY_INDEX] = ix
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	out.surface_set_material(0, m.surface_get_material(0))
+	return out
+
 func _walk_mice(dt: float) -> void:
-	var mm := _mice.multimesh
+	var cam := get_viewport().get_camera_3d()
+	var eye := cam.global_position if cam else Vector3.ZERO
+	var near := 0
+	var far := 0
 	for i in _crew.size():
 		var c: Dictionary = _crew[i]
 		c.d += c.v * dt
@@ -361,7 +405,15 @@ func _walk_mice(dt: float) -> void:
 		var p := a.lerp(e, clampf((c.d - c.off) / maxf(seg, 0.01), 0.0, 1.0))
 		if seg > 0.05: c.yaw = lerp_angle(c.yaw, atan2(a.x - e.x, a.z - e.z), minf(dt * 9.0, 1.0))
 		p.y = 0.08                                             # Hüpfen und Beine: tier.gdshader
-		mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0, c.yaw, 0)).scaled(Vector3.ONE * c.k), p))
+		var close := eye.distance_squared_to(p) < 484.0          # näher als 22 m
+		var mm := (_mice if close else _mice_far).multimesh
+		var slot := near if close else far
+		if close: near += 1
+		else: far += 1
+		mm.set_instance_transform(slot, Transform3D(Basis.from_euler(Vector3(0, c.yaw, 0)).scaled(Vector3.ONE * c.k), p))
+		mm.set_instance_color(slot, c.col)
+	_mice.multimesh.visible_instance_count = near
+	_mice_far.multimesh.visible_instance_count = far
 
 # --- Bewegung ---------------------------------------------------------------------
 
@@ -377,6 +429,7 @@ func _process(dt: float) -> void:
 	if _check <= 0.0:                                          # neu freigeschaltet oder zurückgesetzt?
 		_check = 1.0
 		if not _busy and _wanted() != _state: refresh()
+	if not _busy: _greet()
 	for id: String in _nodes:
 		for m: Dictionary in _nodes[id].moves: _animate(m, _nodes[id].root, dt)
 	for id: String in _smoke:
@@ -415,7 +468,10 @@ func _animate(m: Dictionary, root: Node3D, dt: float) -> void:
 		"bob":
 			m.node.position.y = m.pos.y + sin(_t * m.speed) * m.amp
 			m.node.rotation.z = sin(_t * m.speed * 0.7) * m.get("tilt", 0.05)
-		"stamp": m.node.position.y = m.pos.y + m.amp * absf(sin(_t * m.speed))
+		"stamp":                                             # Aufprall bei u = 0, zittert nach, hebt sich, holt aus, saust runter
+			var u := fmod(_t * m.speed / PI, 1.0)
+			var h := smoothstep(0.12, 0.5, u) + 0.12 * sin(clampf((u - 0.6) / 0.32, 0.0, 1.0) * PI)
+			m.node.position.y = m.pos.y + m.amp * 0.92 * (h * (1.0 - smoothstep(0.9, 1.0, u)) + 0.07 * absf(sin(u * 50.0)) * exp(-u * 20.0))
 		"stir": m.node.basis = Basis.from_euler(Vector3(cos(_t * m.speed) * m.amp * 0.5, sin(_t * m.speed) * m.amp, 0))
 		"orbit": m.node.basis = Basis.from_euler(m.tilt * PI / 180.0) * Basis(Vector3.UP, _t * m.speed)
 		"scroll":

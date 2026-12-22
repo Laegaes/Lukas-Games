@@ -371,9 +371,9 @@ func _yard(rng: RandomNumberGenerator) -> void:
 				at.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.15)), world(p.x, p.y)))
 	_many(Models.mesh("trittstein"), at)
 	at = []
-	for i in 9: at.append(Transform3D(Basis(Vector3.UP, PI / 2 + rng.randf_range(-0.08, 0.08)), world(-8.5 + i * 2.95, 22.5 - maxf(i - 3.0, 0.0) * 0.6, 0.0)))
+	for i in range(2, 9): at.append(Transform3D(Basis(Vector3.UP, PI / 2 + rng.randf_range(-0.08, 0.08)), world(-8.5 + i * 2.95, 22.5 - maxf(i - 3.0, 0.0) * 0.6, 0.0)))
 	_many(Meshes.fence(), at)
-	var line := _at(-4.0, 18.0, -0.55)
+	var line := _at(-3.2, 18.0, -0.55)
 	var hut := _at(3.0, -15.5, 0.5)
 	_fused([[Meshes.hut(), hut], [Models.mesh("leine"), line], [Models.mesh("garten"), _at(2.5, 16.0, -0.35)], [Models.mesh("bienen"), _at(15.5, 14.8, -0.5)]])
 	_smoke(hut * Vector3(2.72, 8.4, -1.2))
@@ -387,7 +387,7 @@ func _yard(rng: RandomNumberGenerator) -> void:
 	var halter := Node3D.new()                 # nicht direkt am Berg: riders.gd gibt dessen Körpern die Boden-Ebene
 	halter.add_child(wand)
 	add_child(halter)
-	_laundry = _prop(Models.mesh("waesche"), -4.0, 18.0, -0.55)
+	_laundry = _prop(Models.mesh("waesche"), -3.2, 18.0, -0.55)
 	_laundry.position = line * Vector3(0, 2.4, 0)
 	_bees = _prop(Models.mesh("biene"), 15.0, 14.6, 0.0)
 	_bees.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
