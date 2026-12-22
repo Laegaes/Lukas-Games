@@ -198,7 +198,67 @@ func stuck() -> void:
 	ok(g != null and g.state == g.St.WALK, "Weiterspielen nach dem Sieg geht mit Gamepad")
 	await wait(5)
 
+## Fenster zu, während die Kugel rollt: Das Ergebnis steht schon im Spielstand, live wird aber nichts verraten
+func casino() -> void:
+	Profile.read({})
+	await boot()
+	Farm.sold = 100.0
+	for v in [[1, 1000.0], [2, 0.0]]:              # Rot gewinnt, dann verliert es
+		Farm.bank = 1000.0
+		var c: Mesh = Meshes.cheese(Economy.SORTS[0])
+		g.state = g.St.CASINO
+		g.roulette.open(500.0, c, Meshes.mat())
+		g.roulette.place("rot", v[0])
+		var want := 1500.0 if v[0] == 1 else 500.0
+		ok(Farm.bank == 1000.0 and Farm.data().bank == want, "Schließen während der Drehung ändert das Ergebnis nicht (%s)" % Farm.data().bank)
+		g.roulette._settle()
+		ok(Farm.bank == want and Farm.data().bank == want, "nach der Drehung genau einmal gezählt")
+		g.roulette.leave()
+	g.state = g.St.CASINO
+	Farm.bank = 1000.0
+	g.roulette.open(500.0, Meshes.cheese(Economy.SORTS[0]), Meshes.mat())
+	for i in 2:                                    # erster Druck wählt aus, zweiter setzt
+		for down in [true, false]:
+			var e := InputEventJoypadButton.new()
+			e.button_index = JOY_BUTTON_A
+			e.pressed = down
+			root.push_input(e)
+			await wait(2)
+		ok(g.roulette.spinning == (i == 1), "Gamepad setzt beim %d. Druck: %s" % [i + 1, g.roulette.spinning])
+	g.roulette.spinning = false
+	Farm.bet = 0.0
+	g.roulette.leave()
+	Farm.bank = 1e6                                # Shop: ein Kauf nur mit dem Gamepad
+	g.state = g.St.WALK
+	g.open_panel("shop")
+	var had: int = Farm.lv.values().reduce(func(x, y): return x + y, 0)
+	for b: JoyButton in [JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_A, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_A, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_A]:
+		for down in [true, false]:
+			var e := InputEventJoypadButton.new()
+			e.button_index = b
+			e.pressed = down
+			root.push_input(e)
+			await wait(2)
+	ok(Farm.lv.values().reduce(func(x, y): return x + y, 0) > had, "im Shop kaufen geht nur mit dem Gamepad")
+	g.panels.pad = false
+	g.panels.close()
+
 func friends() -> void:
+	var asked: Array = []
+	var q := Party.new()
+	q.map_asked.connect(func(i: int) -> void: asked.append(i))
+	var home: int = Profile.map
+	Profile.map = 0
+	Maps.cur = 2
+	Net.id = 1
+	q.event({"ev": "leave", "id": 0})
+	ok(asked == [0], "Gastgeber weg: zurück auf den eigenen Berg %s" % [asked])
+	Maps.cur = 0
+	q.home()
+	ok(asked == [0], "auf dem eigenen Berg passiert nichts")
+	Profile.map = home
+	Net.id = -1
+	q.free()
 	var p := Party.new()
 	var said: Array = []
 	p.told.connect(func(t): said.append(t))
@@ -231,5 +291,6 @@ func run() -> bool:
 	round_trip()
 	await files()
 	await stuck()
+	await casino()
 	friends()
 	return true

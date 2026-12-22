@@ -31,6 +31,10 @@ func poll() -> void:
 	for e in Net.poll():
 		if e is Dictionary: event(e)
 
+## Wieder allein: vom Berg des Gastgebers zurück auf den eigenen
+func home() -> void:
+	if Maps.cur != Profile.map: map_asked.emit(Profile.map)
+
 func event(e: Dictionary) -> void:
 	var id := int(num(e.get("id", 0)))
 	match str(e.get("ev", "")):
@@ -51,6 +55,7 @@ func event(e: Dictionary) -> void:
 				told.emit("Der Gastgeber ist weg. Du spielst allein weiter.")
 				Net.leave()
 				for k in mates.keys(): drop(k)
+				home()
 			elif mates.has(id):
 				told.emit("%s ist nach Hause gegangen." % mates[id].name)
 				drop(id)
