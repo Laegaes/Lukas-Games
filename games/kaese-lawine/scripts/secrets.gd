@@ -142,8 +142,7 @@ func _klo() -> void:
 func _fountain() -> void:
 	_mesh(Meshes.merge([[Meshes.cyl(1.7, 1.7, 0.8, 16), Meshes.at(0, 0.35, 0), Color("a9a59b")], [Meshes.cyl(1.45, 1.45, 0.05, 16), Meshes.at(0, 0.76, 0), Color("49a9dd")],
 		[Meshes.cyl(0.18, 0.18, 1.7, 8), Meshes.at(1.5, 0.9, 0), Color("8a5a34")], [Meshes.cyl(0.08, 0.08, 0.7, 8), Meshes.xf(Vector3(1.15, 1.5, 0), Vector3(0, 0, 90)), Color("8a8f99")]]), 10.0, 16.5)
-	_duck = _mesh(Meshes.merge([[Meshes.ball(0.26, 12), Meshes.xf(Vector3(0, 0.12, 0.05), Vector3.ZERO, Vector3(1, 0.75, 1.3)), Color("ffd62e")], [Meshes.ball(0.18, 12), Meshes.at(0, 0.42, -0.14), Color("ffd62e")],
-		[Meshes.box(0.15, 0.05, 0.16), Meshes.at(0, 0.4, -0.36), Color("ff7a1e")]]), 10.0, 16.5, 0.0, 0.8)
+	_duck = _mesh(Tiere.netz("ente", ["ente"], Meshes.mat()), 10.0, 16.5, 0.0, 0.8)
 	_spot(10.0, 16.5, 3.4, "Ente drücken", func() -> void:
 		sfx.play("quak", 3.0, randf_range(0.8, 1.3))
 		_duck.scale = Vector3(1.5, 0.45, 1.5)
@@ -154,7 +153,7 @@ func _fountain() -> void:
 func _mafia_mice() -> void:
 	for i in 3:
 		var m := _mesh(Looks.mouse(true), -2.5 - (i % 2) * 1.2, -20.5 + i * 1.3, PI + (i - 1) * 0.4)
-		m.scale = Vector3.ONE * (1.5 if i == 1 else 1.1)
+		m.scale = Vector3.ONE * (1.5 if i == 1 else 1.1) * Looks.MAUS
 	_mesh(Meshes.merge([[Meshes.cyl(0.7, 0.7, 0.6, 12), Meshes.at(0, 0.3, 0), Color("8a5a34")], [Meshes.box(0.4, 0.06, 0.25), Meshes.at(0, 0.64, 0), Color("58a846")]]), -1.0, -19.2)
 	_spot(-2.0, -19.2, 3.8, "Mit den Mäusen reden", func() -> void:
 		sfx.play("fieps", 0.0, 0.7)

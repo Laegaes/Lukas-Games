@@ -27,7 +27,8 @@ var _new_building := ""
 var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
 var _bot_t := 0.0
-var _cows: Array[MeshInstance3D] = []
+var _cows: Array[Kuh] = []
+var _leben: Hofleben
 var _pile_up: Array[MeshInstance3D] = []
 var lead: Cheese
 var cheeses: Array[Cheese] = []
@@ -53,8 +54,8 @@ var pitch := -0.28
 var zoom := 5.6
 var _t := 0.0
 var _pile := 0
-var _parts: Array[CPUParticles3D] = []
-var _pi := 0
+var fx: Effekte                # Splitter, Staub, Konfetti
+var _boost_t := 0.0            # so lange lodert die Turboflamme noch
 var _stop_id := 0
 var _hop_in := 0.0            # Sprung auf den Käse, 0..1
 var _hero_from := Vector3.ZERO
@@ -171,7 +172,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	_effects()
-	_mouse_mesh = Looks.mouse()
+	_mouse_mesh = Looks.mouse(false, true)
 	mesh = Meshes.cheese(Economy.SORTS[0])
 	riders.setup(self)
 	add_child(riders)
@@ -191,26 +192,9 @@ func _ready() -> void:
 		hof.welcome(away)
 
 func _effects() -> void:
-	var bm := BoxMesh.new()
-	bm.size = Vector3.ONE * 0.35
-	bm.material = Meshes.mat()
-	for i in 12:
-		var p := _particles(bm, 0.9)
-		p.one_shot = true
-		p.explosiveness = 1.0
-		p.direction = Vector3(0, 0.7, -1)
-		p.spread = 55
-		p.initial_velocity_min = 7
-		p.initial_velocity_max = 19
-		p.gravity = Vector3(0, -22, 0)
-		_parts.append(p)
-	var fm := BoxMesh.new()
-	fm.size = Vector3.ONE * 0.7
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	fm.material = mat
-	_trail = _particles(fm, 0.7)
+	fx = Effekte.new()
+	add_child(fx)
+	_trail = _particles(Effekte.netz("flamme"), 0.6)
 	_trail.amount = 60
 	_trail.direction = Vector3.UP
 	_trail.spread = 35
@@ -219,7 +203,10 @@ func _effects() -> void:
 	_trail.gravity = Vector3(0, 4, 0)
 	var g := Gradient.new()
 	g.set_color(0, Color("fff27a"))
-	g.set_color(1, Color("ff3a1e"))
+	g.set_color(1, Color("d8260e"))
+	g.add_point(0.3, Color("ff9a1e"))
+	_trail.angular_velocity_min = -70
+	_trail.angular_velocity_max = 70
 	_fire = g
 	var c := Curve.new()
 	c.add_point(Vector2(0, 1))
@@ -447,6 +434,7 @@ func _spawn(role: String, s: float, lat: float) -> Cheese:
 		f.top_level = true
 		f.pose = "ride"
 		c.add_child(f)
+	if ride != "" and role == "lead" or role == "rival": c.trim(ride)
 	c.position = track.world(s, lat, c.r + 0.05)
 	c.smashed.connect(_on_smash)
 	c.hurt.connect(_on_hurt)
@@ -537,6 +525,8 @@ func _on_smash(c: Cheese, o: Track.Obj) -> void:
 	if o.kind == "gate":
 		quest("gate", 1)
 		sfx.play("gate")
+		c.bump(4.0)
+		burst(pos + Vector3.UP * 3.0, Color("ff86a8"), 22, "konfetti")
 		pop("WERT x1,4", pos + Vector3.UP * 3, Color("ff8fb3"), 1.6)
 		trauma = maxf(trauma, 0.3)
 		return
@@ -572,17 +562,18 @@ func _on_smash(c: Cheese, o: Track.Obj) -> void:
 			if ride == "schmelz" and c.role == "lead": c.hp = minf(c.hp + 0.025, 1.0)
 		"cow":
 			track.launch(o, dir * c.linear_velocity.length() * 1.15 + Vector3(randf_range(-6, 6), 13, 0))
+			burst(pos, Color("fbf6ea"), 8, "wolke")
 			if visible_hit:
 				sfx.play("moo", 0.0, randf_range(0.85, 1.2))
 				sfx.play("thud")
 		"tree":
 			track.fell(o, Vector3(dir.x, 0, dir.z).normalized())
-			burst(pos, Color("43995a"), 14)
+			burst(pos + Vector3.UP * 2.0, Color(Maps.m().leaf[1]), 18, "blatt")
 			if visible_hit: sfx.play("smash", 0.0, 0.7)
 		"ring":
 			o.alive = false
-			o.node.visible = false
-			burst(pos, Color("ffd83d"), 24)
+			track.plopp(o)
+			burst(pos, Color("ffd83d"), 24, "stern")
 			sfx.play("gate", 0.0, 1.3)
 			pop("KÄSERING!", pos + Vector3.UP * 2, Color("ffd83d"), 1.6)
 		_:
@@ -592,7 +583,13 @@ func _on_smash(c: Cheese, o: Track.Obj) -> void:
 			else:
 				o.alive = false
 				o.node.visible = false
-			burst(pos, Color(info[0]), 12)
+			var art: String = info[3]
+			var col := Color(info[0])
+			if o.kind == "hay" and Maps.cur > 0: art = ["", "flocke", "tropfen", "stein"][Maps.cur]; col = Color(["", "ffffff", "ffcc40", "cfd6de"][Maps.cur])
+			if o.kind == "pinguin": col = Color("7886a6")
+			elif o.kind == "can": col = Color("fffdf4") * 1.25      # Milch
+			burst(pos, col, 14, art)
+			if Track.HARD.has(o.kind) and visible_hit: burst(pos, Color("ffd23a"), 10, "funke")
 			if visible_hit:
 				sfx.play("smash", 0.0, info[1])
 				if o.kind in ["schaf", "pinguin", "alien"]: sfx.play({"schaf": "moo", "pinguin": "quak", "alien": "fieps"}[o.kind], -3.0, randf_range(1.4, 1.8))
@@ -605,6 +602,9 @@ func _on_smash(c: Cheese, o: Track.Obj) -> void:
 	if ride == "wachs" and c.role == "lead" and o.kind != "coin": _feed(c)
 	if c.role == "lead" and o.kind != "coin":
 		hero.wobble = 0.3
+		var fest: bool = Track.HARD.has(o.kind) or o.kind == "cow"
+		c.bump(2.6 if fest else 1.2)
+		if fest: fx.knall(pos.lerp(c.global_position, 0.4) + Vector3.UP * 0.6, 2.4 + c.r)
 		trauma = minf(trauma + (0.4 if Track.HARD.has(o.kind) or o.kind == "cow" else 0.2), 0.8)
 		if Track.HARD.get(o.kind, 0) == 2 or o.kind == "cow":
 			hit_stop(0.05)
@@ -613,7 +613,10 @@ func _on_smash(c: Cheese, o: Track.Obj) -> void:
 
 func _on_hurt(c: Cheese, amount: float, _o: Track.Obj) -> void:
 	burst(c.global_position, eco.sort_def().col, 14)
+	c.bump(3.0 + minf(amount * 20.0, 5.0))
 	if c.role == "lead":
+		burst(c.global_position, eco.sort_def().col, 4, "ecke", 0.6 + amount)
+		fx.knall(c.global_position + c.dir * c.r + Vector3.UP * 0.5, 2.2 + c.r * 1.3)
 		combo = 0
 		hero.wobble = 0.9
 		trauma = minf(trauma + 0.35 + amount * 1.5, 1.0)
@@ -627,7 +630,9 @@ func _on_land(c: Cheese, power: float) -> void:
 		hero.wobble = 0.5
 		trauma = minf(trauma + power * 0.4, 0.8)
 		sfx.play("thud", 2.0, 0.8)
-		burst(c.global_position - Vector3.UP * c.r, Color("8fce69"), 10)
+		var staub: Array = Effekte.STAUB[Maps.cur]
+		burst(c.global_position - Vector3.UP * c.r * 0.8, Color(staub[0]), 9, "wolke", (0.45 + minf(power, 1.2) * 0.45) * c.r)
+		burst(c.global_position - Vector3.UP * c.r * 0.8, Color(staub[2]), 12, staub[3])
 		if power > 0.7:
 			quest("flight", 1)
 			var v := eco.smash(4.0 * power, combo, cargo) * (6.0 if ride == "feder" else 1.0)
@@ -653,6 +658,12 @@ func _on_finish(c: Cheese) -> void:
 			sfx.play("fanfare")
 		elif ride != "" and ride != "rennen": v *= _ride_value()
 		_deliver(cargo, v)
+		fx.konfetti(track.world(Track.FINISH + 10.0, c.lat, 1.0))
+		var tw := create_tween()                # die Marktleute werfen auch noch welches
+		for i in 4: tw.tween_callback(func() -> void: burst(track.world(636.0 + (i / 2) * 13.0, -12.0 if i % 2 else 12.0, 3.0), Color(Effekte.BUNT[i]), 26, "konfetti", 1.3)).set_delay(0.35)
+		fx.knall(c.global_position + Vector3.UP * (c.r + 0.5), 3.0 + c.r)
+		c.bump(6.0)
+		trauma = maxf(trauma, 0.35)
 		sfx.play("cash")
 		sfx.play("jodel")
 		pop("+" + Economy.fmt(v), c.global_position + Vector3.UP * 4, Color("ffe26b"), 1.8)
@@ -672,8 +683,11 @@ func _on_finish(c: Cheese) -> void:
 		tw.tween_callback(_remove.bind(c))
 
 func _on_crumble(c: Cheese) -> void:
-	burst(c.global_position, eco.sort_def().col, 40)
-	burst(c.global_position, eco.sort_def().rind, 20)
+	if c.role == "lead" and ride == "glas": burst(c.global_position, Color("c8f0ff"), 40, "kristall", 1.2)
+	burst(c.global_position, eco.sort_def().col, 40, "krume", 1.0 + c.r * 0.3)
+	burst(c.global_position, eco.sort_def().col, 14, "ecke", 1.0 + c.r * 0.4)
+	burst(c.global_position, Color("fff4dc"), 10, "wolke", 1.4)
+	if c.role == "lead": fx.knall(c.global_position + Vector3.UP, 4.5 + c.r)
 	if c.role == "lead" and state == St.ROLL:
 		c.visible = false
 		c.visual.visible = false
@@ -717,7 +731,7 @@ func _stack() -> void:            # der Käseberg im Tal wächst mit
 	if _pile >= 160:
 		return
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
+	mi.mesh = Meshes.cheese(eco.sort_def(), -1)
 	mi.material_override = Skins.material(Profile.skin)
 	var n := _pile % 44
 	var layer := _pile / 44
@@ -978,7 +992,7 @@ func _throw(dt: float) -> void:
 			_fly.y *= -0.45
 			sfx.play("thud", 2.0, 1.2)
 			sfx.play("aua")
-			burst(hero.position, Color("8fce69"), 12)
+			burst(hero.position, Color(Effekte.STAUB[Maps.cur][0]), 12, "wolke")
 			trauma = maxf(trauma, 0.4)
 		else:
 			_fly = Vector3(_fly.x, 0, _fly.z).move_toward(Vector3.ZERO, 16.0 * dt)
@@ -1013,16 +1027,22 @@ func _process(dt: float) -> void:
 			f.speed = c.linear_velocity.length()
 		if c.role == "helper" and c.has_node("Maus"):
 			var m: Node3D = c.get_node("Maus")
-			m.global_transform = Transform3D(Basis(Vector3.UP, atan2(-c.dir.x, -c.dir.z)).scaled(Vector3.ONE * (1.0 + absf(sin(_t * 14.0)) * 0.1)), c.get_global_transform_interpolated().origin + c.up * c.r)
+			m.global_transform = Transform3D(Basis(Vector3.UP, atan2(-c.dir.x, -c.dir.z)).scaled(Vector3.ONE * Looks.MAUS), c.get_global_transform_interpolated().origin + c.up * c.r)
+	track.held = lead.s if state == St.ROLL and is_instance_valid(lead) else INF
 	_camera(minf(real * 7.0, 1.0))
 	var sp := lead.linear_velocity.length() if is_instance_valid(lead) and state in [St.ROLL, St.RESULT] and not _thrown else 0.0
 	sfx.set_wind(sp)
 	sfx.set_roll(sp if sp > 0.0 and lead.grounded else 0.0, lead.r if is_instance_valid(lead) else 1.0)
 	var fancy: bool = Profile.skin != "" and Skins.LIST[Profile.skin][1] >= 3
-	_trail.emitting = state == St.ROLL and (rausch_t > 0.0 or shiny or fancy)
-	_trail.color = Color.WHITE if rausch_t > 0.0 else (Skins.color(Skins.LIST[Profile.skin][1]) if fancy else Color("bff4ff"))
-	_trail.scale_amount_max = 1.5 if rausch_t > 0.0 else 0.8
-	_trail.color_ramp = _fire if rausch_t > 0.0 else null
+	_boost_t = maxf(_boost_t - dt, 0.0)
+	var heiss := rausch_t > 0.0 or _boost_t > 0.0
+	fx.fahrt(lead if is_instance_valid(lead) and state in [St.ROLL, St.RESULT] and not _thrown else null, cam, sp, state == St.ROLL and Profile.shake)
+	_trail.emitting = state == St.ROLL and (heiss or shiny or fancy)
+	_trail.mesh = Effekte.netz("flamme" if heiss else "stern")
+	_trail.color = Color.WHITE if heiss else (Skins.color(Skins.LIST[Profile.skin][1]) if fancy else Color("bff4ff"))
+	_trail.scale_amount_min = 0.7 if heiss else 0.25
+	_trail.scale_amount_max = 1.7 if heiss else 0.6
+	_trail.color_ramp = _fire if heiss else null
 	if _weather: _weather.position = cam.position + Vector3(0, 9.0 if Maps.cur == 1 else -5.0, -14)
 	if _stars: _stars.position = cam.position
 	if _trail.emitting:
@@ -1088,7 +1108,7 @@ func _place_hero(dt: float) -> void:
 				return
 			_hop_in = minf(_hop_in + dt * 2.8, 1.0)
 			var p := lead.get_global_transform_interpolated().origin
-			var top := p + lead.up * lead.r * 0.97
+			var top := p + lead.up * lead.seat
 			hero.position = top if _hop_in >= 1.0 else _hero_from.lerp(top, _hop_in) + Vector3.UP * sin(_hop_in * PI) * 1.6
 			hero.rotation = Vector3(0, atan2(-lead.dir.x, -lead.dir.z), 0)
 			hero.lean = lead.steer * 0.5
@@ -1379,9 +1399,11 @@ func _feed(c: Cheese) -> void:                 # Vielfraß: mit jedem Bissen dic
 
 func _on_zone(c: Cheese, o: Track.Obj) -> void:
 	if state != St.ROLL or c != lead: return
-	var at := c.global_position + Vector3.UP * (3.0 + c.r)
+	var at := c.global_position + Vector3.UP * (2.4 + c.r)
 	match o.kind:
 		"boost":
+			_boost_t = 0.8
+			c.bump(-3.0)
 			sfx.play("rakete", -8.0, 1.4)
 			trauma = maxf(trauma, 0.25)
 			pop("TURBO!", at, Color("7dfff0"), 1.1)
@@ -1390,21 +1412,24 @@ func _on_zone(c: Cheese, o: Track.Obj) -> void:
 			pop("GLATT!", at, Color("bfe8ff"), 1.0)
 		"matsch":
 			sfx.play("pups", -2.0)
-			burst(c.global_position - Vector3.UP * c.r * 0.5, Color("5c4128"), 16)
+			burst(c.global_position - Vector3.UP * c.r * 0.5, Color("7d5a3a"), 18, "tropfen")
 			hero.wobble = 0.5
 		"lava":
 			sfx.play("blubb", 3.0, 0.7)
-			burst(c.global_position - Vector3.UP * c.r * 0.5, Color("ffa02e"), 16)
+			burst(c.global_position - Vector3.UP * c.r * 0.5, Color("ffa02e"), 16, "flamme")
 			pop("HEISS! HEISS!", at, Color("ff8a2e"), 1.1)
 		"geysir", "trampolin":
 			sfx.play("juhu")
 			sfx.play("whoosh", 0.0, 1.3)
-			burst(c.global_position, Color("ffd24a") if o.kind == "geysir" else Color("ff6ad0"), 20)
+			burst(c.global_position, Color("ffd24a") if o.kind == "geysir" else Color("ff6ad0"), 20, "tropfen" if o.kind == "geysir" else "stern")
+			c.bump(5.0)
+			if o.kind == "trampolin": track.feder(o)
 			pop("HUUUI!" if o.kind == "geysir" else "BOING!", at, Color("ffe26b"), 1.4)
 		"flagge":
 			if o.hit:
 				_count += 1
-				o.node.visible = false
+				track.plopp(o)
+				burst(c.global_position, Color("5ab4ff"), 16, "konfetti")
 				sfx.play("gate", 0.0, 0.9 + _count * 0.05)
 				pop("TOR %d!" % _count if _count < Rides.TORE else "ALLE TORE!", at, Color("7ac8ff"), 1.4)
 			else:
@@ -1436,12 +1461,14 @@ func _ride_tick(dt: float) -> void:
 	if ride == "bombe":
 		_fuse -= dt
 		hud.ride("BOMBENKÄSE   %d" % ceili(_fuse), "", Color("ff4a3a") if fmod(_fuse, 1.0) > 0.5 else Color.WHITE)
-		if fmod(_fuse, 1.0) + dt >= 1.0: sfx.play("coin", -4.0, 0.6)
+		if fmod(_fuse, 1.0) + dt >= 1.0:
+			sfx.play("coin", -4.0, 0.6)
+			if _fuse < 6.0: lead.bump(-3.5)          # der Laib bläht sich im Takt
 		if _fuse <= 0.0 and not lead.done:
 			lead.done = true
 			sfx.play("rakete", 4.0)
 			trauma = 1.0
-			burst(lead.global_position, Color("ff8a2a"), 60)
+			burst(lead.global_position, Color("ff8a2a"), 50, "flamme", 1.8)
 			_on_crumble(lead)
 	elif ride == "lawine":
 		var gap := lead.s - _ava
@@ -1458,7 +1485,7 @@ func _ride_tick(dt: float) -> void:
 	elif ride == "schmelz":
 		lead.hp -= lead.linear_velocity.length() * dt / Track.FINISH * 1.15
 		hud.ride("FONDUEKÄSE   noch %d %%" % maxi(ceili(lead.hp * 100.0), 0), Rides.LIST.schmelz[1] if lead.s < 90.0 else "", Color("ff4a3a") if lead.hp < 0.3 else Color("ff8a3e"))
-		if fmod(_t, 0.35) < dt: burst(lead.global_position - Vector3.UP * lead.r * 0.5, eco.sort_def().col, 6)
+		if fmod(_t, 0.35) < dt: burst(lead.global_position - Vector3.UP * lead.r * 0.5, eco.sort_def().col, 6, "tropfen")
 		if lead.hp <= 0.0 and not lead.done:
 			lead.done = true
 			hud.toast("Komplett geschmolzen. Hat jemand Brot dabei?")
@@ -1476,29 +1503,24 @@ func _ride_tick(dt: float) -> void:
 			if o.kind == "cow" and o.alive and absf(o.s - lead.s) < 90.0:
 				o.pos = track.world(o.s, clampf(o.lat + sin(_t * 1.6 + o.s) * 6.0, -15.0, 15.0))
 				o.node.position = o.pos + Vector3.UP * absf(sin(_t * 11.0 + o.s)) * 0.4
-				o.node.rotation.y = PI / 2 if cos(_t * 1.6 + o.s) > 0.0 else -PI / 2
+				o.node.rotation.y = lerp_angle(o.node.rotation.y, PI / 2 if cos(_t * 1.6 + o.s) > 0.0 else -PI / 2, minf(dt * 9.0, 1.0))
+				if not o.gold: o.node.material_override = Tiere.herde(int(o.s), 1.0)
 
 ## Kühe, Lager und Betrieb auf der Alm, passend zum Fortschritt
 func _farm_props() -> void:
 	for m in _cows + _pile_up: m.queue_free()
 	_cows.clear()
 	_pile_up.clear()
-	var cow := Meshes.cow()
-	var mat: ShaderMaterial = Meshes.mat().duplicate()
-	mat.set_shader_parameter("tint", [Color.WHITE, Color("f0c8a0"), Color("ff9a8a"), Color("c8b8ff"), Color("ff9ae8"), Color("ffc83a"), Color("8ad8ff"), Color("b8ffb0")][Farm.level("rasse") % 8])
-	mat.set_shader_parameter("glow", 0.0 if Farm.level("rasse") < 4 else 0.35)
 	for i in mini(Farm.cows(), 14):
-		var m := MeshInstance3D.new()
-		m.mesh = cow
-		m.material_override = mat
-		m.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+		var m := Kuh.new()
+		m.baue(i, Farm.level("rasse"))
 		m.position = track.world(1.0, -7.0, 0.05) if i == 0 else track.world(12.0 + ((i - 1) / 4) * 3.6, -13.5 + ((i - 1) % 4) * 3.1)
 		m.rotation.y = 1.9 if i == 0 else i * 2.4
 		add_child(m)
 		_cows.append(m)
 	for i in 21:
 		var m := MeshInstance3D.new()
-		m.mesh = Meshes.cheese(eco.sort_def()) if i == 0 else _pile_up[0].mesh
+		m.mesh = Meshes.cheese(eco.sort_def(), -1)
 		m.material_override = Skins.material(Profile.skin)
 		m.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 		m.transform = Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 0.5), track.world(3.4 + (i % 7) / 4 * 1.05, 3.0 + ((i % 7) % 4) * 1.05, 0.25 + (i / 7) * 0.5))
@@ -1513,7 +1535,16 @@ func _farm_life(dt: float) -> void:
 	var walk := not in_round()
 	var full := Farm.stock / Farm.load_max()
 	for i in _pile_up.size(): _pile_up[i].visible = walk and full * 21.0 > i and Farm.stock >= 1.0
-	for i in _cows.size(): _cows[i].visible = walk
+	_cows[0].zug = hand.pull if walk and hand.busy and hand.at == "cow" else 0.0
+	Tiere.schau(hero.global_position if walk or not is_instance_valid(lead) else lead.global_position)
+	for k in _cows:
+		k.visible = walk
+		if walk and k.lebe(dt, hero.global_position, cam.global_position): sfx.play("moo", -13.0, 0.85 + 0.05 * (k.nr % 7))
+	if not _leben:
+		_leben = Hofleben.new()
+		add_child(_leben)
+	_leben.visible = walk
+	if walk: _leben.tick(dt, _cows, hero.global_position, cam.global_position)
 	sfx.size = empire_size()
 	if walk: sfx.life(dt, Farm.cows(), Farm.level("robo"))
 	while _step < Farm.STEPS.size() and Farm.sold >= Farm.STEPS[_step][1]:
@@ -1581,13 +1612,7 @@ func _make_weather() -> void:
 
 # --- Effekte --------------------------------------------------------------
 
-func burst(pos: Vector3, col: Color, n: int) -> void:
-	var p := _parts[_pi]
-	_pi = (_pi + 1) % _parts.size()
-	p.position = pos
-	p.color = col
-	p.amount = n
-	p.restart()
+func burst(pos: Vector3, col: Color, n: int, art := "krume", gross := 1.0) -> void: fx.burst(pos, col, n, art, gross)
 
 func pop(text: String, pos: Vector3, col: Color, size := 1.0) -> void:
 	var l := Label3D.new()

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://crugnpmqk3twr"
-path="res://.godot/imported/kuh.glb-2733441464f12b26709877ba88fa319f.scn"
+uid="uid://bt5g38msf10d8"
+path="res://.godot/imported/kuh_herde.glb-92910ff7baab595e30aa3d64531cbb3e.scn"
 
 [deps]
 
-source_file="res://models/kuh.glb"
-dest_files=["res://.godot/imported/kuh.glb-2733441464f12b26709877ba88fa319f.scn"]
+source_file="res://models/kuh_herde.glb"
+dest_files=["res://.godot/imported/kuh_herde.glb-92910ff7baab595e30aa3d64531cbb3e.scn"]
 
 [params]
 

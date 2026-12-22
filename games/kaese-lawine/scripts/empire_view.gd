@@ -375,9 +375,8 @@ func _walk_mice(dt: float) -> void:
 			seg = a.distance_to(e)
 		var p := a.lerp(e, clampf((c.d - c.off) / maxf(seg, 0.01), 0.0, 1.0))
 		if seg > 0.05: c.yaw = lerp_angle(c.yaw, atan2(a.x - e.x, a.z - e.z), minf(dt * 9.0, 1.0))
-		var ph: float = c.d * 3.2
-		p.y = absf(sin(ph)) * 0.22 + 0.08
-		mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0, c.yaw, sin(ph) * 0.13)).scaled(Vector3.ONE * c.k), p))
+		p.y = 0.08                                             # Hüpfen und Beine: tier.gdshader
+		mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0, c.yaw, 0)).scaled(Vector3.ONE * c.k), p))
 
 # --- Bewegung ---------------------------------------------------------------------
 

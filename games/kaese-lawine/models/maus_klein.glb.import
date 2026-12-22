@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dyyr6ilgh115q"
-path="res://.godot/imported/kuh_anim.glb-0c5e09dce96ee909ebc8e39c6469577a.scn"
+uid="uid://gtre53t5867g"
+path="res://.godot/imported/maus_klein.glb-8b2870b63e31de3c2ff9dbb4f8d6a967.scn"
 
 [deps]
 
-source_file="res://models/kuh_anim.glb"
-dest_files=["res://.godot/imported/kuh_anim.glb-0c5e09dce96ee909ebc8e39c6469577a.scn"]
+source_file="res://models/maus_klein.glb"
+dest_files=["res://.godot/imported/maus_klein.glb-8b2870b63e31de3c2ff9dbb4f8d6a967.scn"]
 
 [params]
 

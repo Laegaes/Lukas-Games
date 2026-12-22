@@ -1277,22 +1277,7 @@ static func lamp() -> ArrayMesh:
 	k.at("laterne", 0, 0, 0)
 	return k.done()
 
-static func worker() -> ArrayMesh:                             # Maus schleppt Käse, Helm auf. Blick nach -Z
-	var k := Kit.new()
-	var g := Color("a8a2b0")
-	k.s(0, 0.42, 0, 0.36, g, Vector3(1, 1.15, 0.95), 10)
-	k.b(0, 0.2, 0, 0.66, 0.24, 0.6, Color("3d78c9"))
-	k.s(0, 0.92, -0.06, 0.28, g, Vector3.ONE, 10)
-	k.cy(0, 0.88, -0.34, 0.14, 0.03, 0.22, g.lightened(0.1), Vector3(-90, 0, 0), 8)
-	k.s(0, 0.88, -0.46, 0.06, PINK, Vector3.ONE, 6)
-	for sx: float in [-1.0, 1.0]:
-		k.cy(sx * 0.27, 1.12, 0, 0.2, 0.2, 0.07, PINK, Vector3(80, 0, 0), 10)
-		k.s(sx * 0.12, 0.98, -0.29, 0.05, DARK, Vector3.ONE, 6)
-		k.b(sx * 0.42, 1.0, 0, 0.12, 0.8, 0.12, g, Vector3(0, 0, sx * -8))
-		k.b(sx * 0.16, 0, 0, 0.18, 0.2, 0.3, DARK)
-	k.s(0, 1.1, -0.04, 0.27, Color("ffd62e"), Vector3(1, 0.6, 1.05), 10)
-	k.wheel(0, 1.62, 0, 0.52, 0.42)
-	return k.done()
+static func worker() -> ArrayMesh: return Tiere.maus("arbeiter", 1.0)   # Maus schleppt Käse, Helm auf. Blick nach -Z, Hüpfen und Beine macht der Shader
 
 static func puff() -> ArrayMesh:
 	var k := Kit.new()

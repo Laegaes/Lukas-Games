@@ -151,20 +151,7 @@ class K:
 		skin(f, 3, g)
 
 	func mouse(x: float, y: float, z: float, yaw: float, hat: Color, k_ := 1.0) -> void:
-		var m := Buildings.Kit.new()
-		var gr := Color("a8a2b0")
-		m.s(0, 0.42, 0, 0.36, gr, Vector3(1, 1.15, 0.95), 8)
-		m.b(0, 0.2, 0, 0.66, 0.24, 0.6, Color("3d78c9"))
-		m.s(0, 0.92, -0.06, 0.28, gr, Vector3.ONE, 8)
-		m.cy(0, 0.88, -0.34, 0.14, 0.03, 0.22, gr.lightened(0.1), Vector3(-90, 0, 0), 6)
-		m.s(0, 0.88, -0.46, 0.06, Buildings.PINK, Vector3.ONE, 6)
-		for sx: float in [-1.0, 1.0]:
-			m.cy(sx * 0.27, 1.12, 0, 0.2, 0.2, 0.07, Buildings.PINK, Vector3(80, 0, 0), 8)
-			m.s(sx * 0.12, 0.98, -0.29, 0.05, Buildings.DARK, Vector3.ONE, 6)
-			m.b(sx * 0.36, 0.55, -0.22, 0.12, 0.12, 0.5, gr, Vector3(8, 0, 0))
-			m.b(sx * 0.16, 0, 0, 0.18, 0.2, 0.3, Buildings.DARK)
-		m.s(0, 1.1, -0.04, 0.27, hat, Vector3(1, 0.6, 1.05), 8)
-		join(m, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * k_), Vector3(x, y, z)))
+		Tiere.ins_kit(self, "maus_klein", ["maus", "vorn", "latz", "helm"], Transform3D(Basis(Vector3.UP, yaw + PI).scaled(Vector3.ONE * k_ * 0.9), Vector3(x, y, z)), hat)
 
 	func mesh(m: Material) -> ArrayMesh:
 		_pad()
@@ -638,24 +625,14 @@ func _sign(k: K, text: String, x: float, y: float, z: float, h: float, back := C
 # --- Hof: Melker, Leitung, Rührwerk, Presse, Band ---------------------------------
 
 func _robo(k: K) -> void:                    # steht neben der Kuh (Kuh blickt nach +Z, Euter bei z -0.6)
-	k.b(1.55, 0, -0.6, 0.9, 0.35, 0.9, DARK)
-	k.b(1.55, 0.35, -0.6, 0.62, 1.1, 0.62, Color("e8ecf4"))
-	k.b(1.55, 0.75, -0.6, 0.66, 0.24, 0.66, BLUE)
-	k.s(1.55, 1.75, -0.6, 0.36, Color("e8ecf4"), Vector3(1, 0.9, 1), 10)
-	k.b(1.55, 1.68, -0.26, 0.44, 0.16, 0.06, Color(0.2, 0.9, 1.0, 0.6))
-	k.b(1.21, 1.68, -0.6, 0.06, 0.16, 0.44, Color(0.2, 0.9, 1.0, 0.6))
-	k.cy(1.55, 2.05, -0.6, 0.03, 0.03, 0.3, DARK, Vector3.ZERO, 5)
+	Tiere.ins_kit(k, "melkrobo", ["koerper"], Transform3D.IDENTITY)
 	k.lamp(1.55, 2.4, -0.6, STIR, 0.1)
 	var f := k.now()
-	k.b(0.85, 0.42, -0.6, 1.3, 0.14, 0.16, STEEL, Vector3(0, 0, 0.01))       # Arm mit vier Bechern
-	k.b(0.1, 0.34, -0.6, 0.55, 0.08, 0.55, DARK)
-	for sx: float in [-0.13, 0.13]:
-		for sz: float in [-0.13, 0.13]: k.cy(0.1 + sx, 0.4, -0.6 + sz, 0.07, 0.08, 0.26, Color(0.7, 0.92, 1.0, 0.7), Vector3.ZERO, 6)
+	Tiere.ins_kit(k, "melkrobo", ["arm"], Transform3D.IDENTITY)                  # vier Becher
 	k.move(f, 9, 0.06, Vector3.ZERO, ROBO)
 	f = k.now()
-	k.cy(1.55, 1.0, -1.0, 0.3, 0.3, 0.12, RAIL, Vector3(90, 0, 0), 10)       # Schwungrad
-	k.b(1.55, 1.0, -1.08, 0.5, 0.1, 0.06, DARK, Vector3(0, 0, 0.01))
-	k.move(f, 4, 1.0, Vector3(1.55, 1.0, -1.0), ROBO)
+	Tiere.ins_kit(k, "melkrobo", ["rad"], Transform3D.IDENTITY)                  # Schwungrad
+	k.move(f, 4, 1.0, Vector3(1.55, 1.0, -1.07), ROBO)
 
 func _herd(k: K, n: int) -> Node3D:
 	var root := Node3D.new()
