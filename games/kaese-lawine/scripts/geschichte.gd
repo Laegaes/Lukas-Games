@@ -526,7 +526,11 @@ func _tafel_takt() -> void:
 	_ziel.position = Vector2(10, 41)
 	_ziel.size = Vector2(i, 0)
 	_tafel.position = at
-	_tafel.size = Vector2(b, 41.0 + _ziel.get_line_count() * _ziel.get_line_height() + 3.0)
+	var h := 41.0 + _ziel.get_line_count() * _ziel.get_line_height() + 3.0
+	_ziel.visible = at.y < 20.0 or at.y + h < 418.0          # links unten liegen Steuerkreuz und Hinweis: dann nur Titel und Balken, zur Not gar nichts
+	if not _ziel.visible: h = 44.0
+	_tafel.size = Vector2(b, h)
+	_tafel.visible = at.y < 20.0 or at.y + h < 422.0
 
 # --- Bild: Nachlesen --------------------------------------------------------------------
 

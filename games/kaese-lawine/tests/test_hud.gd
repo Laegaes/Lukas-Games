@@ -658,13 +658,13 @@ func run() -> bool:
 			g.bauen.leave()
 		g.panels.close()
 	ok(Farm.earned() and seen.size() == 3 and Quests.level.get("hand", 0) == 1, "je vier Verbesserungen, Auftrag Handverbesserungen erledigt")
-	Farm.bank = 1499.0
-	say(Guide.work()[0], "Spar auf den Bauhammer: 1.499 / 1.500")
+	Farm.bank = Farm.cost("hammer") - 1.0
+	say(Guide.work()[0], "Spar auf den Bauhammer: %s / %s" % [Economy.fmt(Farm.bank), Economy.fmt(Farm.cost("hammer"))])
 	g.open_build()
 	ok(g.state == g.St.WALK, "Taste H ohne Hammer: nichts passiert")
 	g.start_build("robo")
 	ok(g.state == g.St.WALK, "ohne Hammer kein Baumodus")
-	Farm.bank = 1500.0
+	Farm.bank = Farm.cost("hammer")
 	say("shop:hammer", "BAUHAMMER")
 	g.open_panel("shop")
 	ok(g.panels._hammer.wait.text == "KAUFEN", "Hammer-Karte ist kaufbar")

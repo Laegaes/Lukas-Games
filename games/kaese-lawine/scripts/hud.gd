@@ -555,7 +555,7 @@ func _walk_tick(g: Node, dt: float) -> void:
 	_goal_box.visible = step.text != ""
 	_jam.text = Calc.jam()[0] if step.text == "" else ""
 	_jam.visible = _jam.text != ""
-	var q := "Noch %s Käse bis zur Million\n" % Economy.fmt(Farm.GOAL - Farm.sold) if Farm.sold < Farm.GOAL else ""
+	var q := ""
 	q += "Aufträge (je +1 Shiny-Käse)"
 	for a in Quests.active: q += "\n%s   %s/%s" % [Quests.text(a), Economy.fmt(minf(a.p, a.goal)), Economy.fmt(a.goal)]
 	_quests.text = q

@@ -118,6 +118,7 @@ func _ready() -> void:
 	eco.pay = Maps.m().pay
 	while _step < Farm.STEPS.size() and Farm.sold >= Farm.STEPS[_step][1]: _step += 1
 	Quests.fill()
+	Bau.sync()                    # neues Spiel: Hütte, Kessel und Rampe stehen von Anfang an auch im Spielstand
 	PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, Maps.m().grav)
 	_world()
 	track.setup(week)
