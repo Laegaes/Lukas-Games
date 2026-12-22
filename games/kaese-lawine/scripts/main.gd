@@ -16,6 +16,7 @@ var wardrobe := Wardrobe.new()
 var panels := Panels.new()
 var roulette := Roulette.new()
 var party := Party.new()
+var empire := EmpireView.new()
 var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
 var _hold := 0.0
@@ -108,6 +109,12 @@ func _ready() -> void:
 	secrets.say.connect(func(who: String, text: String) -> void: hud.talk(who, text))
 	secrets.found.connect(find_secret)
 	add_child(secrets)
+	empire.setup(track)
+	empire.walker = walker
+	walker.collision_mask |= EmpireView.LAYER
+	empire.sound.connect(func(id: String) -> void: sfx.play(id))
+	empire.build_asked.connect(build)
+	add_child(empire)
 	hero.dress(Profile.look)
 	add_child(hero)
 	add_child(hud)
@@ -260,6 +267,7 @@ func _to_alm() -> void:
 	sfx.music("alm")
 	track.relay(week * 1000 + Profile.rounds)
 	for m in track.stations: m.visible = true
+	empire.visible = true
 	mesh = Meshes.cheese(eco.sort_def())
 	shiny = false
 	lead = _spawn("lead", 0.0, 0.0)
@@ -285,7 +293,7 @@ func _find_near() -> void:
 		{"pos": track.world(0.0, 0.0), "r": 3.4, "text": "Lieferfahrt mit %s Käse starten!" % Economy.fmt(minf(floorf(Farm.stock), Farm.load_max())) if Farm.stock >= 1.0 else "Käse anschieben", "go": start_round},
 		{"pos": track.world(7.0, -7.5), "r": 3.0, "text": "Kleiderschrank öffnen", "go": open_wardrobe},
 		{"pos": track.world(8.5, 6.0), "r": 3.0, "text": "Käsomat: Skin ziehen (%d Shiny)" % Profile.shinies, "go": open_panel.bind("slot")},
-		{"pos": track.world(7.5, 11.0), "r": 3.0, "text": "Bergkarte: Berg wählen", "go": open_panel.bind("maps")}] + secrets.spots
+		{"pos": track.world(7.5, 11.0), "r": 3.0, "text": "Bergkarte: Berg wählen", "go": open_panel.bind("maps")}] + secrets.spots + empire.spots()
 	var best := 1.0
 	for sp in all:
 		var d: float = p.distance_to(sp.pos) / sp.r
@@ -310,6 +318,15 @@ func interact() -> void:
 		_idle = 0.0
 		hud.title(false)
 		(_near.go as Callable).call()
+
+## Am Bauschild des Imperiums gedrückt
+func build(id: String) -> void:
+	if empire.scene_t > 1.6: return            # erst zu Ende hämmern
+	if Empire.buy(id):
+		empire.built(id)
+		trauma = 0.5
+	else:
+		hud.talk("Baustellen-Beat", Empire.LIST[id].joke if Empire.maxed(id) else "Da fehlen noch %s Taler. Ich warte. Bezahlte Pause." % Farm.num(Empire.cost(id) - Farm.bank))
 
 func open_wardrobe() -> void:
 	if state != St.WALK:
@@ -344,6 +361,7 @@ func start_round() -> void:
 	hud.prompt("")
 	if is_instance_valid(lead): _remove(lead)
 	for m in track.stations: m.visible = false
+	empire.visible = false
 	sfx.music("fahrt")
 	if Profile.rounds > 0: _roll_shiny()
 	_set_ride(Rides.pick(_last_ride) if Profile.rounds > 0 else "")
@@ -968,6 +986,11 @@ func _camera(k: float) -> void:
 	var p := Vector3.ZERO
 	match state:
 		St.WALK:
+			if empire.scene_t > 0.0:           # beim Bauen zuschauen
+				var view := empire.shot()
+				cam.position = cam.position.lerp(view[0], minf(k * 1.2, 1.0))
+				cam.look_at(view[1])
+				return
 			p = hero.position + Vector3(0, 1.5, 0)
 			_auto_cam -= get_process_delta_time()
 			if _auto_cam < 0.0 and hero.speed > 2.0:
@@ -977,6 +1000,7 @@ func _camera(k: float) -> void:
 			var b := Basis.from_euler(Vector3(pitch, yaw, 0))
 			var c := p + b * Vector3(0.0, 0.3, zoom)
 			c.y = maxf(c.y, track.height(-c.z, c.x - Track.cx(-c.z)) + 0.5)
+			c = empire.unblock(p, c)
 			cam.position = c if cam.position.distance_to(c) > 25.0 else cam.position.lerp(c, minf(k * 2.5, 1.0))
 			cam.look_at(p)
 			cam.fov = lerpf(cam.fov, 64.0 + hero.speed * 0.6, k)
