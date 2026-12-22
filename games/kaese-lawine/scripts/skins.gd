@@ -35,6 +35,7 @@ const LIST := {
 	"platin": ["Mondplatin", 4, 11, "dff2ff", "7ab0e8", "ffffff"],
 }
 static var _mats := {}
+static var _ink: ShaderMaterial
 static var _shader: Shader
 
 static func color(rar: int) -> Color:
@@ -54,7 +55,10 @@ static func material(id: String, shiny := false) -> ShaderMaterial:
 		m.shader = load("res://shaders/cheese.gdshader")
 		if id in LIST: _fill(m, id)
 		m.set_shader_parameter("shiny", 1.0 if shiny else 0.0)
-		m.next_pass = Meshes.outline(0.025)
+		if _ink == null:
+			_ink = ShaderMaterial.new()
+			_ink.shader = load("res://shaders/cheese_outline.gdshader")
+		m.next_pass = _ink
 		_mats[key] = m
 	return _mats[key]
 

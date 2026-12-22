@@ -143,18 +143,7 @@ def heu3():                                               # Mondfähre
     fertig("heu3", out, shade=.4)
 def dose():
     import hof; out = [hof.kanne(seg=12)]; out.append(platte(herz(.3), .06, CREME, (0, -.5, .5), fase=.015)); fertig("kanne", out, shade=.45)
-def muenze():                                             # Käsetaler: leuchtet, Käseecke drauf
-    out = [lathe([(0, -.05), (.52, -.05), (.55, -.11), (.66, -.12), (.7, -.06), (.7, .06), (.66, .12), (.55, .11), (.52, .05), (0, .05)], "ffb82a", (0, 0, 0), (90, 0, 0), 20), ring((0, 0, 0), .63, .1, "ffd23e", (90, 0, 0), 20, True)]
-    for s in (-1, 1): out += [platte([(-.34, -.2), (.34, -.2), (.34, .02), (-.3, .2)], .07, "fff0a0", (0, s * .07, 0), (0, 0, 0 if s < 0 else 180), .02)] + [ico((x, s * .105, z), (r, .02, r), "f0a01e", 1) for x, z, r in ((-.1, -.05, .07), (.17, .02, .05), (.12, -.13, .04))]
-    fertig("muenze", out, shade=0)
-def tor():
-    out = []
-    for s in (-1, 1):
-        for i in range(8): out.append(cyl((s * 3.2, 0, -.05 + i * .66), .27, .27, .66, "ff6a92" if i % 2 else CREME, seg=10, bevel=0))
-        out += [ball((s * 3.2, 0, 5.5), .42, KAESE, seg=12), cyl((s * 3.2, 0, 0), .5, .4, .4, "b8b0a4", seg=10)]
-    um = [(-3.1, 4.5), (-1.6, 4.85), (0, 4.97), (1.6, 4.85), (3.1, 4.5), (3.1, 5.6), (1.6, 5.95), (0, 6.07), (-1.6, 5.95), (-3.1, 5.6)]
-    out += [platte(um, .3, "fff8ea", fase=.06)] + [platte(herz(.5), .4, "ff6a92", (x, 0, 5.3 + .22 * (1 - abs(x) / 2.2)), fase=.03) for x in (-2.2, 0, 2.2)] + [platte(kreis(.26, 10), .4, KAESE, (x, 0, 5.42), fase=.03) for x in (-1.1, 1.1)]
-    fertig("tor", out, shade=.4)
+
 
 # --- Gras und Blumen (Schlüsselfarben: ff00ff = Halme, 00ffff = Blüten) -----
 def halm(x, y, h, dx, dy, b=.05, col=SCHLUESSEL):
@@ -223,4 +212,4 @@ def kette3():                                             # Mondkäse mit Löche
     kette(3, "d8b050", "e8cc78", "fff0b0", f, lambda x, h: 62, lambda vorn: [ico(vorn(x, z * .62), (r * .8, 3.5, r * .65), "b08632", 2) for x, z, r in rnd])
 
 if __name__ == "__main__":
-    alle({n: f for n, f in list(globals().items()) if n in "baum0a baum0b baum0c baum1a baum1b baum1c baum2a baum2b baum2c baum3a baum3b baum3c fels0 fels1 fels2 fels3 zaun heu0 heu1 heu2 heu3 dose muenze tor gras blume_stern blume_busch blume_glocke wolke0 wolke1 puff kette0 kette1 kette2 kette3".split()})
+    alle({n: f for n, f in list(globals().items()) if n in "baum0a baum0b baum0c baum1a baum1b baum1c baum2a baum2b baum2c baum3a baum3b baum3c fels0 fels1 fels2 fels3 zaun heu0 heu1 heu2 heu3 dose gras blume_stern blume_busch blume_glocke wolke0 wolke1 puff kette0 kette1 kette2 kette3".split()})

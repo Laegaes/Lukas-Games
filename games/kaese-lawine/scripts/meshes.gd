@@ -38,10 +38,11 @@ static func merge(parts: Array) -> ArrayMesh:
 		var arr: Array = (p[0] as Mesh).surface_get_arrays(0)
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var vc = arr[Mesh.ARRAY_COLOR]              # Blender-Modelle bringen eigene Farben mit, p[2] tönt sie dann nur
 		var t: Transform3D = p[1]
 		var nb := t.basis.inverse().transposed()
 		for i: int in arr[Mesh.ARRAY_INDEX]:
-			st.set_color(p[2])
+			st.set_color(p[2] * vc[i] if vc else p[2])
 			st.set_normal((nb * n[i]).normalized())
 			st.add_vertex(t * v[i])
 	st.index()
@@ -133,9 +134,9 @@ static func cow() -> ArrayMesh:
 static func astro_helmet() -> Array:
 	return [[torus(0.62, 0.78), xf(Vector3(0, 1.95, 1.0), Vector3(90, 0, 0)), Color("f4f7fb")], [box(0.9, 0.8, 0.5), at(0, 2.2, -0.6), Color("d8dee8")], [ball(0.12, 6), at(0.3, 2.75, -0.6), Color(1.0, 0.2, 0.2, 0.5)]]
 
-static func coin() -> ArrayMesh: return Models.mesh("muenze")
+static func coin() -> ArrayMesh: return Teile.raw("strecke", "coin")
 
-static func gate() -> ArrayMesh: return Models.mesh("tor")
+static func gate() -> ArrayMesh: return Teile.raw("strecke", "gate")
 
 static func hut() -> ArrayMesh: return snowy("huette", 3.0)
 
@@ -153,7 +154,7 @@ static func board() -> ArrayMesh: return snowy("tafel", 2.6)               # Ber
 
 static func closet() -> ArrayMesh: return Models.mesh("schrank")
 
-static func stall(c: Color) -> ArrayMesh: return tinted("marktstand", c)
+static func stall(c: Color) -> ArrayMesh: return merge([Teile.part("markt"), Teile.part("markt_tuch", c)])
 
 ## Modell mit eingefärbten Schlüsselfarben: Magenta wird a, Cyan wird b. Alpha < 0.9 leuchtet.
 static func tinted(id: String, a: Color, b := Color.WHITE, kind := "") -> ArrayMesh:
@@ -199,25 +200,36 @@ static func _made(arr: Array, kind: String) -> ArrayMesh:
 	m.surface_set_material(0, mat(kind))
 	return m
 
-## Käselaib mit Radius 1, Achse = X. Löcher und Wachs zeigen das Rollen.
-static func cheese(sort: Dictionary) -> ArrayMesh:
-	var b := Basis(Vector3.BACK, PI / 2)
+## Käselaib mit Radius 1, Achse = X. wear: 0 frisch, 1 und 2 angebissen, -1 einfache Fassung für Stapel.
+## Das Modell trägt eine Maske (siehe tools/blender/kaese.py), hier kommen die Farben der Sorte dazu. UV = (Schatten, Rinde), UV2.x = 1 im Loch der Seitenfläche.
+static var _laibe := {}
+static func cheese(sort: Dictionary, wear := 0) -> ArrayMesh:
 	var c: Color = sort.col
-	var parts := [
-		[cyl(1.0, 1.0, 0.72, 28), Transform3D(b, Vector3.ZERO), sort.rind],
-		[cyl(1.0, 0.86, 0.14, 28), Transform3D(Basis(Vector3.BACK, -PI / 2), Vector3(0.43, 0, 0)), c],
-		[cyl(1.0, 0.86, 0.14, 28), Transform3D(b, Vector3(-0.43, 0, 0)), c],
-	]
-	var hole := c.darkened(0.28)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	for side in [-1.0, 1.0]:
-		for i in 6:
-			var a := i * TAU / 6 + rng.randf() * 0.5
-			var d := rng.randf_range(0.3, 0.65)
-			var r := rng.randf_range(0.09, 0.19)
-			parts.append([cyl(r, r, 0.04, 9), Transform3D(b, Vector3(side * 0.5, cos(a) * d, sin(a) * d)), hole])
-	for i in 5:   # helle Etiketten auf der Lauffläche
-		var a := i * TAU / 5
-		parts.append([box(0.4, 0.06, 0.34), Transform3D(Basis(Vector3.RIGHT, a), Vector3(0, cos(a) * 0.98, sin(a) * 0.98)), c])
-	return merge(parts)
+	var key := "%s%s%d" % [c.to_html(), sort.rind.to_html(), wear]
+	if _laibe.has(key): return _laibe[key]
+	var arr := Teile.raw("kaese", ["laib_k", "laib", "laib_1", "laib_2"][wear + 1]).surface_get_arrays(0)
+	var col: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+	var uv := PackedVector2Array()
+	uv.resize(col.size())
+	var uv2 := uv.duplicate()
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var rind: Color = sort.rind
+	var paper := Color("fff4dc").lerp(c, 0.18)
+	var seal := rind.darkened(0.12) if rind.get_luminance() < 0.75 else Color("e08a1e")
+	for i in col.size():
+		var m := col[i]
+		var rad := Vector2(v[i].y, v[i].z).length()
+		var base := rind if m.r < 0.12 else seal if m.r < 0.37 else paper if m.r < 0.75 else c.lerp(Color(c.r * 0.9, c.g * 0.62, c.b * 0.4), 0.25 + 0.6 * m.b if m.b > 0.02 else 0.0)
+		uv2[i] = Vector2(1.0 if m.b > 0.02 and rad < 0.86 and absf(v[i].x) > 0.2 else 0.0, 0.0)
+		uv[i] = Vector2(1.0 - m.g, 0.0 if m.r > 0.75 else 2.0 if rad > 1.03 else 1.0)
+		col[i] = Color(base.r * m.g, base.g * m.g, base.b * m.g)
+	arr[Mesh.ARRAY_COLOR] = col
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_TEX_UV2] = uv2
+	arr[Mesh.ARRAY_TANGENT] = null
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	out.surface_set_material(0, mat())
+	out.set_meta("sort", sort)
+	_laibe[key] = out
+	return out

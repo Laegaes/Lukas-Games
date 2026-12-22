@@ -131,7 +131,7 @@ func run() -> bool:
 	g.lead.freeze = true
 	await wait(2)
 	var c: Vector3 = g.lead.global_position
-	p.event({"ev": "msg", "id": 1.0, "d": {"t": "p", "p": [c.x + 1.5, c.y + 1, c.z], "v": [0, 0, 0], "y": 0, "o": "ride", "s": 20, "r": 0.9, "c": 1234}})
+	p.event({"ev": "msg", "id": 1.0, "d": {"t": "p", "p": [c.x + g.lead.r + 0.7, c.y + 1, c.z], "v": [0, 0, 0], "y": 0, "o": "ride", "s": 20, "r": 0.9, "c": 1234}})
 	await wait(30)
 	ok(p.near and p.shove(g.lead, 0.016), "Nähe-Bonus und Rempler")
 	p.event({"ev": "msg", "id": 1.0, "d": {"t": "r"}})

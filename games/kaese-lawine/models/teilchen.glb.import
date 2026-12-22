@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://1pugabyptf1e"
-path="res://.godot/imported/marktstand.glb-3f0b63c58716c709c85439d9da8c6f02.scn"
+uid="uid://b8n01rmc6hjkj"
+path="res://.godot/imported/teilchen.glb-acb4ad82c1396f5e7b3261c8cab199b1.scn"
 
 [deps]
 
-source_file="res://models/marktstand.glb"
-dest_files=["res://.godot/imported/marktstand.glb-3f0b63c58716c709c85439d9da8c6f02.scn"]
+source_file="res://models/teilchen.glb"
+dest_files=["res://.godot/imported/teilchen.glb-acb4ad82c1396f5e7b3261c8cab199b1.scn"]
 
 [params]
 
@@ -24,9 +24,9 @@ nodes/root_scale=1.0
 nodes/import_as_skeleton_bones=false
 nodes/use_name_suffixes=true
 nodes/use_node_type_suffixes=true
-meshes/ensure_tangents=true
-meshes/generate_lods=true
-meshes/create_shadow_meshes=true
+meshes/ensure_tangents=false
+meshes/generate_lods=false
+meshes/create_shadow_meshes=false
 meshes/light_baking=1
 meshes/lightmap_texel_size=0.2
 meshes/force_disable_compression=false

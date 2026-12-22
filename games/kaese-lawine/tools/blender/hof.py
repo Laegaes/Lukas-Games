@@ -380,24 +380,5 @@ def tafel():
     out += [stamm((-1.78, 0, 2.99), (1.78, 0, 2.99), .07, dunkler(ROT, .15), seg=6, ende=ENDE)] + laterne((-1.62, -.1, 2.62), .7)
     fertig("tafel", out, dist=.4)
 
-def marktstand():
-    """Dachstreifen in der Schlüsselfarbe, Meshes.stall(farbe) färbt sie ein. Größe 4 x 1.6, Dach 4.6 x 2.8"""
-    out = [brett((0, 0, .58), (3.9, 1.45, 1.1), HOLZ, fase=.06), brett((0, -.02, 1.16), (4.2, 1.75, .13), HELL, fase=.05)] + [brett((-1.65 + i * .55, -.76, .58), (.5, .1, 1.05), bunt(HOLZ, .15), (0, R.uniform(-1.5, 1.5), 0), .04) for i in range(7)]
-    for x in (-1.95, 1.95): out += [tube([(x, y, -.1), (x * 1.01, y, h * .5), (x, y, h)], .085, bunt(DUNKEL), 6, 2) for y, h in ((.75, 3.3), (-.72, 2.95))]
-    for i in range(8):                                    # Markise mit Volants
-        x = -2.02 + i * .577; prof = [(1.2, 3.6), (.3, 3.52), (-.8, 3.3), (-1.55, 2.98), (-1.62, 2.72)]; vs = []
-        for a, b in prof: vs += [(x - .29, a, b), (x, a, b + .03), (x + .29, a, b)]
-        vs += [(x - .2, -1.62, 2.58), (x, -1.62, 2.52), (x + .2, -1.62, 2.58)]; n = len(vs); vs += [(u, v + .01, w - .07) for u, v, w in vs]; fs = []
-        for j in range(5):
-            for q in (0, 1): k = j * 3 + q; fs += [(k, k + 1, k + 4, k + 3), (n + k, n + k + 1, n + k + 4, n + k + 3)]
-            fs += [(j * 3, j * 3 + 3, n + j * 3 + 3, n + j * 3), (j * 3 + 2, j * 3 + 5, n + j * 3 + 5, n + j * 3 + 2)]
-        out.append(neu(vs, fs + [(15, 16, n + 16, n + 15), (16, 17, n + 17, n + 16), (0, 1, n + 1, n), (1, 2, n + 2, n + 1)], SCHLUESSEL if i % 2 == 0 else CREME))
-    for i in range(5):                                    # Auslage
-        x = -1.55 + i * .72; c = ["ffc52e", "ffe08a", "f08a2e", "ffd25a", "e8503c"][i]; out.append(cyl((x, .15, 1.38), .3, .3, .28, c, seg=14, bevel=.06))
-        if i % 2 == 0: out.append(cyl((x + .06, .15, 1.63), .25, .25, .22, heller(c, .3), seg=14, bevel=.05))
-    out += [platte([(-.22, 0), (.24, 0), (.24, .24)], .24, "ffd24a", (-1.3 + i * .85, -.5, 1.23), (0, 0, R.uniform(-25, 25)), .03) for i in range(4)]
-    out += [platte([(-.6, -.22), (.62, -.24), (.58, .24), (-.62, .22)], .08, "4c5c50", (0, -.88, .62), (0, 3, 0), .03), platte(herz(.24), .05, CREME, (-.32, -.94, .62), fase=.01), brett((.18, -.94, .7), (.5, .03, .06), CREME, (0, 3, 0), 0), brett((.14, -.94, .55), (.4, .03, .05), CREME, (0, 3, 0), 0)]
-    fertig("marktstand", out, dist=.5)
-
 if __name__ == "__main__":
-    alle({f.__name__: f for f in (huette, stall, kessel, flammen, loeffel, milch, presse, kaesetisch, pressplatte, hebel, eimer, schemel, strahl, guss, rampe, palette, trittstein, leine, garten, bienen, brunnen, ente, klo, klotuer, schild, bauschild, paket, stumpf, ufo, schrank, kaesomat, tafel, marktstand)})
+    alle({f.__name__: f for f in (huette, stall, kessel, flammen, loeffel, milch, presse, kaesetisch, pressplatte, hebel, eimer, schemel, strahl, guss, rampe, palette, trittstein, leine, garten, bienen, brunnen, ente, klo, klotuer, schild, bauschild, paket, stumpf, ufo, schrank, kaesomat, tafel)})
