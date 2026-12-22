@@ -77,7 +77,9 @@ func run() -> bool:
 	await wait(20)
 	g.hud.title(false)
 	g.hof.wait_in = 0.0
-	await wait(60)
+	await wait(5)
+	ok(g.yaw < -0.5, "ganz am Anfang: Blick auf den Shop")
+	await wait(255)
 	ok(g.hof.kind == "" and not g.hof._sign.visible and g.yaw > 0.3, "vor dem ersten Verkauf: kein Besuch, kein Schild, Blick zur Kuh")
 	Farm.stock = 1.0
 	g.start_round()

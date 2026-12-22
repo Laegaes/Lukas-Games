@@ -34,7 +34,7 @@ def huette():
             out.append(platte([(a * -s, b) for a, b in um], .22, bunt(HELL, .12), (0, s * 3.42, 0), (0, 0, 0 if s < 0 else 180), .04))
     for s in (-1, 1):                                     # Dach
         w = math.degrees(math.atan2(3.55, 4.75)) * s
-        out.append(brett((s * 2.38, 0, 5.72), (5.75, 8.3, .16), DUNKEL, (0, w, 0), .03))
+        out += [brett((s * 2.38, -3.46 + i * 1.383, 5.7), (5.75, 1.385, .16), DUNKEL, (0, w, 0), 0) for i in range(6)]      # geteilt, damit es mit dem First durchhängt
         out += schindeln((0, 7.62), (s * 4.72, 4.08), -4.22, 4.22, 6, 9, ROT, .17)
         for y in (-4.2, 4.2): out.append(brett((s * 2.36, y, 5.78), (5.95, .16, .42), bunt(HELL, .06), (0, w, 0), .05))
         out.append(ico((s * 4.75, -4.3, 4.0), (.26, .12, .26), bunt(HELL, .06), 2))
@@ -97,7 +97,7 @@ def stall():
     out += [brett((0, 1.88, .7), (4.4, .1, .22), DUNKEL, (0, 1, 0), .03), brett((0, 1.88, 1.9), (4.4, .1, .22), DUNKEL, (0, -1.5, 0), .03)]
     for s in (-1, 1):
         w = 23.5 * s
-        out.append(brett((s * 1.27, 0, 3.36), (2.8, 4.45, .12), DUNKEL, (0, w, 0), .03)); out += schindeln((0, 3.96), (s * 2.6, 2.83), -2.27, 2.27, 4, 6, ROT, .14)
+        out += [brett((s * 1.27, -1.854 + i * 1.236, 3.34), (2.8, 1.24, .12), DUNKEL, (0, w, 0), 0) for i in range(4)]; out += schindeln((0, 3.96), (s * 2.6, 2.83), -2.27, 2.27, 4, 6, ROT, .14)
         for y in (-2.26, 2.26): out.append(brett((s * 1.27, y, 3.42), (2.95, .13, .28), bunt(HELL, .06), (0, w, 0), .04))
     out.append(stamm((0, -2.4, 4.0), (0, 2.4, 4.0), .13, dunkler(ROT, .15), seg=7, ende=ENDE))
     # Schild mit Herz, Laterne, Heu, Milchkannen, Gabel

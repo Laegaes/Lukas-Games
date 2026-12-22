@@ -67,7 +67,7 @@ func pfad(pts: Array, breit: float, stark := 1.0) -> void:           # pts = Vec
 ## Wege auf dem Hof: von der Anschub-Stelle zu allen Stationen, zur Hütte und zu den Ecken, dazu Viehpfade an den Hängen
 func hof() -> void:
 	var mitte := Vector2(0, 1.5)
-	for p: Vector2 in [Vector2(-7.0, 0.5), Vector2(5.0, 0.5), Vector2(-7.0, -5.2), Vector2(6.0, -6.5), Vector2(10.5, -5.8), Vector2(-15.5, 1.5), Vector2(0, 11)]: pfad([mitte, p], 1.35)
+	for p: Vector2 in [Vector2(-7.0, 0.5), Vector2(5.0, 0.5), Vector2(-7.0, -5.2), Vector2(6.0, -6.5), Vector2(10.5, -5.8), Vector2(-15.5, 1.5), Vector2(0, 11), Vector2(Bau.SHOP[0] - 3.4, Bau.SHOP[1] + 1.4)]: pfad([mitte, p], 1.35)
 	pfad([Vector2(-7, 0.5), Vector2(-15.5, 1.5), Vector2(-21, -2)], 1.0)
 	pfad([mitte, Vector2(-1.5, -9), Vector2(1.5, -20), Vector2(-1, -34), Vector2(0.5, -52)], 1.5, 0.85)
 	for sx: float in [-1.0, 1.0]:

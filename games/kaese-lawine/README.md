@@ -30,7 +30,7 @@ Handy (Querformat): links ziehen = laufen, rechts ziehen = umsehen, auf der Fahr
 Gamepad: Sticks, A springen, X benutzen, B rutschen, rechte Schultertaste rennen, Y Shop, Steuerkreuz hoch Baumenü. Beim Bauen: linker Stick Vorschau, rechter Stick Blick, Schultertasten drehen, Trigger zoomen, A hinstellen, B zurück.
 
 ## Wo steht was
-Godot 4.8, alles im Code. `handwork.gd` ist die Handarbeit auf der Alm, `hof.gd` der Besuch, das Bauschild und die Begrüßung nach einer Pause, `farm.gd` und `empire.gd` sind Wirtschaft und Gebäude, `economy.gd` die Fahrt-Zahlen, `cheese.gd` das Rollgefühl, `riders.gd` die KI-Fahrer, `sfx.gd` der Ton, `looks.gd` die Kleidung. `secrets.gd` und `profile.gd` verraten die Geheimnisse (Achtung, Spoiler).
+Godot 4.8, alles im Code. `handwork.gd` ist die Handarbeit auf der Alm, `hofdinge.gd` alles Verschiebbare auf dem Hof samt Shop, `hof.gd` der Besuch, das Bauschild und die Begrüßung nach einer Pause, `farm.gd` und `empire.gd` sind Wirtschaft und Gebäude, `economy.gd` die Fahrt-Zahlen, `cheese.gd` das Rollgefühl, `riders.gd` die KI-Fahrer, `sfx.gd` der Ton, `looks.gd` die Kleidung. `secrets.gd` und `profile.gd` verraten die Geheimnisse (Achtung, Spoiler).
 
 ```bash
 godot --headless --path . --import            # einmal vorab

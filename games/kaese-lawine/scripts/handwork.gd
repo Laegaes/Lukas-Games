@@ -52,7 +52,6 @@ var _blade := Vector3.ZERO
 var _shaft := Vector3.UP
 var _fire: MeshInstance3D
 var _steam: CPUParticles3D
-var _met := {}
 var _held: Node3D             # hängt an der Hand
 var _load: Array[MeshInstance3D] = []
 var _drops: CPUParticles3D
@@ -515,13 +514,6 @@ func _process(dt: float) -> void:
 	if not _raw.is_empty() and _raw[0].visible:      # der erste liegt unter der Platte
 		_raw[0].position = Vector3(0, 0.67 + (_plate_y - 0.82) * 0.5, 0)
 		_raw[0].scale = Vector3(0.6 * clampf((_plate_y - 0.72) / 0.8, 0.35, 1.2), 0.6, 0.6)
-	# Schrank, Käsomat und Bergkarte hüpfen kurz, wenn man zu ihnen kommt
-	for i in 3:
-		var st: MeshInstance3D = g.track.stations[i]
-		var close: bool = on and g.walker.position.distance_to(st.position) < 2.9
-		if close and not _met.get(i, false):
-			st.create_tween().tween_property(st, "scale", Vector3.ONE, 0.7).from(Vector3(1.08, 0.88, 1.08)).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-		_met[i] = close
 	# Schweiss
 	_drops.emitting = on and _sweat > 0.55
 	_drops.position = hero.position + Vector3.UP * (1.9 + hero.raise if hero.pose != "milk" else 1.6)
