@@ -18,9 +18,16 @@ const FLACH := ["boost", "eis", "matsch", "lava", "trampolin"]     # liegt am Ha
 const TALL := ["tree", "stand", "traktor", "zapfen", "saeule", "pfeil_gut", "pfeil_boese", "flagge", "geysir"]
 const GEYSIR := 2.4            # Sekunden von Ausbruch zu Ausbruch
 
+const BLUMEN := [          # [Modell, Blütenfarbe], Alpha < 0.9 leuchtet
+	[["blume_stern", Color("fffdf0")], ["blume_busch", Color("f0508c")], ["blume_glocke", Color("5a7cf0")]],
+	[["blume_stern", Color("a8d8ff")], ["blume_busch", Color("ffffff")], ["blume_glocke", Color("8ab4f4")]],
+	[["blume_stern", Color("ffb03a")], ["blume_busch", Color(1.0, 0.45, 0.12, 0.5)], ["blume_glocke", Color("e84a3a")]],
+	[["blume_stern", Color("c8a8ff")], ["blume_busch", Color(0.55, 1.0, 0.92, 0.5)], ["blume_glocke", Color("ff8ae8")]]]
+
 signal zoned(c: Cheese, o: Obj)       # ein Laib berührt gerade neu eine Zone
 
 const CLEAR := [Vector2(395, 22), Vector2(385, 26), Vector2(212, -22), Vector2(20, 21), Vector2(-3, -21), Vector2(10, 17), Vector2(-23, 2)]
+const HOF := [Vector3(3.6, -2.4, 2.0), Vector3(-4, 3.9, 1.2), Vector3(3, -15.5, 6.8), Vector3(1, -7, 3.0), Vector3(0.5, 5, 1.5), Vector3(-9, -3, 3.6), Vector3(0, 0, 2.6), Vector3(4, 4.5, 2.6), Vector3(7, -7.5, 1.5), Vector3(8.5, 6, 1.6), Vector3(-14, 0, 5.0), Vector3(2.5, 16, 2.0), Vector3(10, 16.5, 2.0)]     # hier wächst kein Gras durch die Sachen (s, quer, Radius)
 const p_clear := 13.0
 const FREI := [Vector2(95, 20), Vector2(262, -20.5), Vector2(505, 21), Vector2(395, 22), Vector2(212, -22), Vector2(20, 21)]     # hier wohnen Geheimnisse: keine Häuser
 
@@ -60,6 +67,8 @@ var _sicht := 1.0             # Grafikstufe, siehe sicht()
 var _pool: Array[MeshInstance3D] = []      # Knoten werden wiederverwendet
 var _deco: Array[MeshInstance3D] = []
 var _seed := 0
+var _laundry: MeshInstance3D
+var _bees: MeshInstance3D
 var stations: Array[MeshInstance3D] = []   # stehen auf den Startbahnen, in der Runde unsichtbar
 var _h := PackedFloat32Array()
 var _noise := FastNoiseLite.new()
@@ -235,6 +244,7 @@ func put(kind: String, s: float, lat: float, yaw := 0.0, up := 0.0) -> Obj:
 	o.up = up + (1.5 if kind == "coin" else 0.0)
 	o.pos = world(s, o.lat, o.up)
 	o.node = _take(kind)
+	if kind == "tree": o.node.mesh = Meshes.tree(int(s * 7.0 + lat * 3.0 + 99.0))
 	if kind == "cow": o.node.material_override = Tiere.herde(int(s))      # vier Fleckenmuster
 	_reset(o)
 	objs.append(o)
@@ -309,66 +319,116 @@ func _free_node(n: MeshInstance3D) -> void:
 func _decor(seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value + 1
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	var tm := Meshes.tree()
-	tm.surface_set_material(0, Meshes.mat("wind"))
-	mm.mesh = tm
-	mm.instance_count = 420
+	var spots: Array = [[], [], []]                        # drei Sorten im Wechsel
 	for i in 420:
 		var s := rng.randf_range(8.0, 700.0) if i > 90 else rng.randf_range(-BACK, -16.0)
 		var lat := (rng.randf_range(26.0, 46.0) if s > 0.0 else rng.randf_range(WIDE + 2.0, WIDE + 20.0)) * (1.0 if i % 2 else -1.0)
 		var k := rng.randf_range(0.8, 1.7)
 		for p: Vector2 in CLEAR:       # Platz für Geheimnisse lassen
 			if Vector2(s, lat).distance_to(p) < p_clear: lat = signf(lat) * rng.randf_range(38.0, 46.0)
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * k), world(s, lat, -0.4)))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
+		spots[[0, 1, 0, 1, 2][i / 2 % 5]].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(k * rng.randf_range(0.9, 1.1), k, k * rng.randf_range(0.9, 1.1))), world(s, lat, -0.4)))
+	for i in 3: _many(Meshes.tree(i, "wind"), spots[i])
 	_grass(rng)
-	_prop(Meshes.hut(), 3.0, -15.5, 0.5)
+	_yard(rng)
 	stations.append(_prop(Meshes.closet(), 7.0, -7.5, 0.35))
 	stations.append(_prop(Meshes.kaesomat(), 8.5, 6.0, -0.2))
 	stations.append(_prop(Meshes.board(), 7.5, 11.0, -0.4))
 	stations.append(_prop(Meshes.stall_barn(), 1.0, -7.0, 0.5))
 	stations.append(_prop(Meshes.kettle(), 0.5, 5.0, 0.0))
-	_prop(Meshes.hut(), 664.0, 21.0, -0.5)
 	var cols := [Color("e0412f"), Color("3b82c4"), Color("e8a72e"), Color("4aa35a")]
-	# vier Buden und der Zielbogen als EIN Netz
+	# Hütte, vier Buden und der Zielbogen als EIN Netz
 	var teile: Array = [Teile.part("ziel")]
 	var mitte := Transform3D(Basis.IDENTITY, world(FINISH, 0.0))
+	teile.append([Meshes.hut(), mitte.affine_inverse() * _at(664.0, 21.0, -0.5), Color.WHITE])
 	for i in 4:
 		var t := mitte.affine_inverse() * Transform3D(Basis(Vector3.UP, PI / 2 if i % 2 else -PI / 2), world(636.0 + (i / 2) * 13.0, -14.0 if i % 2 else 14.0))
 		teile.append_array([[Teile.raw("strecke", "markt"), t, Color.WHITE], [Teile.raw("strecke", "markt_tuch"), t, cols[i]]])
 	_prop(Meshes.merge(teile), FINISH, 0.0, 0.0)
+	_smoke(_at(664.0, 21.0, -0.5) * Vector3(2.72, 8.4, -1.2))
+
+## Viele gleiche Dinge in einem Zug zeichnen
+func _many(mesh: Mesh, at: Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = at.size()
+	for i in at.size(): mm.set_instance_transform(i, at[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+## Was auf dem Hof sonst noch steht: Trittsteine von Station zu Station, Wäsche, Garten, Bienen, Zaun
+func _yard(rng: RandomNumberGenerator) -> void:
+	var at: Array = []
+	for w: Array in [[Vector2(-2.6, -0.5), Vector2(-3.6, -7.0), Vector2(-1.6, -13.2)], [Vector2(-2.6, 0.5), Vector2(-3.0, 3.5), Vector2(-2.2, 8.0), Vector2(4.8, 11.0), Vector2(8.0, 13.8)], [Vector2(-3.4, -0.4), Vector2(-7.0, -1.2)], [Vector2(-3.4, -5.4), Vector2(-1.6, -5.9)], [Vector2(3.6, 9.6), Vector2(6.4, 6.6)]]:
+		for i in w.size() - 1:
+			var n := int(w[i].distance_to(w[i + 1]) / 0.95)
+			for j in n:
+				var p: Vector2 = w[i].lerp(w[i + 1], float(j) / n) + Vector2(rng.randf_range(-0.12, 0.12), 0.22 if j % 2 else -0.22)
+				at.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.15)), world(p.x, p.y)))
+	_many(Models.mesh("trittstein"), at)
+	at = []
+	for i in 9: at.append(Transform3D(Basis(Vector3.UP, PI / 2 + rng.randf_range(-0.08, 0.08)), world(-8.5 + i * 2.95, 22.5 - maxf(i - 3.0, 0.0) * 0.6, 0.0)))
+	_many(Meshes.fence(), at)
+	var line := _at(-4.0, 18.0, -0.55)
+	var hut := _at(3.0, -15.5, 0.5)
+	_fused([[Meshes.hut(), hut], [Models.mesh("leine"), line], [Models.mesh("garten"), _at(2.5, 16.0, -0.35)], [Models.mesh("bienen"), _at(15.5, 14.8, -0.5)]])
+	_smoke(hut * Vector3(2.72, 8.4, -1.2))
+	_laundry = _prop(Models.mesh("waesche"), -4.0, 18.0, -0.55)
+	_laundry.position = line * Vector3(0, 2.4, 0)
+	_bees = _prop(Models.mesh("biene"), 15.0, 14.6, 0.0)
+	_bees.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_bees.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_laundry.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 func _grass(rng: RandomNumberGenerator) -> void:   # Büschel und Blumen: man spürt das Tempo
-	var tuft: Array = []
-	for i in 4:
-		tuft.append([Meshes.cyl(0.05, 0.0, 0.42, 3), Meshes.xf(Vector3((i - 1.5) * 0.12, 0.2, (i % 2) * 0.1), Vector3(i * 9 - 12, i * 50, (1.5 - i) * 14)), Maps.col("tuft")])
-	var kinds := [[tuft, 1500], [tuft + [[Meshes.ball(0.1, 6), Meshes.at(0.05, 0.55, 0), Color("fffdf0")], [Meshes.ball(0.05, 5), Meshes.at(0.05, 0.6, -0.06), Color("ffcc33")]], 260],
-		[tuft + [[Meshes.ball(0.1, 6), Meshes.at(0, 0.55, 0), Color("e0508c")]], 200], [tuft + [[Meshes.ball(0.09, 6), Meshes.at(0, 0.5, 0), Color("5a6fe0")]], 200]]
+	var tuft := Maps.col("tuft")
+	var kinds: Array = [[Meshes.tinted("gras", tuft, tuft, "gras"), 1500]]
+	for f: Array in BLUMEN[Maps.cur]: kinds.append([Meshes.tinted(f[0], tuft, f[1], "gras"), 220])
 	for k in kinds:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		var gm := Meshes.merge(k[0])
-		gm.surface_set_material(0, Meshes.mat("gras"))
-		mm.mesh = gm
-		mm.instance_count = k[1]
+		var at: Array = []
 		for i: int in k[1]:
-			var s := rng.randf_range(-20.0, 605.0)
+			var s := rng.randf_range(-40.0, 605.0) if i % 5 else rng.randf_range(-10.0, 22.0)      # auf dem Hof dichter
 			var lat := rng.randf_range(-26.0, 26.0)
-			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.6, 1.2)), world(s, lat)))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+			if s < 14.0 and HOF.any(func(h: Vector3) -> bool: return Vector2(s, lat).distance_to(Vector2(h.x, h.y)) < h.z) or s < -10.0 and absf(lat) < 4.0: continue
+			at.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.4)), world(s, lat)))
+		_many(k[0], at)
+
+## Rauch aus einem Kamin
+func _smoke(at: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.mesh = Meshes.tinted("puff", Color("f4efe8"))
+	p.amount = 9
+	p.lifetime = 5.0
+	p.preprocess = 5.0
+	p.direction = Vector3(0.25, 1, 0)
+	p.spread = 7.0
+	p.gravity = Vector3(0.12, 0.05, 0)
+	p.initial_velocity_min = 0.7
+	p.initial_velocity_max = 1.0
+	p.angular_velocity_min = -20.0
+	p.angular_velocity_max = 20.0
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.1
+	p.scale_amount_curve = Curve.new()
+	for c: Vector2 in [Vector2(0, 0.25), Vector2(0.45, 0.9), Vector2(0.75, 0.8), Vector2(1, 0)]: p.scale_amount_curve.add_point(c)
+	p.position = at
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+
+func _at(s: float, lat: float, yaw: float) -> Transform3D: return Transform3D(Basis(Vector3.UP, yaw), world(s, lat))
+
+func _fused(parts: Array) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Meshes.fuse(parts)
+	add_child(mi)
 
 func _prop(mesh: Mesh, s: float, lat: float, yaw: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.transform = Transform3D(Basis(Vector3.UP, yaw), world(s, lat))
+	mi.transform = _at(s, lat, yaw)
 	add_child(mi)
 	return mi
 
@@ -519,6 +579,9 @@ func _swing(o: Obj) -> void:                  # Traktor, Schafe, Pinguine, Alien
 func _process(dt: float) -> void:
 	clock += dt
 	var t := Time.get_ticks_msec() * 0.003
+	_laundry.rotation.x = 0.16 * sin(t * 0.55) + 0.09 * sin(t * 1.27 + 1.0) - 0.06
+	_bees.rotation.y = -t * 0.45
+	_bees.position.y = height(15.0, 14.6) + 1.25 + 0.18 * sin(t * 1.1)
 	for o in objs:
 		if not o.alive:
 			continue

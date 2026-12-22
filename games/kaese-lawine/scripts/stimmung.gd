@@ -16,7 +16,7 @@ const LUFT := [
 	["ffa63a", "ff5a1a", Vector3(0.7, 1.3, 0.3), 0.040, 170],
 	["fff0b0", "b8c4ff", Vector3(0.12, 0.10, 0.05), 0.026, 120],
 ]
-const TAL := [["5c9040", "8fae58", "7fc4ea"], ["b4cdea", "d8e6f6", "7cb8e8"], ["4a2a30", "6a3a38", "ff7a1c"], ["b08a40", "d4b05c", "8a6420"]]
+const TAL := [["5c9040", "8fae58", "7fc4ea"], ["86a8d6", "b0c8ea", "4f96d8"], ["4a2a30", "6a3a38", "ff7a1c"], ["b08a40", "d4b05c", "8a6420"]]
 const VOGEL := ["2c3a52", "f4f8ff", "1c0c14", ""]
 
 var sun := DirectionalLight3D.new()

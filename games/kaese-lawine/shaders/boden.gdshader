@@ -78,7 +78,7 @@ void fragment() {
 	float fels = 0.0;
 	if (d > 16.0) {
 		// Fels, darüber der Gipfel
-		vec4 k = texture(felsbild, vec2(p.y, d * 1.35) / 17.0);
+		vec4 k = texture(felsbild, vec2(p.y, lat * 1.35) / 17.0);
 		float unruhe = (r.g - 0.5) * 16.0 + (rm - 0.5) * 7.0;
 		fels = smoothstep(-0.35, 0.35, (d - fels_ab + unruhe) * 0.22 + (k.a - 0.5) * 1.7);
 		vec3 fc = f(rock) * mix(vec3(1.0), k.rgb * 2.0, art == 3 ? 0.6 : 0.95) * (0.85 + 0.3 * r.b);
