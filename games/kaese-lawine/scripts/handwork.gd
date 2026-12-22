@@ -180,6 +180,9 @@ func _line_up(dt: float) -> void:
 	var to := _place()
 	if to == Vector3.ZERO or g.walker.move.length() > 0.1: return
 	var p: Vector3 = g.walker.position
+	if _step == "milk":                    # von der falschen Seite: hinten um die Kuh herum statt hindurch
+		var c: Vector3 = g._cows[0].transform.affine_inverse() * p
+		if c.x > -0.8: to = g._cows[0].transform * (Vector3(-0.95, 0, -1.9) if c.z < -1.75 else Vector3(maxf(c.x, 0.8), 0, -1.9))
 	var flat := Vector2(p.x, p.z).move_toward(Vector2(to.x, to.z), dt * 4.5)
 	g.walker.position = Vector3(flat.x, maxf(p.y, g.track.height(-flat.y, flat.x - Track.cx(-flat.y))), flat.y)
 
