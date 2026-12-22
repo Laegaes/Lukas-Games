@@ -99,8 +99,8 @@ func _sign(s: float, lat: float, text: String) -> void:
 	add_child(l)
 
 func _resi() -> void:
-	var f := _npc(Looks.CHARS[2][3], -3.0, 8.0, PI, "wave")
-	_spot(-3.0, 8.0, 3.0, "Mit Oma Resi reden", func() -> void:
+	var f := _npc(Looks.CHARS[2][3], -3.5, 9.5, PI, "wave")
+	_spot(-3.5, 9.5, 3.0, "Mit Oma Resi reden", func() -> void:
 		f.look_at_from_position(f.position, Vector3(walker.position.x, f.position.y, walker.position.z))
 		var open: Array = Profile.SECRETS.keys().filter(func(k): return not Profile.secrets.has(k))
 		if open.is_empty():

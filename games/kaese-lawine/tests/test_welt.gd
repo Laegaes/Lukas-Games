@@ -49,6 +49,8 @@ func run() -> bool:
 	root.add_child(g)
 	await wait(30)
 	ok(g.state == 4 and g.walker.is_on_floor(), "Start: Figur steht auf der Alm")
+	g.walker.place(10.0, 0.0)          # vor dem Käse, der steht sonst im Weg
+	await wait(5)
 	var z: float = g.walker.position.z
 	g.walker.move = Vector2(0, -1)
 	g.touch = {0: {"start": Vector2(100, 400), "pos": Vector2(100, 300)}}
@@ -66,7 +68,7 @@ func run() -> bool:
 			if g.walker.position.y < g.track.height(sl, la) - 4.0 or not g.walker.position.is_finite(): ok(false, "Boden bei %s/%s" % [sl, la])
 
 	# Kleiderschrank
-	await use(5.0, -5.2)
+	await use(9.0, -7.0)
 	ok(g.state == 5, "Kleiderschrank geht auf")
 	var w = g.wardrobe
 	await wait(3)
@@ -117,13 +119,14 @@ func run() -> bool:
 	ok(Profile.marks == marks and Profile.look == look and Profile.secrets.size() == 10, "Spielstand kommt gleich zurück")
 
 	# Runde, Sturz, Tempo, Kombo
-	g.walker.place(0.0, 2.0)
+	Farm.stock = 5.0
+	g.walker.place(0.0, 1.0)
 	await wait(4)
 	g.interact()
 	ok(g.state == 0, "Runde startet am Käse")
 	g.launch(0.95)
 	await wait(90)
-	ok(not g.hud._bar.visible and g.hud._shop.visible, "während der Fahrt kein Anschub-Balken")
+	ok(not g.hud._bar.visible, "während der Fahrt kein Anschub-Balken")
 	ok(g.hero.position.y > g.lead.global_position.y + g.lead.r * 0.5, "Figur reitet oben auf dem Käse")
 	g.lead.linear_velocity = Vector3(0, 0, -40)
 	await wait(3)
@@ -138,11 +141,5 @@ func run() -> bool:
 	await wait(100)
 	ok(g.state == 2 and g.hero.position.y >= g.track.height(-g.hero.position.z, g.hero.position.x - Track.cx(-g.hero.position.z)) - 0.1, "Sturz endet auf dem Boden (%s)" % g.hero.pose)
 	await wait(120)
-	ok(g.state == 0, "nächste Fahrt beginnt von selbst")
-	g.eco.earn(9000)
-	g.time_left = 0.01
-	g.launch(0.5)
-	await wait(5)
-	ok(g.state == 3 and Profile.best > 9000 and Profile.rounds == 1, "Runde zählt für Rekord und Marken")
-	await wait(30)
+	ok(g.state == 4 and Profile.rounds == 1 and Profile.marks > 0, "nach dem Sturz zurück auf die Alm, Marken gibt es trotzdem")
 	return true

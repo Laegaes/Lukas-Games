@@ -190,6 +190,26 @@ static func hut() -> ArrayMesh:
 		[box(1.8, 3, 0.2), at(0, 1.5, 3.55), Color("5d3a22")],
 	])
 
+static func stall_barn() -> ArrayMesh:          # offener Kuhstall
+	var p := [[box(5.6, 0.2, 4.6), xf(Vector3(-1.2, 3.35, 0), Vector3(0, 0, 24)), Color("b8402e")], [box(5.6, 0.2, 4.6), xf(Vector3(1.2, 3.35, 0), Vector3(0, 0, -24)), Color("c8503a")], [box(4.6, 2.4, 0.15), at(0, 1.1, -2.0), Color("a8743c")], [box(4.4, 0.08, 3.8), at(0, 0.05, 0), Color("e8c860")]]
+	p[0][0] = box(3.0, 0.2, 4.6)
+	p[1][0] = box(3.0, 0.2, 4.6)
+	for x in [-2.2, 2.2]:
+		for z in [-1.9, 1.9]: p.append([box(0.25, 3.0, 0.25), at(x, 1.4, z), Color("7a4f2c")])
+	p.append_array([[cyl(0.28, 0.36, 0.5, 12), at(1.4, 0.3, 1.5), Color("cfd6de")], [cyl(0.32, 0.32, 0.04, 12), at(1.4, 0.52, 1.5), Color("ffffff")]])
+	return merge(p)
+
+static func kettle() -> ArrayMesh:              # Käsekessel über dem Feuer
+	var p := [[cyl(0.7, 1.05, 1.1, 20), at(0, 1.05, 0), Color("d8803a")], [torus(0.95, 1.12), at(0, 1.6, 0), Color("ffb060")], [cyl(0.97, 0.97, 0.05, 20), at(0, 1.55, 0), Color("fff6dc")], [cyl(0.06, 0.06, 1.5, 6), xf(Vector3(0.3, 2.0, 0), Vector3(0, 0, -20)), Color("8a5a34")]]
+	for i in 5:
+		p.append([cyl(0.14, 0.0, 0.5, 6), at(cos(i * 1.257) * 0.4, 0.3, sin(i * 1.257) * 0.4), Color(1.0, 0.55, 0.15, 0.5)])
+		p.append([ball(0.22, 6), at(cos(i * 1.257 + 0.6) * 0.9, 0.12, sin(i * 1.257 + 0.6) * 0.9), Color("8b8f98")])
+	return merge(p)
+
+static func robot() -> ArrayMesh:               # KI-Fahrer
+	return merge([[box(0.75, 0.7, 0.5), at(0, 0.75, 0), Color("aab4c4")], [box(0.6, 0.45, 0.45), at(0, 1.4, 0), Color("d8dee8")], [box(0.44, 0.16, 0.05), at(0, 1.42, -0.24), Color(0.2, 0.9, 1.0, 0.6)], [cyl(0.03, 0.03, 0.4, 5), at(0, 1.8, 0), Color("6a7484")], [ball(0.09, 6), at(0, 2.02, 0), Color(1.0, 0.25, 0.25, 0.6)],
+		[box(0.16, 0.5, 0.2), at(-0.22, 0.2, 0), Color("6a7484")], [box(0.16, 0.5, 0.2), at(0.22, 0.2, 0), Color("6a7484")], [box(0.6, 0.14, 0.16), at(-0.62, 0.95, 0), Color("6a7484")], [box(0.6, 0.14, 0.16), at(0.62, 0.95, 0), Color("6a7484")], [box(0.3, 0.3, 0.04), at(0, 0.78, -0.27), Color("ffd25a")]])
+
 static func kaesomat() -> ArrayMesh:            # Skin-Automat
 	var p := [[box(2.2, 2.9, 1.2), at(0, 1.55, 0), Color("c8323e")], [box(2.5, 0.25, 1.5), at(0, 0.12, 0), Color("4a2030")], [box(1.8, 0.9, 0.08), at(0, 1.95, 0.6), Color("1a1626")],
 		[box(1.96, 1.06, 0.06), at(0, 1.95, 0.58), Color("ffd25a")], [box(1.3, 0.35, 0.3), at(0, 0.75, 0.6), Color("5a1a26")], [box(0.5, 0.08, 0.1), at(0, 1.2, 0.62), Color("ffd25a")],

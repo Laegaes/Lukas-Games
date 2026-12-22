@@ -2,14 +2,13 @@ class_name Hud
 extends CanvasLayer
 ## Anzeige und Laden, komplett im Code gebaut.
 
-signal bought(id: String)
 signal jump
-signal restart
 signal to_alm
 signal use
 signal dress
 signal volume
 signal friends
+signal shop
 
 var is_touch := false
 var debug: Label
@@ -26,10 +25,10 @@ var _hp: ProgressBar
 var _prog: ProgressBar
 var _bar: Control
 var _needle: ColorRect
-var _shop: VBoxContainer
-var _btn := {}
+var _shop_btn: Button
+var _goal: Label
+var _goal_bar: ProgressBar
 var _jump: Button
-var _shown := 0.0
 var _title: Control
 var _talk: PanelContainer
 var _talk_who: Label
@@ -45,15 +44,22 @@ var _rival: Label
 var _state := 4
 var _quests: Label
 var _mates: Label
+var _ride: Label
+var _bank: Label
+var _panel: ColorRect
 
 func _ready() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	_panel = ColorRect.new()
+	_panel.color = Color(0.08, 0.08, 0.12, 0.5)
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_panel, Control.PRESET_TOP_LEFT, Rect2(12, 8, 600, 126))
 	_money = _label(40, Color("ffe26b"), Control.PRESET_TOP_LEFT, Rect2(24, 14, 400, 50))
-	_earned = _label(18, Color.WHITE, Control.PRESET_TOP_LEFT, Rect2(26, 64, 400, 26))
-	_time = _label(46, Color.WHITE, Control.PRESET_CENTER_TOP, Rect2(-150, 10, 300, 56), true)
+	_earned = _label(18, Color.WHITE, Control.PRESET_TOP_LEFT, Rect2(26, 58, 640, 26))
+	_time = _label(32, Color.WHITE, Control.PRESET_CENTER_TOP, Rect2(-150, 10, 300, 56), true)
 	_combo = _label(34, Color("ffb347"), Control.PRESET_CENTER_TOP, Rect2(-250, 92, 500, 46), true)
 	_msg = _label(48, Color.WHITE, Control.PRESET_CENTER, Rect2(-450, -130, 900, 64), true)
 	_msg2 = _label(66, Color("ffe26b"), Control.PRESET_CENTER, Rect2(-450, -70, 900, 84), true)
@@ -76,23 +82,6 @@ func _ready() -> void:
 	_needle.size = Vector2(8, 50)
 	_needle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bar.add_child(_needle)
-	_shop = VBoxContainer.new()
-	_shop.add_theme_constant_override("separation", 6)
-	_place(_shop, Control.PRESET_TOP_RIGHT, Rect2(-274, 16, 256, 0))
-	for i in Economy.UPS.size():
-		var u: Dictionary = Economy.UPS[i]
-		var b := Button.new()
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(256, 58)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_font_size_override("font_size", 15)
-		for st in ["normal", "hover", "pressed", "disabled"]:
-			var sb := style({"normal": Color("3f8f46"), "hover": Color("4eab56"), "pressed": Color("2f6e36"), "disabled": Color(0.12, 0.13, 0.16, 0.72)}[st])
-			b.add_theme_stylebox_override(st, sb)
-		b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.6))
-		b.pressed.connect(func() -> void: bought.emit(u.id))
-		_shop.add_child(b)
-		_btn[u.id] = b
 	_jump = Button.new()
 	_jump.text = "HÜPFEN"
 	_jump.focus_mode = Control.FOCUS_NONE
@@ -178,19 +167,10 @@ func message(a: String, b := "") -> void:
 	_msg.text = a
 	_msg2.text = b
 
-func refresh(eco: Economy) -> void:
-	for i in Economy.UPS.size():
-		var u: Dictionary = Economy.UPS[i]
-		var b: Button = _btn[u.id]
-		if eco.maxed(u.id):
-			b.text = "%d  %s\nMaximum erreicht" % [i + 1, u.name]
-		else:
-			b.text = "%d  %s   %s\n%s" % [i + 1, u.name, Economy.fmt(eco.cost(u.id)), eco.effect_text(u.id)]
-		b.disabled = not eco.can_buy(u.id)
-
 func _extra() -> void:
-	_rival = _label(16, Color("cfe8ff"), Control.PRESET_TOP_LEFT, Rect2(26, 90, 420, 26))
-	_toast = _label(28, Color("9fffb0"), Control.PRESET_CENTER_TOP, Rect2(-450, 138, 900, 40), true)
+	_rival = _label(18, Color("cfe8ff"), Control.PRESET_TOP_LEFT, Rect2(26, 106, 620, 26))
+	_toast = _label(28, Color("9fffb0"), Control.PRESET_CENTER_TOP, Rect2(-450, 216, 900, 40), true)
+	_ride = _label(27, Color.WHITE, Control.PRESET_CENTER_TOP, Rect2(-450, 138, 900, 72), true)
 	_title = Control.new()
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(_title, Control.PRESET_FULL_RECT, Rect2())
@@ -198,26 +178,27 @@ func _extra() -> void:
 	a.text = "KÄSE-LAWINE"
 	a.add_theme_constant_override("outline_size", 26)
 	var b := _label(24, Color.WHITE, Control.PRESET_CENTER_TOP, Rect2(-600, 176, 1200, 34), true)
-	b.text = "Reite den Käse. Verschone keine Kuh."
+	b.text = "Eine Kuh. Ein Eimer. Ein Ziel: 1 Million Käse loswerden."
 	var c := _label(19, Color.WHITE, Control.PRESET_CENTER_BOTTOM, Rect2(-600, -46, 1200, 30), true)
 	c.text = "WASD laufen  ·  Maus ziehen: umsehen  ·  UMSCHALT rennen  ·  LEERTASTE springen  ·  C Bauchrutscher  ·  E benutzen"
 	for l: Label in [a, b, c]:
 		l.reparent(_title)
 	_menu = HBoxContainer.new()
 	_menu.add_theme_constant_override("separation", 8)
-	_place(_menu, Control.PRESET_TOP_RIGHT, Rect2(-460, 16, 444, 46))
+	_place(_menu, Control.PRESET_TOP_RIGHT, Rect2(-590, 16, 574, 46))
 	_menu.alignment = BoxContainer.ALIGNMENT_END
-	for m in [["Kleidung (K)", dress], ["Freunde (F)", friends], ["Ton", volume]]:
+	for m in [["SHOP (B)", shop], ["Kleidung (K)", dress], ["Freunde (F)", friends], ["Ton", volume]]:
 		var bt := Button.new()
 		bt.text = m[0]
 		bt.focus_mode = Control.FOCUS_NONE
 		bt.custom_minimum_size = Vector2(90, 46)
 		bt.add_theme_font_size_override("font_size", 17)
-		bt.add_theme_stylebox_override("normal", style(Color(0.1, 0.1, 0.15, 0.7)))
+		bt.add_theme_stylebox_override("normal", style(Color(0.1, 0.1, 0.15, 0.7) if m[0] != "SHOP (B)" else Color("d98a1e")))
 		bt.pressed.connect(func() -> void:
 			m[1].emit()
 			if m[0] == "Ton": toast("Ton: %d %%" % roundi(Profile.volume * 100)))
 		_menu.add_child(bt)
+		if m[0] == "SHOP (B)": _shop_btn = bt
 	_prompt = Button.new()
 	_prompt.focus_mode = Control.FOCUS_NONE
 	_prompt.visible = false
@@ -226,7 +207,10 @@ func _extra() -> void:
 	_prompt.add_theme_stylebox_override("hover", style(Color("4eab56")))
 	_prompt.pressed.connect(func() -> void: use.emit())
 	_place(_prompt, Control.PRESET_CENTER_BOTTOM, Rect2(-240, -250, 480, 58))
-	_quests = _label(17, Color("fff2c8"), Control.PRESET_TOP_LEFT, Rect2(26, 58, 460, 90))
+	_quests = _label(17, Color("fff2c8"), Control.PRESET_TOP_LEFT, Rect2(26, 140, 460, 90))
+	_bank = _label(34, Color("ffe26b"), Control.PRESET_TOP_LEFT, Rect2(26, 12, 620, 46))
+	_goal = _label(25, Color("fff2c8"), Control.PRESET_CENTER_TOP, Rect2(-420, 74, 840, 36), true)
+	_goal_bar = _bar_node(Color("ffc83a"), Control.PRESET_TOP_LEFT, Rect2(26, 92, 330, 12))
 	_mates = _label(18, Color("9fe8ff"), Control.PRESET_BOTTOM_LEFT, Rect2(24, -270, 360, 170))
 	_mates.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_talk = PanelContainer.new()
@@ -250,15 +234,18 @@ func _extra() -> void:
 	_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(_white, Control.PRESET_FULL_RECT, Rect2())
 
-func mode(st: int) -> void:       # 0 anschieben, 1 rollen, 2 Ergebnis, 3 Ende, 4 laufen, 5 anziehen
+func mode(st: int) -> void:       # 0 anschieben, 1 rollen, 2 Ergebnis, 3 Sieg, 4 laufen, 5 anziehen, 6 Käsino, 7 Fenster
 	_state = st
 	var play := st <= 2
-	for c: Control in [_shop, _hp, _speed, _prog, _hint, _time, _money, _combo, _rival, _msg, _msg2]:
+	for c: Control in [_hp, _speed, _prog, _hint, _time, _money, _combo, _msg, _msg2]:
 		c.visible = play
-	_earned.visible = st != 3
-	_quests.visible = st == 4
+	for c: Control in [_menu, _bank, _earned, _rival, _goal, _goal_bar]:
+		c.visible = st == 4
+	_quests.visible = st == 4 and not _title.visible
 	_mates.visible = play or st == 4
-	_menu.visible = st == 4
+	_ride.visible = st <= 1
+	_panel.visible = st == 4
+	_toast.visible = st != 3
 	if st == 3:
 		_talk_t = 0.0
 		_toasts.clear()
@@ -286,9 +273,23 @@ func secret(id: String) -> void:
 	if r.size():
 		toast("Neu im Schrank: " + Looks.ITEMS[r[0]][r[1]][0])
 
+func ride(a: String, b: String, col: Color) -> void:
+	_ride.text = a + ("\n" + b if b != "" else "")
+	_ride.add_theme_color_override("font_color", col)
+
 func flash() -> void:
 	_white.color.a = 0.75
 	_white.create_tween().tween_property(_white, "color:a", 0.0, 0.7)
+
+## Was jetzt zu tun ist: führt am Anfang Schritt für Schritt
+func todo() -> String:
+	if Farm.sold < 1.0:
+		if Farm.stock < 1.0 and Farm.milk < Farm.MILK: return "1. Melk die Kuh links im Stall (E)"
+		if Farm.stock < 3.0 and Farm.milk >= Farm.MILK: return "2. Rühr im Kessel rechts Käse aus der Milch (E)"
+		if Farm.stock < 3.0: return "Noch %d Käse, dann geht es los. Melk weiter!" % (3 - int(Farm.stock))
+		return "3. Schieb den Käse in der Mitte an und bring ihn ins Tal (E)"
+	if Farm.buyable() > 0 and Farm.LIST.keys().all(func(k): return Farm.level(k) == 0): return "4. Kauf dein erstes Upgrade: SHOP (B)"
+	return ""
 
 func tick(g: Node, speed: float) -> void:
 	var dt := get_process_delta_time()
@@ -299,85 +300,58 @@ func tick(g: Node, speed: float) -> void:
 	if _toast_t <= 0.0:
 		_toast.text = _toasts.pop_front() if _toasts.size() else ""
 		_toast_t = 2.6 if _toast.text != "" else 0.0
-	if _state == 4:
-		_earned.position.y = 20
-		var q := "Aufträge (je +1 Shiny-Käse)"
-		for a in Quests.active: q += "\n%s   %s/%s   +%d" % [Quests.text(a), Economy.fmt(minf(a.p, a.goal)), Economy.fmt(a.goal), Quests.reward(a)]
-		_quests.text = q
-		_earned.text = "%s Käsemarken   ·   %d Shiny   ·   Geheimnisse %d/%d   ·   Rekord %s" % [Economy.fmt(Profile.marks), Profile.shinies, Profile.secrets.size(), Profile.SECRETS.size(), Economy.fmt(Profile.best)]
 	_bar.visible = _state == 0
 	_jump.visible = is_touch and _state in [1, 4]
+	if _state == 4:
+		for c: Control in [_bank, _earned, _rival, _goal_bar, _panel]: c.visible = not _title.visible
+		_bank.text = "%s Taler" % Economy.fmt(Farm.bank)
+		_earned.text = "Milch %s L   ·   Käse %s   ·   %s Taler pro Käse   ·   %d Shiny   ·   %s Marken" % [Economy.fmt(Farm.milk), Economy.fmt(Farm.stock), Farm.num(Farm.price()), Profile.shinies, Economy.fmt(Profile.marks)]
+		var from := 0.0 if g._step == 0 else float(Farm.STEPS[g._step - 1][1])
+		var to := float(Farm.STEPS[mini(g._step, Farm.STEPS.size() - 1)][1])
+		_goal_bar.value = clampf((Farm.sold - from) / maxf(to - from, 1.0), 0.0, 1.0)
+		_rival.text = "%s / 1.000.000 Käse verkauft   ·   " % Economy.fmt(Farm.sold) + ("noch %s bis %s" % [Economy.fmt(to - Farm.sold), Farm.STEPS[g._step][0]] if g._step < Farm.STEPS.size() else "Käsekönig!")
+		_goal.text = todo()
+		_goal.position.y = 226 if _title.visible else 172
+		var n := Farm.buyable()
+		_shop_btn.text = "SHOP (B)" + ("  %d" % n if n else "")
+		_shop_btn.modulate = Color.WHITE.lerp(Color(1.5, 1.4, 1.1), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)) if n else Color.WHITE
+		if _quests.visible:
+			var q := "Aufträge (je +1 Shiny-Käse)"
+			for a in Quests.active: q += "\n%s   %s/%s   +%d" % [Quests.text(a), Economy.fmt(minf(a.p, a.goal)), Economy.fmt(a.goal), Quests.reward(a)]
+			_quests.text = q
 	if _state > 2:
-		if _state >= 5: _earned.text = ""
 		return
-	_earned.position.y = 64
-	var eco: Economy = g.eco
-	_shown = lerpf(_shown, eco.money, 0.2) if absf(_shown - eco.money) > 1.0 else eco.money
-	_money.text = "%s Taler" % Economy.fmt(_shown)
-	_earned.text = "Punkte: " + Economy.fmt(eco.earned)
-	var t := ceili(g.time_left)
-	_time.text = "%d:%02d" % [t / 60, t % 60]
-	_time.modulate = Color("ff7a6a") if t <= 30 else Color.WHITE
-	_rival.text = "Noch %s bis %s" % [Economy.fmt(Profile.RIVALS[g._overtaken][1] - eco.earned), Profile.RIVALS[g._overtaken][0]] if g._overtaken < Profile.RIVALS.size() else "Du bist der Käsekönig!"
+	_money.text = "+%s Taler" % Economy.fmt(g.roll_money)
+	_time.text = "%s Käse geladen" % Economy.fmt(g.cargo)
 	_combo.text = "KÄSERAUSCH!  x%d" % g.combo if g.rausch_t > 0.0 else "KOMBO x%d" % g.combo if g.combo >= 3 else ""
-	for id: String in _btn:
-		if _btn[id].disabled == eco.can_buy(id):
-			refresh(eco)
-			break
 	_needle.position = Vector2(400.0 * (g.power() if g.charge >= 0.0 else 0.0) - 4.0, -8)
 	var ok: bool = is_instance_valid(g.lead)
 	_speed.text = "%d km/h" % roundi(speed * 3.6)
 	_hp.value = maxf(g.lead.hp, 0.0) if ok else 0.0
 	_prog.value = clampf(g.lead.s / Track.FINISH, 0, 1) if ok else 0.0
 	if debug.visible and ok:
-		debug.text = "FPS %d\nTempo %.1f m/s (max %.1f)\nHeil %.0f %%  Tore %d\nQuer %.1f  Laibe %d\nWoche %d  Runde Nr. %d" % [
-			Engine.get_frames_per_second(), speed, g.lead.top, g.lead.hp * 100, g.lead.gates, g.lead.lat, g.cheeses.size(), g.week, g.rolls]
+		debug.text = "FPS %d\nTempo %.1f m/s (max %.1f)\nHeil %.0f %%  Tore %d\nQuer %.1f  Laibe %d" % [Engine.get_frames_per_second(), speed, g.lead.top, g.lead.hp * 100, g.lead.gates, g.lead.lat, g.cheeses.size()]
 
-func end(eco: Economy, mates: Array, res: Dictionary, st: Dictionary) -> void:
+func use_held() -> bool:
+	return _prompt.visible and _prompt.button_pressed
+
+func win() -> void:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", style(Color(0.1, 0.09, 0.12, 0.92), 22))
-	_place(p, Control.PRESET_LEFT_WIDE, Rect2(24, 24, 580, -48))
-	p.offset_bottom = -24
+	p.add_theme_stylebox_override("panel", style(Color(0.1, 0.09, 0.12, 0.92), 26))
+	_place(p, Control.PRESET_CENTER_LEFT, Rect2(24, -240, 600, 480))
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
-	_line(v, "NEUER REKORD!" if res.record else "Feierabend!", 34, Color("7dff8a") if res.record else Color.WHITE)
-	_line(v, Economy.fmt(eco.earned) + " Punkte", 46, Color("ffe26b"))
-	_line(v, "Fahrten: %d  ·  Laibe: %d  ·  Plattgewalzt: %d  ·  Kombo: %d" % [st.rolls, st.delivered, st.smashed, st.combo], 16, Color("cfd3e0"))
-	_line(v, "+%d Käsemarken" % res.marks, 20, Color("ffc24a"))
-	_line(v, "Dorf-Rangliste" if mates.is_empty() else "Dorf-Rangliste mit deinen Freunden", 20, Color("9fe8ff"))
-	var rows: Array = [["DU", Profile.best, true]] + mates
-	for r in Profile.RIVALS:
-		rows.append([r[0], r[1], false])
-	rows.sort_custom(func(a, b): return a[1] > b[1])
-	var mine: int = rows.find_custom(func(x): return x[0] == "DU")
-	for i in rows.size():
-		if rows.size() > 11 and absi(i - clampi(mine, 5, rows.size() - 6)) > 5 and rows[i][2] is bool and not rows[i].size() > 3: continue
-		var h := HBoxContainer.new()
-		v.add_child(h)
-		for part in [["%d.  %s" % [i + 1, rows[i][0]], true], [Economy.fmt(rows[i][1]), false]]:
-			var l := Label.new()
-			l.text = part[0]
-			l.add_theme_font_size_override("font_size", 17)
-			l.add_theme_color_override("font_color", Color("7dff8a") if rows[i][2] else Color("e8e8ee"))
-			if part[1]: l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			h.add_child(l)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(row)
-	for bt in [["NOCHMAL", restart, Color("3f8f46")], ["ZUR ALM", to_alm, Color("6a4bb0")]]:
-		var b := Button.new()
-		b.text = bt[0]
-		b.custom_minimum_size = Vector2(0, 58)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.size_flags_vertical = Control.SIZE_SHRINK_END
-		b.add_theme_font_size_override("font_size", 26)
-		b.add_theme_stylebox_override("normal", style(bt[2]))
-		b.add_theme_stylebox_override("hover", style(bt[2].lightened(0.15)))
-		b.focus_mode = Control.FOCUS_NONE
-		b.pressed.connect(func() -> void: bt[1].emit())
-		row.add_child(b)
+	_line(v, "1 MILLION KÄSE!", 52, Color("ffd83d"))
+	_line(v, "Du bist der Käsekönig.", 30, Color("7dff8a"))
+	_line(v, "Angefangen mit einer Kuh, einem Eimer und kalten Händen.", 19, Color("e8e8ee"))
+	_line(v, "Spielzeit: %d Std. %d Min.  ·  Fahrten: %d  ·  Geheimnisse: %d/%d" % [int(Farm.played / 3600.0), int(Farm.played / 60.0) % 60, Profile.rounds, Profile.secrets.size(), Profile.SECRETS.size()], 18, Color("9fe8ff"))
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(gap)
+	var b := button("WEITERSPIELEN", 28, Vector2(0, 64), Color("3f8f46"))
+	b.pressed.connect(func() -> void: to_alm.emit())
+	v.add_child(b)
 
 func _line(v: VBoxContainer, t: String, size: int, col: Color) -> void:
 	var l := Label.new()

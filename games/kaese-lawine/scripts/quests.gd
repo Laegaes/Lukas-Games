@@ -5,8 +5,8 @@ extends RefCounted
 ## Zähler: [Text, Startziel, Wachstum]
 const LIST := {
 	"cow": ["Schubse %s Kühe um", 25, 1.5], "fence": ["Zerlege %s Zäune", 40, 1.5], "tree": ["Walze %s Bäume nieder", 20, 1.6], "coin": ["Sammle %s Münzen", 60, 1.5],
-	"sold": ["Liefere %s Laibe ab", 15, 1.6], "gate": ["Rolle durch %s Werttore", 8, 1.4], "perfect": ["Schaffe %s perfekte Starts", 3, 1.4], "rausch": ["Hol dir %s Mal Käserausch", 4, 1.5],
-	"flight": ["Mach %s weite Sprünge", 8, 1.4], "combo": ["Erreiche eine %ser-Kombo", 40, 1.25], "crash": ["Stürze %s Mal spektakulär", 3, 1.3], "casino": ["Gewinne %s Mal beim Roulette", 1, 1.5], "score": ["Hol %s Punkte in einer Runde", 5000, 2.2]}
+	"sold": ["Bring %s Käse ins Tal", 30, 2.2], "gate": ["Rolle durch %s Werttore", 8, 1.4], "perfect": ["Schaffe %s perfekte Starts", 3, 1.4], "rausch": ["Hol dir %s Mal Käserausch", 4, 1.5],
+	"flight": ["Mach %s weite Sprünge", 8, 1.4], "combo": ["Erreiche eine %ser-Kombo", 40, 1.25], "crash": ["Stürze %s Mal spektakulär", 3, 1.3], "casino": ["Gewinne %s Mal beim Roulette", 1, 1.5], "score": ["Verdiene %s Taler in einer Fahrt", 150, 3.0], "milk": ["Melke %s Mal von Hand", 80, 1.4], "cook": ["Rühre %s Mal im Kessel", 20, 1.4]}
 const BEST := ["combo", "score"]     # Bestwert statt Summe
 static var active: Array = []         # [{k, goal, p}]
 static var level := {}                # Zähler -> wie oft schon geschafft
@@ -16,7 +16,7 @@ static func fill() -> void:
 	while active.size() > 3: active.pop_back()
 	while active.size() < 3:
 		var free: Array = LIST.keys().filter(func(k): return not active.any(func(q): return q.k == k))
-		if active.size() < 2 and level.is_empty(): free = ["cow", "sold"].filter(func(k): return k in free)
+		if active.size() < 2 and level.is_empty(): free = ["milk", "sold"].filter(func(k): return k in free)
 		var k: String = free.pick_random()
 		active.append({"k": k, "goal": goal(k), "p": 0})
 

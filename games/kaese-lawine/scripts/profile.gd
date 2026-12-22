@@ -18,10 +18,6 @@ const SECRETS := {
 	"kuhregen": ["Es regnet Kühe", "Schaffe eine 100er-Kombo.", ["body", "kuh"]],
 	"zeit": ["1,21 Gigakäse", "Bei 141 km/h passiert etwas Seltsames mit der Zeit.", ["top", "zeit"]],
 }
-## Dorf-Rangliste: erfundene Gegner, an denen man sich hocharbeitet
-const RIVALS := [["Maus Mimi", 1500], ["Mo der Praktikant", 8000], ["Oma Resi", 30000], ["Baustellen-Beat", 90000], ["Vreni", 160000],
-	["Graf Gouda", 300000], ["Captain Cheddar", 500000], ["Senn-o-Mat", 800000], ["Der Käsekönig", 1200000], ["Mondmann", 3000000], ["Die Kuh", 10000000]]
-
 static var marks := 0
 static var best := 0.0
 static var look := Looks.default_look()
@@ -40,12 +36,12 @@ static var map := 0
 static var pname: String = ["Gouda-Gustl", "Brie-Gitte", "Emmen-Tim", "Rolf Rolle", "Camem-Bert", "Raclett-Anne"].pick_random()
 static var write := true
 static var loaded := false
-static var quick := false     # nächste Runde direkt starten
 
 static func load_file() -> void:
 	if loaded:
 		return
 	loaded = true
+	if Farm.lv.is_empty(): Farm.reset()
 	if not write or not FileAccess.file_exists(PATH):
 		return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(PATH))
@@ -75,6 +71,7 @@ static func read(d: Dictionary) -> void:
 	Quests.level = d.get("quest_level", {}) if d.get("quest_level") is Dictionary else {}
 	Quests.active = d.get("quests", []) if d.get("quests") is Array else []
 	Quests.fill()
+	Farm.read(d.get("farm") if d.get("farm") is Dictionary else {})
 	var l = d.get("look", {})
 	look = Looks.default_look()
 	if l is Dictionary:           # nur gültige Teile übernehmen, nie abstürzen
@@ -85,7 +82,7 @@ static func read(d: Dictionary) -> void:
 				look[k] = str(l[k])
 
 static func data() -> Dictionary:
-	return {"version": 1, "marks": marks, "best": best, "rounds": rounds, "volume": volume, "owned": owned, "chars": chars, "secrets": secrets, "look": look,
+	return {"version": 1, "marks": marks, "best": best, "rounds": rounds, "volume": volume, "owned": owned, "chars": chars, "secrets": secrets, "look": look, "farm": Farm.data(),
 		"shinies": shinies, "skins": skins, "skin": skin, "since_epic": since_epic, "since_legend": since_legend, "since_shiny": since_shiny, "map": map, "pname": pname,
 		"quests": Quests.active, "quest_level": Quests.level}
 
@@ -134,16 +131,11 @@ static func find(id: String) -> bool:
 	save()
 	return true
 
-## Marken für eine Runde: Leistung + Bonus für jeden neu überholten Gegner
-static func round_done(score: float) -> Dictionary:
-	var beaten: Array = []
-	for r in RIVALS:
-		if score > r[1] and best <= r[1]:
-			beaten.append(r[0])
-	var m := 10 + int(sqrt(score) * 0.4) + beaten.size() * 40
-	marks += m
+## Marken für eine Lieferfahrt. Gibt zurück, ob es ein Rekord war.
+static func ride_done(value: float) -> bool:
+	marks += 3 + int(2.0 * log(maxf(value, 1.0)) / log(10.0))
 	rounds += 1
-	var record := score > best
-	best = maxf(best, score)
+	var record := value > best and rounds > 1
+	best = maxf(best, value)
 	save()
-	return {"marks": m, "beaten": beaten, "record": record}
+	return record

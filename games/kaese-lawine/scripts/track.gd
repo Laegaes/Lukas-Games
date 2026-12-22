@@ -29,6 +29,7 @@ var buckets: Array = []       # je 10 m Strecke eine Liste
 var objs: Array[Obj] = []
 var line: Array[Vector2] = [] # sichere Linie (s, lat), an ihr liegen die Münzen
 var flying: Array[Obj] = []
+var _kit := {}
 var stations: Array[MeshInstance3D] = []   # stehen auf den Startbahnen, in der Runde unsichtbar
 var _h := PackedFloat32Array()
 var _noise := FastNoiseLite.new()
@@ -145,8 +146,9 @@ func _reset(o: Obj) -> void:
 		o.node.material_override = null
 
 func _layout(seed_value: int) -> void:
-	var m := {"tree": Meshes.tree(), "rock": Meshes.rock(), "fence": Meshes.fence(), "hay": Meshes.hay(),
+	if _kit.is_empty(): _kit = {"tree": Meshes.tree(), "rock": Meshes.rock(), "fence": Meshes.fence(), "hay": Meshes.hay(),
 		"can": Meshes.can(), "cow": Meshes.cow(), "coin": Meshes.coin(), "gate": Meshes.gate()}
+	var m := _kit
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var gap := 0.0
@@ -232,10 +234,12 @@ func _decor(seed_value: int) -> void:
 	add_child(mmi)
 	_grass(rng)
 	_sky(rng)
-	_prop(Meshes.hut(), 1.0, -12.5, 0.4)
-	stations.append(_prop(Meshes.closet(), 3.0, -6.6, 0.0))
-	stations.append(_prop(Meshes.kaesomat(), 5.5, 5.2, -0.15))
-	stations.append(_prop(Meshes.board(), 5.5, 10.2, -0.35))
+	_prop(Meshes.hut(), 3.0, -15.5, 0.5)
+	stations.append(_prop(Meshes.closet(), 7.0, -7.5, 0.35))
+	stations.append(_prop(Meshes.kaesomat(), 8.5, 6.0, -0.2))
+	stations.append(_prop(Meshes.board(), 7.5, 11.0, -0.4))
+	stations.append(_prop(Meshes.stall_barn(), 1.0, -7.0, 0.5))
+	stations.append(_prop(Meshes.kettle(), 0.5, 5.0, 0.0))
 	_prop(Meshes.hut(), 664.0, 21.0, -0.5)
 	var cols := [Color("e0412f"), Color("3b82c4"), Color("e8a72e"), Color("4aa35a")]
 	for i in 4:
@@ -297,6 +301,15 @@ func near(s: float) -> Array:
 	for i in range(maxi(b - 1, 0), mini(b + 2, buckets.size())):
 		out.append_array(buckets[i])
 	return out
+
+## Neue Hindernisse für die nächste Fahrt (gleiche Nummer = gleicher Aufbau)
+func relay(seed_value: int) -> void:
+	for o in objs: o.node.queue_free()
+	objs.clear()
+	flying.clear()
+	line.clear()
+	for b in buckets: b.clear()
+	_layout(seed_value)
 
 func revive() -> void:
 	flying.clear()

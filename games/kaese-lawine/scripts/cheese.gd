@@ -29,6 +29,11 @@ var visual: MeshInstance3D
 var rausch := false         # Käserausch: schneller, unverwundbar, walzt alles nieder
 var up := Vector3.UP
 var shiny := false
+var grow := 1.0            # Riesenkäse
+var plow := false          # walzt alles platt
+var ghost := false         # Rennkonkurrent: berührt keine Hindernisse
+var turbo := 1.0
+var feather := false
 var _air := 0.0
 var _hop_cd := 0.0
 var _hit_cd := 0.0
@@ -42,8 +47,8 @@ var _dir := Vector3.FORWARD
 func setup(t: Track, eco: Economy, role_: String, mesh: Mesh) -> void:
 	track = t
 	role = role_
-	r = eco.radius() * (1.0 if role == "lead" else 0.7)
-	top = eco.top_speed() * (1.0 if role == "lead" else 1.05)
+	r = eco.radius() * (1.0 if role == "lead" else 0.7) * grow
+	top = eco.top_speed() * (1.0 if role == "lead" else 1.05) * turbo
 	dmg = eco.damage_mult()
 	size_level = eco.lv.size
 	mass = r * r * (6.0 if role == "lead" else 1.5)
@@ -70,7 +75,7 @@ func setup(t: Track, eco: Economy, role_: String, mesh: Mesh) -> void:
 func hop() -> bool:
 	if not grounded or _hop_cd > 0.0 or done:
 		return false
-	linear_velocity.y += 8.5
+	linear_velocity.y += 14.0 if feather else 8.5
 	_hop_cd = 0.6
 	return true
 
@@ -94,7 +99,7 @@ func _physics_process(dt: float) -> void:
 	if s < Track.FINISH + 8.0:
 		fwd += (16.0 - Maps.m().grav) * 0.3 * dt      # auf dem Mond schiebt der Hang zu wenig
 		fwd -= 5.4 / pow(top * (1.3 if rausch else 1.0), 2.0) * fwd * absf(fwd) * dt
-		if rausch:
+		if rausch or turbo > 1.0:
 			fwd += 7.0 * dt
 		if fwd < 9.0 and s > 6.0:
 			fwd += 9.0 * dt
@@ -115,7 +120,7 @@ func _physics_process(dt: float) -> void:
 		finished.emit(self)
 
 func _hits(dt: float) -> void:
-	if done:
+	if done or ghost:
 		return
 	var p := global_position + linear_velocity * dt
 	for o: Track.Obj in track.near(s):
@@ -134,7 +139,7 @@ func _hits(dt: float) -> void:
 			continue
 		if p.y - r > o.pos.y + (5.0 if o.kind == "tree" else 2.0):
 			continue
-		if rausch or ((o.kind != "tree" or size_level >= Economy.TREE_LEVEL) and (o.kind != "rock" or size_level >= Economy.ROCK_LEVEL)):
+		if rausch or plow or ((o.kind != "tree" or size_level >= Economy.TREE_LEVEL) and (o.kind != "rock" or size_level >= Economy.ROCK_LEVEL)):
 			if o.kind != "coin" or role == "lead":
 				smashed.emit(self, o)
 			continue

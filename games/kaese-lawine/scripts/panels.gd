@@ -3,6 +3,7 @@ extends Control
 ## Fenster auf der Alm: Käsomat (Skins ziehen), Bergkarte, Freunde.
 
 signal closed
+signal bought
 signal sound(id: String, pitch: float)
 signal skin_changed
 signal map_chosen(i: int)
@@ -14,6 +15,7 @@ const CELL := 118.0
 const STOP := 40
 
 var page := ""
+var shop_tab := "stall"
 var pulling := false
 var last := {}
 var _box: VBoxContainer
@@ -249,11 +251,86 @@ func _refresh_slot() -> void:
 		b.add_child(l)
 		_grid.add_child(b)
 
+# --- Käserei: dauerhafte Upgrades ----------------------------------------
+
+func open_shop() -> void:
+	_begin("Shop", "shop")
+	_info = Hud.text("", 18, Color("d8d4e4"))
+	_box.add_child(_info)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	_box.add_child(tabs)
+	for t: String in Farm.TABS:
+		var b := Hud.button(Farm.TABS[t], 21, Vector2(0, 50), Color("d98a1e") if t == shop_tab else Color("3a3d4d"))
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		b.pressed.connect(func() -> void:
+			shop_tab = t
+			open_shop())
+		tabs.add_child(b)
+	for id: String in Farm.LIST:
+		if Farm.LIST[id].tab != shop_tab: continue
+		var b := Hud.button("", 18, Vector2(0, 72), Color("3f8f46"))
+		b.set_meta("id", id)
+		b.pressed.connect(func() -> void:
+			var ok := Farm.buy(id)
+			sound.emit("cash" if ok else "quak", 1.0)
+			if ok: bought.emit()
+			_refresh_shop())
+		for part in [["name", HORIZONTAL_ALIGNMENT_LEFT, 20], ["cost", HORIZONTAL_ALIGNMENT_RIGHT, 22]]:
+			var l := Hud.text("", part[2], Color.WHITE)
+			l.name = part[0]
+			l.horizontal_alignment = part[1]
+			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			b.add_child(l)
+			l.set_anchors_preset(PRESET_FULL_RECT)
+			l.offset_left = 16
+			l.offset_right = -16
+		_box.add_child(b)
+	var gap := Control.new()
+	gap.size_flags_vertical = SIZE_EXPAND_FILL
+	_box.add_child(gap)
+	var p := Hud.button("", 18, Vector2(0, 60), Color("b0801a"))
+	p.set_meta("id", "gold")
+	var sure := [false]
+	p.pressed.connect(func() -> void:
+		if not sure[0]:
+			sure[0] = true
+			p.text = "Wirklich? Taler, Lager und Upgrades gehen auf null. Nochmal klicken zum Reifen."
+			return
+		sound.emit("fanfare", 1.0)
+		Farm.prestige()
+		bought.emit()
+		open_shop()
+		_confetti(Color("ffd23a")))
+	_box.add_child(p)
+	_refresh_shop()
+
+func _refresh_shop() -> void:
+	_info.text = {"stall": "Mehr Milch. Mit Robotern melkt sich die Kuh von allein.", "kueche": "Mehr und teurerer Käse. Mäuse rühren von allein.", "fahrt": "Für deine eigenen Fahrten ins Tal.", "ki": "Fahren den Käse ohne dich ins Tal, auch wenn das Spiel zu ist (bis 8 Stunden)."}[shop_tab]
+	for b in _box.get_children():
+		if not b.has_meta("id"): continue
+		var id: String = b.get_meta("id")
+		if id == "gold":
+			b.disabled = Farm.ripe() < 1
+			b.text = "REIFEKELLER: neu anfangen für +%d goldene Laibe (jeder +25 %% auf Milch und Preis, du hast %d)" % [Farm.ripe(), Farm.gold] if Farm.ripe() else "REIFEKELLER: ab %s verkauften Käsen (bisher %s)" % [Economy.fmt(Farm.GOLD_BASE), Economy.fmt(Farm.run)]
+		else:
+			b.get_node("name").text = "%s   Stufe %d\n%s" % [Farm.LIST[id].name, Farm.level(id), Farm.effect(id)]
+	_process(0.0)
+
+func _process(_dt: float) -> void:
+	if page != "shop": return
+	_have.text = "%s Taler   " % Economy.fmt(Farm.bank)
+	for b in _box.get_children():
+		if b.has_meta("id") and b.get_meta("id") != "gold":
+			var id: String = b.get_meta("id")
+			b.disabled = not Farm.can_buy(id)
+			b.get_node("cost").text = "MAX" if Farm.maxed(id) else Economy.fmt(Farm.cost(id)) + " Taler"
+
 # --- Bergkarte -----------------------------------------------------------
 
 func open_maps() -> void:
 	_begin("Bergkarte", "maps")
-	_have.text = "Dein Rekord: %s   " % Economy.fmt(Profile.best)
+	_have.text = "Verkauft: %s Käse   " % Economy.fmt(Farm.sold)
 	for i in Maps.LIST.size():
 		var m: Dictionary = Maps.LIST[i]
 		var open := Maps.open(i)
@@ -273,7 +350,7 @@ func open_maps() -> void:
 		a.set_anchors_preset(PRESET_TOP_WIDE)
 		a.offset_top = 14
 		b.add_child(a)
-		var d := Hud.text("%s   Geld x%s" % [m.text, str(m.pay).replace(".", ",")] if open else "Ab Rekord %s Punkte" % Economy.fmt(m.need), 18, Color("f0ead8") if open else Color("8a8a96"))
+		var d := Hud.text("%s   Geld x%s" % [m.text, str(m.pay).replace(".", ",")] if open else "Ab %s verkauften Käsen" % Economy.fmt(m.need), 18, Color("f0ead8") if open else Color("8a8a96"))
 		d.set_anchors_preset(PRESET_TOP_WIDE)
 		d.offset_top = 56
 		b.add_child(d)

@@ -44,7 +44,7 @@ func event(e: Dictionary) -> void:
 		"join":
 			hello()
 			for k in mates: Net.send({"t": "l", "who": k, "name": mates[k].name, "look": mates[k].look, "skin": mates[k].skin})
-			Net.send({"t": "w", "map": Maps.cur, "run": g.in_round(), "left": g.time_left})
+			Net.send({"t": "w", "map": Maps.cur, "run": false})
 		"leave":
 			if id == 0 and Net.id != 0:
 				told.emit("Der Gastgeber ist weg. Du spielst allein weiter.")
@@ -78,10 +78,10 @@ func message(id: int, d: Dictionary) -> void:
 			if id == 0:
 				var m := clampi(int(num(d.get("map", 0))), 0, Maps.LIST.size() - 1)
 				if m != Maps.cur: map_asked.emit(m)
-				elif d.get("run", false) == true and not g.in_round(): start_asked.emit({"left": num(d.get("left", 300.0), 300.0)})
 		"map":
 			if id == 0: map_asked.emit(clampi(int(num(d.get("m", 0))), 0, Maps.LIST.size() - 1))
-		"go": start_asked.emit({"left": Economy.ROUND_TIME})
+		"go":
+			if mates.has(id): start_asked.emit({"who": mates[id].name})
 		"r":
 			if _n.has(id) and _n[id].cheese.visible and g.riding() and _n[id].pos.distance_to(g.lead.global_position) < 45.0: infected.emit()
 		"b": boom.emit(vec(d.get("p")), Color.from_hsv(clampf(num(d.get("h")), 0, 1), 0.7, 0.95))
@@ -103,7 +103,6 @@ func _state(id: int, d: Dictionary) -> void:
 	n.cheese.visible = n.r > 0.0
 	n.cheese.material_override = Skins.material(mates[id].skin, d.get("g", false) == true)
 	mates[id].score = maxf(num(d.get("c")), 0.0)
-	if id == 0 and g.in_round() and d.has("l") and absf(num(d.l) - g.time_left) > 0.6 and num(d.l) > 0.0: g.time_left = num(d.l)
 
 func _make(id: int) -> void:
 	var f := Figure.new()
@@ -167,8 +166,7 @@ func _send() -> void:
 		v = g.lead.linear_velocity
 		r = g.lead.r
 	elif g.state == 4: v = g.walker.velocity if not g.walker.is_on_floor() or g.hero.speed > 0.5 else Vector3.ZERO
-	var d := {"t": "p", "p": _r(h.position), "v": _r(v), "y": snappedf(h.rotation.y, 0.01), "o": h.pose, "s": snappedf(h.speed, 0.1), "r": snappedf(r, 0.01), "c": roundf(g.eco.earned), "g": g.shiny}
-	if Net.id == 0 and g.in_round(): d.l = snappedf(g.time_left, 0.01)
+	var d := {"t": "p", "p": _r(h.position), "v": _r(v), "y": snappedf(h.rotation.y, 0.01), "o": h.pose, "s": snappedf(h.speed, 0.1), "r": snappedf(r, 0.01), "c": floorf(Farm.sold), "g": g.shiny}
 	Net.send(d)
 
 static func _r(v: Vector3) -> Array:

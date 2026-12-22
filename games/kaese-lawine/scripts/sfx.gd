@@ -21,6 +21,8 @@ func _ready() -> void:
 	_s.cash = _gen(0.55, func(t, n): return (sin(TAU * 1500.0 * t) * 0.3 + sin(TAU * 2010.0 * t) * 0.3 + n * 0.3 * exp(-t * 40.0)) * exp(-t * 7.0))
 	_s.buy = _gen(0.2, func(t, _n): return sin(TAU * (440.0 + 1600.0 * t) * t) * 0.4 * exp(-t * 9.0))
 	_s.whoosh = _gen(0.4, func(t, n): return n * 0.45 * sin(PI * t / 0.4))
+	_s.milch = _gen(0.16, func(t, n): return n * 1.6 * sin(PI * t / 0.16) * (0.6 + 0.4 * sin(TAU * 60.0 * t)), 0.9)
+	_s.blubb = _gen(0.22, func(t, _n): return sin(TAU * (180.0 + 900.0 * t) * t) * 0.5 * exp(-t * 12.0))
 	for id in ["jodel", "schrei", "aua", "juhu", "quak", "ufo", "pups", "fieps", "klopf", "rakete", "fanfare", "schnarch", "geheim"]:
 		_s[id] = load("res://audio/%s.wav" % id)
 	for id in ["alm", "fahrt"]:

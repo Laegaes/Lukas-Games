@@ -68,14 +68,15 @@ func run() -> bool:
 		if Quests.goal(k) <= 0: ok(false, "Ziel " + k)
 
 	# Spielwelt: Fenster, Roulette
-	Profile.best = 0.0
+	Farm.reset()
+	Farm.sold = 0.0
 	ok(Maps.open(0) and not Maps.open(1), "Berge sind anfangs gesperrt")
 	Profile.marks = 0
 	g = load("res://main.tscn").instantiate()
 	root.add_child(g)
 	await wait(10)
 	Profile.shinies = 1
-	for sp in [[5.5, 5.2, "slot"], [5.5, 10.2, "maps"]]:
+	for sp in [[8.5, 6.0, "slot"], [7.5, 11.0, "maps"]]:
 		g.walker.place(sp[0] - 1.5, sp[1])
 		await wait(5)
 		g.interact()
@@ -89,17 +90,16 @@ func run() -> bool:
 			ok(not g.panels.pulling and int(center) == Panels.STOP and Profile.shinies == 0, "Walze hält auf dem Gewinn (%.1f)" % center)
 		g.panels.close()
 		ok(g.state == 4, "Fenster zu")
+	Farm.stock = 5.0
 	g.start_round()
-	ok(g.track.stations.size() == 3 and g.track.stations.all(func(m): return not m.visible), "Startbahnen sind frei")
+	ok(g.track.stations.size() == 5 and g.track.stations.all(func(m): return not m.visible), "Startbahnen sind frei")
 	g.launch(0.95)
 	for v in [["rot", 1, 2.0], ["schwarz", 1, 0.0]]:
 		g.state = 1
-		g.eco.money = 1000.0
-		g.eco.earned = 5000.0
+		Farm.bank = 1000.0
 		g._on_finish(g.lead)
 		g.sale = 500.0
-		var m: float = g.eco.money
-		var t: float = g.time_left
+		var m: float = Farm.bank
 		g.interact()
 		ok(g.state == 6 and g.roulette.visible, "Käsino offen")
 		g.roulette.place(v[0], v[1])
@@ -107,9 +107,11 @@ func run() -> bool:
 		var rel: Vector3 = g.roulette._rotor.global_transform.affine_inverse() * g.roulette.ball_pos
 		var idx := posmod(roundi(atan2(rel.z, rel.x) / TAU * 37.0), 37)
 		ok(Roulette.ORDER[idx] == v[1], "Kugel liegt im gezogenen Fach (%d)" % Roulette.ORDER[idx])
-		ok(is_equal_approx(g.eco.money, m - 500.0 + 500.0 * v[2]) and is_equal_approx(g.time_left, t), "Auszahlung stimmt, Uhr steht")
+		ok(is_equal_approx(Farm.bank, m - 500.0 + 500.0 * v[2]), "Auszahlung stimmt")
 		g.roulette.leave()
-		ok(g.state == 0 and not g.roulette.visible, "zurück zum Berg")
+		ok(g.state == 4 and not g.roulette.visible, "zurück zur Alm")
+		Farm.stock = 5.0
+		g.start_round()
 		g.launch(0.9)
 
 	# Mitspieler, auch mit absichtlich kaputten Daten
@@ -118,7 +120,7 @@ func run() -> bool:
 	Net.fake = []
 	var p = g.party
 	p.event({"ev": "join", "id": 1.0})
-	ok(Net.fake.any(func(x): return x.t == "w"), "Gastgeber schickt Berg und Uhr")
+	ok(Net.fake.any(func(x): return x.t == "w"), "Gastgeber schickt den Berg")
 	p.event({"ev": "msg", "id": 1.0, "d": {"t": "l", "name": "Testsenn mit viel zu langem Namen", "look": {"hat": "krone", "c_hat": 1e30}, "skin": "gibtsnicht"}})
 	for bad in [{"t": "p", "p": "x"}, {"t": "p", "p": [NAN, 1, 2], "r": "groß", "c": {}}, {"t": "b", "p": null}, {"t": "zzz"}, {}, {"t": "p", "p": [1, 2, 3], "o": 5}]:
 		p.event({"ev": "msg", "id": 1.0, "d": bad})
@@ -139,7 +141,4 @@ func run() -> bool:
 	ok(Party.mates.is_empty() and p._n.is_empty(), "Abgang räumt auf")
 	Net.id = -1
 	Net.testing = false
-	g.time_left = 0.01
-	await wait(5)
-	ok(g.state == 3, "Runde endet normal")
 	return true
