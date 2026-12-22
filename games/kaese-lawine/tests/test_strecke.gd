@@ -123,7 +123,9 @@ func rides() -> void:
 	Profile.rounds = 3
 	g = load("res://main.tscn").instantiate()
 	g.bot = true
+	seed(7)                                         # sonst hängt das Ergebnis am Zufall und an der Kalenderwoche
 	root.add_child(g)
+	g.week = 2973
 	await wait(5)
 	var last := ""
 	var recent: Array = []
@@ -141,6 +143,7 @@ func rides() -> void:
 		var tries := 0
 		while not arrived and tries < 3:         # der Bot hüpft zufällig: gefragt ist, ob die Fahrt schaffbar ist
 			tries += 1
+			seed(hash(id) + tries)
 			await ride_on(id)
 			t = await steer_bot(60 * 60)
 			arrived = g.lead.done and not g._thrown
@@ -149,6 +152,18 @@ func rides() -> void:
 		if id == "torlauf": ok(g._count > 0 and is_equal_approx(g._ride_value(), 1.0 + 0.3 * g._count), "Torlauf: %d Tore" % g._count)
 		if id == "wachs": ok(g._count > 8 and g.lead.r > g.eco.radius() * 1.0, "Vielfraß: %d Bissen, Radius %.2f" % [g._count, g.lead.r])
 		await wait(5)
+
+	# Turbokäse ist die schwerste Fahrt: Der Bot pendelt 2 m um den freien Weg und hüpft blind. Trotzdem muss er fast immer ankommen
+	var home := 0
+	for i in 12:
+		if g.state != 4: g._to_alm()
+		Profile.rounds = 100 + i
+		g._to_alm()                                 # eigene Strecke für jede Nummer
+		seed(500 + i)
+		await ride_on("turbo")
+		await steer_bot(60 * 60)
+		if g.lead.done and not g._thrown: home += 1
+	ok(home >= 10, "Turbokäse auf 12 Strecken: %d Mal im Tal" % home)
 
 	await ride_on("lawine")
 	ok(g._ava < 0.0, "Lawine startet hinter dem Laib")

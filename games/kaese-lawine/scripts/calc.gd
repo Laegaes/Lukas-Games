@@ -24,6 +24,21 @@ static func cheapest(ids: Array) -> String:
 ## Die billigste Maschine, die noch fehlt, "" = alles läuft von allein
 static func next() -> String: return cheapest(CHAIN.map(func(c): return c.id).filter(func(id): return not Farm.has(id)))
 
+## Kleiner Kauf, der sich lohnt, während man auf die nächste Maschine spart: [Name, Reiter], leer = nichts Passendes.
+## Höchstens halb so teuer wie die Maschine, sonst rückt das große Ziel zu weit weg.
+static func snack() -> Array:
+	var big := next()
+	if big == "": return []
+	var top := minf(Farm.bank, Farm.cost(big) * 0.5)
+	var id := cheapest(Farm.LIST.keys().filter(func(k): return index(k) < 0 and k != "linien"))
+	var out := [Farm.LIST[id].name, Farm.LIST[id].tab] if id != "" and Farm.cost(id) <= top else []
+	if out.size(): top = Farm.cost(id)
+	for b: String in Empire.LIST:
+		if Empire.can_buy(b) and Empire.cost(b) <= top:
+			out = [Empire.LIST[b].name, "imperium"]
+			top = Empire.cost(b)
+	return out
+
 ## Was jede Maschine pro Sekunde schaffen könnte, alles in Käse: [Milch reicht für, Käserei, KI-Fahrer]
 static func flow() -> Array:
 	return [Farm.milk_rate() / Farm.MILK, Farm.cook_rate(), Farm.ship_rate()]

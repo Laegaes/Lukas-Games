@@ -16,6 +16,7 @@ var g: Node
 var near := false
 var _n := {}                          # Nummer -> Knoten und Zielwerte
 var _wait := 0.0
+var _heard := {}                      # "Nummer Art" -> Zeit der letzten Nachricht
 
 static func num(v, fallback := 0.0, top := 1e7) -> float:       # Netzdaten nie blind vertrauen
 	return clampf(float(v), -top, top) if (v is float or v is int) and is_finite(float(v)) else fallback
@@ -35,7 +36,7 @@ func event(e: Dictionary) -> void:
 	match str(e.get("ev", "")):
 		"ready":
 			Net.id = id
-			mates.clear()
+			for k in mates.keys(): drop(k)
 			hello()
 			status.emit("Deine Gruppe ist offen. Schick den Code an deine Freunde!" if id == 0 else "Verbunden! Ihr seht euch auf der Alm.")
 		"error":
@@ -56,12 +57,21 @@ func event(e: Dictionary) -> void:
 		"msg":
 			if e.get("d") is Dictionary: message(id, e.d)
 
+## Jodeln und Losrollen: höchstens alle 0,4 s pro Freund, sonst legt ein Dauerfeuer das Spiel lahm
+func _spam(id: int, t: String) -> bool:
+	var now := Time.get_ticks_msec()
+	var k := "%d %s" % [id, t]
+	if now - int(_heard.get(k, -1000)) < 400: return true
+	_heard[k] = now
+	return false
+
 func message(id: int, d: Dictionary) -> void:
 	match str(d.get("t", "")):
 		"l":
 			if id == 0 and d.has("who"): id = int(num(d.who))
 			if id == Net.id: return
 			var fresh := not mates.has(id)
+			if fresh and (id < 0 or mates.size() >= 8): return      # mehr als sechs Spieler gibt es nicht
 			var look := Looks.default_look()
 			var l = d.get("look")
 			if l is Dictionary:
@@ -81,11 +91,11 @@ func message(id: int, d: Dictionary) -> void:
 		"map":
 			if id == 0: map_asked.emit(clampi(int(num(d.get("m", 0))), 0, Maps.LIST.size() - 1))
 		"go":
-			if mates.has(id): start_asked.emit({"who": mates[id].name})
+			if mates.has(id) and not _spam(id, "go"): start_asked.emit({"who": mates[id].name})
 		"r":
 			if _n.has(id) and _n[id].cheese.visible and g.riding() and _n[id].pos.distance_to(g.lead.global_position) < 45.0: infected.emit()
 		"b": boom.emit(vec(d.get("p")), Color.from_hsv(clampf(num(d.get("h")), 0, 1), 0.7, 0.95))
-		"j": called.emit(_n[id].pos if _n.has(id) else Vector3.ZERO)
+		"j": if mates.has(id) and not _spam(id, "j"): called.emit(_n[id].pos if _n.has(id) else Vector3.ZERO)
 		"p":
 			if mates.has(id): _state(id, d)
 
