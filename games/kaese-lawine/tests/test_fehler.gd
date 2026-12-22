@@ -146,6 +146,7 @@ func stuck() -> void:
 	pad(JOY_BUTTON_B)
 	ok(g.state == g.St.WALK and g.walker.active, "Gamepad kommt aus dem Kleiderschrank")
 	Farm.stock = 5.0
+	Farm.sold = 100.0                              # das Käsino öffnet erst ab 25 Käsen
 	g.start_round()
 	g.launch(0.9)
 	g._on_finish(g.lead)
