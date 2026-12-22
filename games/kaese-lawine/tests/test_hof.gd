@@ -59,7 +59,7 @@ func run() -> bool:
 	Farm.bank = Farm.cost("kuh")
 	ok(Calc.snack().size() == 2 and Calc.snack()[1] in Farm.TABS and Guide.step().text.contains(Calc.snack()[0]) and not Guide.step().at.begins_with("shop") and Guide.tab() == Calc.snack()[1], Guide.step().text.replace("\n", " / "))
 	for id: String in Farm.LIST:
-		if Calc.index(id) < 0: Farm.lv[id] = Farm.LIST[id].max if Farm.LIST[id].tab != "fahrt" else 3
+		if Calc.index(id) < 0: Farm.lv[id] = Farm.LIST[id].max if Farm.LIST[id].tab != "fahrt" else 4
 	Farm.bank = Farm.cost(Calc.next()) - 1.0
 	ok(Calc.snack().is_empty(), "was mehr als halb so teuer ist wie die Maschine, lenkt nur ab")
 	Farm.reset()

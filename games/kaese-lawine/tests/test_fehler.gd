@@ -199,11 +199,12 @@ func stuck() -> void:
 	# Mitten im Verschieben gespeichert, neu geladen, verkauft oder die Zeit läuft davon: nichts verschwindet, nichts verdoppelt sich
 	Farm.lv.hammer = 1
 	Farm.bank = 20000.0
+	var preis: float = Farm.LIST.presse.cost
 	g.start_build("presse")
 	var at := Vector2(g.bauen.x, g.bauen.z)
 	g.bauen.act()
 	g.bauen.act()
-	ok(Farm.level("presse") == 1 and Farm.bank == 17500.0, "Doppelklick stellt nicht zwei hin")
+	ok(Farm.level("presse") == 1 and Farm.bank == 20000.0 - preis, "Doppelklick stellt nicht zwei hin")
 	g.panels._party_end()
 	g.bauen.look()
 	var id: int = Bau.first("presse").uid
@@ -221,7 +222,7 @@ func stuck() -> void:
 	g.bauen.sell()
 	g.bauen._sure = Time.get_ticks_msec() - 1000
 	g.bauen.sell()
-	ok(Farm.bank == 17500.0 + 1875.0 and not Farm.has("presse") and Bau.by(id).is_empty(), "einmal verkauft, einmal bezahlt")
+	ok(Farm.bank == 20000.0 - preis * 0.25 and not Farm.has("presse") and Bau.by(id).is_empty(), "einmal verkauft, einmal bezahlt")
 	g.bauen.lift()
 	g.bauen.up()
 	g.bauen._pick(-1)
@@ -232,7 +233,7 @@ func stuck() -> void:
 	ok(is_finite(g.bauen.x + g.bauen.z) and Bau.place("laterne", NAN, 1.0, 0.0).is_empty() and Bau.place("laterne", 1.0, 1e30, INF).is_empty(), "unsinnige Lage: nichts gebaut")
 	g.bauen._lay(1e30, -1e30)
 	g.bauen.act()
-	ok(Bau.all("laterne").is_empty() and Farm.bank == 19375.0, "weit draußen: nichts gebaut, nichts bezahlt")
+	ok(Bau.all("laterne").is_empty() and Farm.bank == 20000.0 - preis * 0.25, "weit draußen: nichts gebaut, nichts bezahlt")
 	g.bauen.start("robo")
 	var sold_there := Farm.sold
 	Farm.stock = 5.0
