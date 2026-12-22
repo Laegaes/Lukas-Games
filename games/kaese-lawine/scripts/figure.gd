@@ -196,6 +196,7 @@ func _pose(dt: float) -> void:
 	var spread := 0.2 if look.get("top") == "muskel" else 0.13
 	if look.get("back") == "ring": spread = 0.62
 	elif look.get("legs") == "tutu": spread = 0.5
+	elif look.get("legs") == "rock": spread = 0.36
 	a[ARM_R] = Vector3(0.05, 0, spread)
 	a[ARM_L] = Vector3(0.05, 0, -spread)
 	a[FORE_R] = Vector3(0.28, 0, -0.08)
@@ -203,7 +204,7 @@ func _pose(dt: float) -> void:
 	_hop = 0.0
 	_want_ground = 1.0
 	_reach = lerpf(_reach, 1.0, minf(dt * 10.0, 1.0))
-	var f := {"open": 0.0, "wide": _mood[4], "smile": _mood[5], "lid": _mood[0], "brow": 0.0, "angry": _mood[3], "eye": _gaze}
+	var f := {"open": maxf(_mood[5] - 0.4, 0.0) * 0.45, "wide": _mood[4], "smile": _mood[5], "lid": _mood[0], "brow": 0.0, "angry": _mood[3], "eye": _gaze}
 	var wind := speed
 	_phase += dt * clampf(5.0 + speed * 1.05, 5.0, 21.0)
 	var s := sin(_phase)
@@ -637,9 +638,9 @@ func _mimic(_dt: float) -> void:
 	var eye := Quaternion.from_euler(Vector3(-_face.eye.y * 0.3, -_face.eye.x * 0.34, 0))
 	for s in ["R", "L"]:
 		var m := 1.0 if s == "R" else -1.0
-		_sk.set_bone_pose_scale(_id["lid" + s], Vector3(1, lerpf(0.13, 1.0, lid), lerpf(0.9, 1.0, lid)))
+		_sk.set_bone_pose_scale(_id["lid" + s], Vector3(1, lerpf(0.03, 1.0, lid), lerpf(0.88, 1.0, lid)))
 		_sk.set_bone_pose_rotation(_id["eye" + s], eye)
-		_sk.set_bone_pose_position(_id["brow" + s], _sk.get_bone_rest(_id["brow" + s]).origin + Vector3(0, _face.brow * 1.12 + _mood[1 if s == "R" else 2] - lid * 0.012 - absf(_face.angry) * 0.012 * float(_face.angry > 0.0), 0))
+		_sk.set_bone_pose_position(_id["brow" + s], _sk.get_bone_rest(_id["brow" + s]).origin + Vector3(0, 0.02 + _face.brow * 1.12 + _mood[1 if s == "R" else 2] - lid * 0.012 - absf(_face.angry) * 0.012 * float(_face.angry > 0.0), 0))
 		_sk.set_bone_pose_rotation(_id["brow" + s], Quaternion.from_euler(Vector3(0, 0, _face.angry * m)))
 	var o: float = _face.open
 	var up := 0.112 * (0.93 - clampf(o, 0.0, 1.4) * 0.93)         # Kiefer zu = Unterlippe hoch

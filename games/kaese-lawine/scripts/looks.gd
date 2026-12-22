@@ -54,8 +54,8 @@ static func default_look() -> Dictionary:
 const BIG_HATS := ["tirol", "stroh", "eimer", "koch", "helm", "propeller", "wikinger", "zylinder", "fedora", "zwerg"]
 const HAIR_UP := {"glatze": 0.0, "kurz": 0.04, "zopf": 0.035, "dutt": 0.03, "lang": 0.05, "afro": 0.2, "iro": 0.01, "vokuhila": 0.05}
 ## Ausdruck der fertigen Figuren: [Lid 0..1, Braue rechts, Braue links (m), Brauenwinkel (+ = böse), Mundbreite, Mundwinkel (+ = Lächeln)]
-const MOOD := [[0.1, 0.0, 0.0, -0.1, 1.0, 0.5], [0.0, 0.012, 0.012, -0.05, 1.12, 1.0], [0.16, 0.012, 0.012, -0.28, 0.95, 0.9], [0.34, 0.022, -0.004, -0.12, 0.8, -0.2],
-	[0.2, -0.018, -0.018, 0.3, 0.85, -0.6], [0.36, 0.03, -0.006, 0.02, 0.75, 0.1], [0.12, -0.012, 0.004, 0.24, 1.1, 0.8], [0.0, 0.01, 0.01, 0.0, 0.8, 0.0]]
+const MOOD := [[0.08, 0.0, 0.0, -0.12, 1.05, 0.9], [0.0, 0.012, 0.012, -0.05, 1.12, 1.0], [0.16, 0.012, 0.012, -0.28, 0.95, 0.9], [0.22, 0.026, -0.002, -0.14, 0.95, 0.45],
+	[0.12, -0.014, -0.014, 0.26, 0.95, 0.1], [0.28, 0.034, -0.008, 0.04, 0.85, 0.5], [0.12, -0.012, 0.004, 0.24, 1.1, 0.8], [0.0, 0.01, 0.01, 0.0, 0.8, 0.0]]
 ## Knochen: [Eltern, Drehpunkt in Ruhehaltung (Spielkoordinaten, rechte Seite)]. L/R entsteht durch Spiegeln.
 const BONES := {
 	"hips": ["", Vector3(0, 0.74, 0)], "torso": ["hips", Vector3(0, 0.86, 0)], "head": ["torso", Vector3(0, 1.34, 0)],
@@ -166,16 +166,17 @@ static func _weigh(group: String, v: Vector3) -> Array:
 			return [["mouth", 1.0 - w - g], ["jaw", w], ["grin", g]]
 	return [[group + "R" if group in PAIRED else group, 1.0]]
 
-static func _bake(m: ArrayMesh, group: String, tuck := false) -> Dictionary:
+static func _bake(m: ArrayMesh, group: String, tuck := "") -> Dictionary:
 	var key := [m, tuck]
 	if _baked.has(key): return _baked[key]
 	var arr := m.surface_get_arrays(0)
 	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	if tuck:                               # Hosenbein steckt im Stiefel
+	if tuck != "":                         # Hosenbein im Stiefel, Schaft in der Hose, Zotteln unterm Haar
 		var keep := PackedInt32Array()
 		var old: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
 		for i in range(0, old.size(), 3):
-			if v[old[i]].y > 0.31 or v[old[i + 1]].y > 0.31 or v[old[i + 2]].y > 0.31: keep.append_array([old[i], old[i + 1], old[i + 2]])
+			var hi := maxf(v[old[i]].y, maxf(v[old[i + 1]].y, v[old[i + 2]].y))
+			if (hi > 0.31 if tuck == "leg" else hi < (0.215 if tuck == "foot" else 1.86)): keep.append_array([old[i], old[i + 1], old[i + 2]])
 		arr[Mesh.ARRAY_INDEX] = keep
 	var bones := PackedInt32Array()
 	var w := PackedFloat32Array()
@@ -222,7 +223,11 @@ static func dressed(l: Dictionary) -> ArrayMesh:
 	var parts := build(l)
 	for g: String in parts:
 		for e: Array in parts[g]:
-			var d := _bake(e[0], g, g == "leg" and l.shoes in ["gummi", "ski"] and l.legs != "schlag")
+			var tuck := ""
+			if g == "leg" and l.shoes in ["gummi", "ski"] and l.legs != "schlag": tuck = g
+			elif g == "foot" and l.shoes == "stiefel" and l.legs in ["jeans", "schlaf", "gold", "schlag"]: tuck = g
+			elif g == "head" and l.body == "yeti" and l.hair != "glatze" and _shelf["body_yeti"].any(func(x: Array) -> bool: return x[1] == e[0]): tuck = "crown"
+			var d := _bake(e[0], g, tuck)
 			var col: PackedColorArray = d.c.duplicate()
 			for i in col.size():
 				var a := col[i].a
@@ -253,7 +258,7 @@ static func dressed(l: Dictionary) -> ArrayMesh:
 static func mood(l: Dictionary) -> Array:
 	for i in CHARS.size():
 		if l == CHARS[i][3]: return MOOD[i]
-	return [0.06, 0.0, 0.0, -0.05, 1.0, 0.6]
+	return [0.02, 0.0, 0.0, -0.08, 1.08, 0.95]
 
 static func mouse(mafia := false) -> ArrayMesh:
 	var g := Color("8d8894")
