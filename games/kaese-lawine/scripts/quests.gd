@@ -29,7 +29,8 @@ static func fill() -> void:
 	while active.size() > 3: active.pop_back()
 	while active.size() < 3:
 		var free: Array = LIST.keys().filter(func(k): return fits(k) and not active.any(func(q): return q.k == k))
-		if active.size() < 2 and level.is_empty(): free = ["milk", "sold"].filter(func(k): return k in free)
+		var first: Array = ["milk", "sold"].filter(func(k): return k in free)
+		if active.size() < 2 and level.is_empty() and first.size(): free = first      # leer, wenn schon ein Roboter melkt
 		var k: String = free.pick_random()
 		active.append({"k": k, "goal": goal(k), "p": 0})
 
