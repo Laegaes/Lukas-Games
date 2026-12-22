@@ -105,7 +105,7 @@ static func tree(i := 0, kind := "") -> ArrayMesh:      # drei Sorten je Berg
 
 static func rock() -> ArrayMesh: return Models.mesh("fels%d" % Maps.cur)
 
-static func fence() -> ArrayMesh: return Models.mesh("zaun")
+static func fence() -> ArrayMesh: return snowy("zaun", 0.3)
 
 static func hay() -> ArrayMesh:                  # Heuballen, Schneemann, Fonduetopf, Mondfähre
 	return Models.mesh("heu%d" % Maps.cur)
@@ -137,9 +137,9 @@ static func coin() -> ArrayMesh: return Models.mesh("muenze")
 
 static func gate() -> ArrayMesh: return Models.mesh("tor")
 
-static func hut() -> ArrayMesh: return Models.mesh("huette")
+static func hut() -> ArrayMesh: return snowy("huette", 3.0)
 
-static func stall_barn() -> ArrayMesh: return Models.mesh("stall")          # offener Kuhstall
+static func stall_barn() -> ArrayMesh: return snowy("stall", 2.5)          # offener Kuhstall
 
 static func kettle() -> ArrayMesh: return Models.mesh("kessel")     # Käsekessel, Kelle und Flammen bewegt Handwork
 
@@ -149,7 +149,7 @@ static func robot() -> ArrayMesh:               # KI-Fahrer
 
 static func kaesomat() -> ArrayMesh: return Models.mesh("kaesomat")         # Skin-Automat
 
-static func board() -> ArrayMesh: return Models.mesh("tafel")               # Bergkarte
+static func board() -> ArrayMesh: return snowy("tafel", 2.6)               # Bergkarte
 
 static func closet() -> ArrayMesh: return Models.mesh("schrank")
 
@@ -170,11 +170,27 @@ static func tinted(id: String, a: Color, b := Color.WHITE, kind := "") -> ArrayM
 			var up: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 			for i in up.size(): up[i] = up[i].lerp(Vector3.UP, 0.8).normalized()
 			arr[Mesh.ARRAY_NORMAL] = up
-		var m := ArrayMesh.new()
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		m.surface_set_material(0, mat(kind))
-		_tinted[key] = m
+		_tinted[key] = _made(arr, kind)
 	return _tinted[key]
+
+## Auf dem Eiszapfenberg liegt Schnee auf allem, was höher als from ist und nach oben zeigt
+static func snowy(id: String, from: float) -> ArrayMesh:
+	if Maps.cur != 1: return Models.mesh(id)
+	if not _tinted.has("schnee " + id):
+		var arr := Models.mesh(id).surface_get_arrays(0)
+		var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+		for i in cols.size():
+			if cols[i].a > 0.9 and arr[Mesh.ARRAY_VERTEX][i].y > from:
+				cols[i] = cols[i].lerp(Color("f6fbff"), smoothstep(0.3, 0.6, arr[Mesh.ARRAY_NORMAL][i].y))
+		arr[Mesh.ARRAY_COLOR] = cols
+		_tinted["schnee " + id] = _made(arr, "")
+	return _tinted["schnee " + id]
+
+static func _made(arr: Array, kind: String) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.surface_set_material(0, mat(kind))
+	return m
 
 ## Käselaib mit Radius 1, Achse = X. Löcher und Wachs zeigen das Rollen.
 static func cheese(sort: Dictionary) -> ArrayMesh:

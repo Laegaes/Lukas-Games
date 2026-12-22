@@ -87,7 +87,6 @@ func _npc(look: Dictionary, s: float, lat: float, yaw: float, pose := "idle") ->
 	return f
 
 func _sign(s: float, lat: float, text: String) -> void:
-	_mesh(Meshes.merge([[Meshes.box(0.18, 2.2, 0.18), Meshes.at(0, 0.9, 0), Color("8a5a34")], [Meshes.box(2.7, 1.4, 0.14), Meshes.at(0, 2.2, -0.02), Color("c98d52")]]), s, lat, PI)
 	var l := Label3D.new()
 	l.text = text
 	l.font_size = 56
@@ -98,6 +97,7 @@ func _sign(s: float, lat: float, text: String) -> void:
 	var back := s < -100.0        # am hinteren Rand kommt man von vorne
 	l.position = track.world(s, lat, 2.2) + Vector3(0, 0, -0.12 if back else 0.1)
 	l.rotation.y = PI if back else 0.0
+	_mesh(Meshes.snowy("schild", 2.0), s, lat, l.rotation.y)
 	add_child(l)
 
 func _resi() -> void:
@@ -114,8 +114,8 @@ func _resi() -> void:
 func _klo() -> void:
 	var s := 20.0
 	var lat := 20.5
-	_mesh(Meshes.merge([[Meshes.box(2.0, 3.0, 2.0), Meshes.at(0, 1.4, 0), Color("a8743c")], [Meshes.box(2.4, 0.2, 2.5), Meshes.at(0, 3.0, 0), Color("7a4f2c")]]), s, lat, -PI / 2)
-	_door = _mesh(Meshes.merge([[Meshes.box(0.12, 2.3, 1.3), Meshes.at(0, 1.3, 0), Color("c98d52")], [Meshes.ball(0.16, 8), Meshes.at(-0.08, 1.95, 0), Color("4a2f1c")]]), s, lat - 1.05)
+	_mesh(Meshes.snowy("klo", 2.8), s, lat, -PI / 2)
+	_door = _mesh(Models.mesh("klotuer"), s, lat - 1.05)
 	var spot := _spot(s, lat - 1.8, 2.6, "Anklopfen", Callable())
 	spot.go = func() -> void:
 		sfx.play("klopf")
@@ -140,10 +140,8 @@ func _klo() -> void:
 		found.emit("klo")
 
 func _fountain() -> void:
-	_mesh(Meshes.merge([[Meshes.cyl(1.7, 1.7, 0.8, 16), Meshes.at(0, 0.35, 0), Color("a9a59b")], [Meshes.cyl(1.45, 1.45, 0.05, 16), Meshes.at(0, 0.76, 0), Color("49a9dd")],
-		[Meshes.cyl(0.18, 0.18, 1.7, 8), Meshes.at(1.5, 0.9, 0), Color("8a5a34")], [Meshes.cyl(0.08, 0.08, 0.7, 8), Meshes.xf(Vector3(1.15, 1.5, 0), Vector3(0, 0, 90)), Color("8a8f99")]]), 10.0, 16.5)
-	_duck = _mesh(Meshes.merge([[Meshes.ball(0.26, 12), Meshes.xf(Vector3(0, 0.12, 0.05), Vector3.ZERO, Vector3(1, 0.75, 1.3)), Color("ffd62e")], [Meshes.ball(0.18, 12), Meshes.at(0, 0.42, -0.14), Color("ffd62e")],
-		[Meshes.box(0.15, 0.05, 0.16), Meshes.at(0, 0.4, -0.36), Color("ff7a1e")]]), 10.0, 16.5, 0.0, 0.8)
+	_mesh(Models.mesh("brunnen"), 10.0, 16.5)
+	_duck = _mesh(Models.mesh("ente"), 10.0, 16.5, 0.6, 0.62)
 	_spot(10.0, 16.5, 3.4, "Ente drücken", func() -> void:
 		sfx.play("quak", 3.0, randf_range(0.8, 1.3))
 		_duck.scale = Vector3(1.5, 0.45, 1.5)
@@ -155,7 +153,7 @@ func _mafia_mice() -> void:
 	for i in 3:
 		var m := _mesh(Looks.mouse(true), -2.5 - (i % 2) * 1.2, -20.5 + i * 1.3, PI + (i - 1) * 0.4)
 		m.scale = Vector3.ONE * (1.5 if i == 1 else 1.1)
-	_mesh(Meshes.merge([[Meshes.cyl(0.7, 0.7, 0.6, 12), Meshes.at(0, 0.3, 0), Color("8a5a34")], [Meshes.box(0.4, 0.06, 0.25), Meshes.at(0, 0.64, 0), Color("58a846")]]), -1.0, -19.2)
+	_mesh(Models.mesh("stumpf"), -1.0, -19.2)
 	_spot(-2.0, -19.2, 3.8, "Mit den Mäusen reden", func() -> void:
 		sfx.play("fieps", 0.0, 0.7)
 		say.emit("Don Camembert", ["Schöne Käserei hast du da. Wäre doch schade, wenn sie jemand ... anknabbert.", "Der Emmentaler von letzter Woche hatte Löcher. Wir waren das nicht. Wir waren NIE da.",
@@ -182,11 +180,8 @@ func _ufo_scene() -> void:
 	_ufo.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	_ufo.position = _ufo_ground + Vector3(0, 13, 0)
 	add_child(_ufo)
-	var parts := [[Meshes.ball(4.0, 20), Meshes.xf(Vector3.ZERO, Vector3.ZERO, Vector3(1, 0.22, 1)), Color("aeb8c8")], [Meshes.ball(1.7, 14), Meshes.xf(Vector3(0, 0.7, 0)), Color("8df0ff")]]
-	for i in 10:
-		parts.append([Meshes.ball(0.28, 6), Meshes.at(cos(i * TAU / 10) * 3.4, -0.35, sin(i * TAU / 10) * 3.4), Color("ffe94a") if i % 2 else Color("ff5ad0")])
 	var m := MeshInstance3D.new()
-	m.mesh = Meshes.merge(parts)
+	m.mesh = Models.mesh("ufo")
 	_ufo.add_child(m)
 	_beam = MeshInstance3D.new()
 	_beam.mesh = Meshes.cyl(2.8, 1.0, 13.0, 16)
@@ -236,6 +231,7 @@ func _process(dt: float) -> void:
 	cow.position.y = -7.0 + sin(_t * 0.8) * 3.0
 	cow.rotation = Vector3(_t * 0.7, _t, 0)
 	_duck.position.y = track.height(10.0, 16.5) + 0.8 + sin(_t * 2.0) * 0.05
+	_duck.rotation.y = 0.6 + sin(_t * 0.35) * 0.9
 	if walker.active:
 		var d := Vector2(walker.position.x - _ufo_ground.x, walker.position.z - _ufo_ground.z).length()
 		if d < 24.0 and not _said_ufo:

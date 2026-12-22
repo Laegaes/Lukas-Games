@@ -112,7 +112,7 @@ def stall():
         if v.z > .4: v.x += .05 * math.sin(v.z * 1.4) + (v.z - .4) * .03
         if v.z > 2.6: v.z -= .16 * (1 - (v.y / 2.3) ** 2) * min(v.z - 2.6, 1)
         return v
-    fertig("stall", out, bieg, dist=.9)
+    fertig("stall", out, bieg, dist=.8, shade=.38)
 
 def kessel():
     kup = "e08a4c"
@@ -158,7 +158,7 @@ def fass(p, r, h, col):
         a = i * math.tau / n; q = 2 * math.pi * r / n * 1.03
         out.append(brett((x + math.cos(a) * r, y + math.sin(a) * r, z + h / 2), (.06, q, h * R.uniform(.96, 1.05)), bunt(col, .1), (0, 9, math.degrees(a)), .02))
     out += [lathe([(r + .02, z + h * k), (r + .055, z + h * (k + .06)), (r + .03, z + h * (k + .12))], "8e98a4", (x, y, 0), seg=14) for k in (.2, .68)]
-    return out + [cyl((x, y, z + h * .7), r * .98, r * .98, .05, "f4f0dc", seg=n, bevel=0)]
+    return out + [cyl((x, y, z + h * .86), r * .98, r * .98, .05, "f4f0dc", seg=n, bevel=0)]
 
 def tisch(x0, x1, y):
     out = [brett(((x0 + x1) / 2, y + (i - 1) * .36, .4), (x1 - x0 + R.uniform(-.1, .1), .34, .1), bunt(HELL, .1), (0, R.uniform(-.6, .6), 0), .035) for i in range(3)]
@@ -169,14 +169,14 @@ def tisch(x0, x1, y):
 def presse():
     st = "d6dee6"; out = []
     for x in (-.95, .95):                                 # Rahmen
-        out += [brett((x, 0, .13), (.42, 1.8, .26), bunt(DUNKEL, .08), fase=.08), brett((x, 0, 1.25), (.32, .36, 2.3), bunt(DUNKEL, .08), (0, R.uniform(-1.5, 1.5), 0), .07)]
+        out += [brett((x, 0, .13), (.42, 1.8, .26), bunt(DUNKEL, .08), fase=.08), brett((x, 0, 1.25), (.32, .36, 2.3), bunt(HOLZ, .05), (0, R.uniform(-1.5, 1.5), 0), .07)]
         out += [stamm((x, y * .75, .25), (x, y * .12, .95), .08, bunt(HOLZ), seg=6) for y in (-1, 1)] + [ico((x, -.2, z), (.06, .04, .06), "f0d480", 1) for z in (1.0, 2.0)]
     out += [brett((0, 0, .38), (2.25, 1.5, .28), bunt(HOLZ, .05), fase=.08), brett((0, 0, 2.32), (2.55, .5, .42), bunt(HOLZ, .05), (0, 1.5, 0), .1)] + [platte(herz(.3), .08, "d8483a", (x, -.27, 2.34), fase=.02) for x in (-.72, .72)]
     out += [lathe([(0, .52), (.76, .52), (.8, .58), (.8, .72), (.74, .72), (.72, .64), (0, .63)], st, seg=24), brett((0, -.88, .55), (.34, .42, .08), st, (14, 0, 0), .03)] + [brett((x, -.88, .6), (.05, .42, .12), st, (14, 0, 0), .01) for x in (-.16, .16)]
     out += [lathe([(.17, 2.08), (.3, 2.1), (.3, 2.2)], "7c8696", seg=12), lathe([(.3, 2.5), (.28, 2.62), (.16, 2.64)], "7c8696", seg=12)]
     out += fass((0, -1.24, 0), .3, .34, HOLZ) + tisch(-2.98, -1.18, -.1)
     out += [brett((-2.7, -.66, .33), (.42, .05, .3), CREME, fase=.02), brett((-2.7, -.5, .47), (.42, .36, .03), CREME, fase=.01)]       # Käsetuch
-    fertig("presse", out, dist=.6)
+    fertig("presse", out, dist=.5, shade=.35)
 
 def kaesetisch():                                         # hier warten die fertigen Laibe, Tischfläche 0.45
     fertig("kaesetisch", tisch(1.0, 3.92, -.5) + [platte([(-.3, -.12), (.3, -.14), (.32, .13), (-.3, .14)], .05, CREME, (2.45, -1.06, .36), (0, 2, 0), .02), platte([(-.1, -.06), (.1, -.06), (.1, .07)], .04, KAESE, (2.35, -1.09, .36), fase=.01), brett((2.55, -1.09, .36), (.16, .03, .03), DUNKEL, fase=0)], dist=.5)
@@ -212,16 +212,104 @@ def guss():                                               # Schwall aus dem Eime
     fertig("guss", [lathe([(0, .5), (.09, .46), (.12, .3), (.085, 0), (.1, -.3), (.17, -.44), (.3, -.48), (0, -.5)], "ffffff", seg=10)] + [ico((math.cos(a) * .3, math.sin(a) * .3, -.36 + .1 * (i % 2)), .05, "ffffff", 1) for i, a in enumerate((0, 1.2, 2.5, 3.8, 5.0))], shade=0)
 
 def rampe():
-    """Startrampe: flache Bohlen im Gras (Laib rollt darüber), Pfosten mit Wimpeln. Dazu die Palette unter dem Käselager."""
+    """Startrampe: flache Bohlen im Gras (Laib rollt darüber), Pfosten mit Wimpeln."""
     out = [brett((R.uniform(-.06, .06), 1.6 - i * .52, .0), (3.0 + R.uniform(-.2, .2), .49, .1), bunt(HELL, .13), (0, 0, R.uniform(-1.5, 1.5)), .03) for i in range(7)]
     for k in range(2): out += [brett((s * .42, .75 - k * 1.1, .055), (1.1, .26, .02), "fff8ea", (0, 0, -36 * s), 0) for s in (-1, 1)]        # Pfeile Richtung Tal (+Y)
     for s in (-1, 1):
         out += [stamm((s * 1.62, -1.9, .1), (s * 1.62, 1.9, .1), .13, bunt(DUNKEL), seg=7, ende=ENDE), tube([(s * 1.95, 1.7, -.2), (s * 1.9, 1.75, 1.2), (s * 2.02, 1.7, 2.5)], [.11, .09, .08], HELL, 7, 2), ico((s * 2.02, 1.7, 2.56), .15, KAESE, 2)]
         out += [platte([(0, .17), (0, -.17), (s * .62, 0)], .05, [ROT, CREME, KAESE][j], (s * 2.02, 1.7, 2.28 - j * .38), (0, 6 * s * j, 0), .015) for j in range(3)]
-    x0, x1, y0, y1 = 2.4, 6.75, 2.8, 5.1
-    out += [brett(((x0 + x1) / 2, y0 + .15 + i * .4, .0), (x1 - x0 + R.uniform(-.12, .12), .36, .1), bunt(HOLZ, .14), (0, 0, R.uniform(-.8, .8)), .03) for i in range(6)]
-    out += [stamm((x, y, -.2), (x, y, .75), .09, DUNKEL, seg=7, ende=ENDE) for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))]
     fertig("rampe", out, dist=.4)
+
+def palette():
+    """Rost unter dem Käselager, Mitte = 0. 4.35 breit, 2.3 tief"""
+    out = [brett((0, -1.0 + i * .4, .0), (4.35 + R.uniform(-.12, .12), .36, .1), bunt(HOLZ, .14), (0, 0, R.uniform(-.8, .8)), .03) for i in range(6)]
+    out += [stamm((x, y, -.3), (x, y, .72), .09, DUNKEL, seg=7, ende=ENDE) for x in (-2.18, 2.18) for y in (-1.15, 1.15)]
+    fertig("palette", out, dist=.4)
+
+def trittstein():
+    fertig("trittstein", [platte([(math.cos(a) * R.uniform(.42, .5), math.sin(a) * R.uniform(.3, .36)) for a in (i * math.tau / 9 for i in range(9))], .16, "c8beac", (0, 0, .0), (-90, 0, 0), .05)], shade=0)
+
+def leine():
+    """Wäscheleine: Lederhose, Riesensocken, ein Hemd (waesche.glb, Drehpunkt = Leine). 5.4 m breit"""
+    out = []
+    for s in (-1, 1): out += [stamm((s * 2.7, 0, -.3), (s * 2.55, 0, 2.6), .09, DUNKEL, .07, 7, ENDE), stamm((s * 2.58, -.45, 2.42), (s * 2.58, .45, 2.42), .05, DUNKEL, seg=6)]
+    zug = lambda x: 2.42 - .22 * (1 - (x / 2.6) ** 2)
+    out.append(tube([(x, 0, zug(x)) for x in (-2.58, -1.3, 0, 1.3, 2.58)], .02, CREME, 4, 3))
+    fertig("leine", out, shade=.3, dist=.4); reset(); out = []
+    lh = [(-.36, 0), (.36, 0), (.4, -.75), (.08, -.78), (0, -.42), (-.08, -.78), (-.4, -.75)]
+    out += [platte(lh, .1, "8a5a38", (-1.7, 0, zug(-1.7) - .28), fase=.03), platte([(-.12, -.05), (.12, -.05), (.12, -.3), (-.12, -.3)], .13, "a8744a", (-1.7, 0, zug(-1.7) - .28), fase=.02)] + [brett((-1.7 + s * .2, 0, zug(-1.7) - .13), (.08, .06, .34), "8a5a38", (0, 6 * s, 0), .02) for s in (-1, 1)] + [platte(herz(.17), .15, KAESE, (-1.7, 0, zug(-1.7) - .46), fase=.01)]
+    hemd = [(-.32, 0), (-.12, .04), (.12, .04), (.32, 0), (.66, -.28), (.5, -.48), (.32, -.32), (.34, -.95), (-.34, -.95), (-.32, -.32), (-.5, -.48), (-.66, -.28)]
+    out += [platte(hemd, .08, "f4f0e8", (-.45, 0, zug(-.45) - .03), fase=.025)] + [brett((-.45, 0, zug(0) - .2 - i * .17), (.62, .1, .06), "e8606a", fase=.01) for i in (1, 2, 3)]
+    for x, c in ((.55, "e8483e"), (1.15, "e8483e"), (1.85, "5a8ae0")):               # Riesensocken, einer ist einsam
+        z = zug(x) - .02; out += [platte([(-.15, 0), (.15, 0), (.15, -.62), (.42, -.72), (.46, -.9), (.36, -.98), (-.08, -.98), (-.17, -.85)], .13, c, (x, 0, z), fase=.04), brett((x, 0, z - .1), (.33, .16, .12), CREME, fase=.03), brett((x, 0, z - .34), (.32, .15, .07), KAESE, fase=.02), ico((x + .4, 0, z - .85), (.09, .085, .1), CREME, 1)]
+    out += [brett((x, -.02, zug(x) + .02), (.05, .13, .16), HELL, fase=.01) for x in (-1.98, -1.42, -.72, -.18, .45, 1.05, 1.75)]
+    for o in out: o.location.z -= 2.4
+    fertig("waesche", out, shade=.3, dist=.4, floor=False)    # schaukelt im Spiel um die Leine
+
+def garten():
+    """Bauerngarten neben der Hütte: Sonnenblumen, Kohl, Vogelscheuche-Käse. Weht mit"""
+    out = [brett((0, 0, .02), (3.6, 1.7, .2), "8a5c40", fase=.08)] + [stamm((-1.8, s * .88, .1), (1.8, s * .88, .1), .1, bunt(HOLZ), seg=6, ende=ENDE) for s in (-1, 1)] + [stamm((s * 1.82, -.9, .1), (s * 1.82, .9, .1), .1, bunt(HOLZ), seg=6, ende=ENDE) for s in (-1, 1)]
+    for x, h in ((-1.45, 2.2), (-.85, 1.8), (1.4, 2.35)):       # Sonnenblumen mit Käsegesicht
+        out.append(tube([(x, .4, 0), (x + .05, .4, h * .6), (x, .3, h)], [.05, .045, .04], "5a9a40", 5, 2)); out += [ico((x + s * .2, .36, h * (.4 + .12 * s)), (.22, .06, .1), "6cb04a", 1, (0, -30 * s, 0)) for s in (-1, 1)]
+        out += [ico((x + math.cos(a) * .27, .2, h + math.sin(a) * .27), (.13, .04, .08), "ffcf2e", 1, (0, -math.degrees(a), 0)) for a in (i * math.tau / 9 for i in range(9))] + [platte(kreis(.2, 10), .1, "9a6230", (x, .2, h), fase=.03)]
+    for i in range(5): x = -1.35 + i * .66; out += [ico((x, -.42, .22), (.27, .25, .2), "6cb04a" if i % 2 else "8a5aa8", 1, wild=.1), ico((x, -.42, .32), (.17, .16, .14), "a4d878" if i % 2 else "b88ad0", 1)]
+    out += [stamm((.35, .3, 0), (.35, .3, 1.35), .06, DUNKEL, seg=6), stamm((-.2, .3, 1.0), (.9, .3, 1.05), .05, DUNKEL, seg=6), platte([(-.3, 0), (.3, 0), (.44, -.62), (-.44, -.62)], .3, "5a8ae0", (.35, .3, 1.12), fase=.05), platte(kreis(.3, 14), .26, KAESE, (.35, .24, 1.45), fase=.06), cyl((.35, .28, 1.72), .42, .4, .06, "6a4a38", seg=10, bevel=.02), cyl((.35, .28, 1.86), .25, .2, .26, "6a4a38", (0, 6, 0), 10, .04)]
+    out += [ico((.35 + s * .1, .09, 1.5), .045, "3a2a28", 1) for s in (-1, 1)] + [brett((.35, .09, 1.36), (.2, .03, .04), "3a2a28", (0, 8, 0), 0)]
+    fertig("garten", out, dist=.5, shade=.4)
+
+def bienen():                                             # Bienenkorb-Haus: drei bunte Kästen unterm Dach
+    out = [brett((0, .1, .45), (2.5, .8, .12), HOLZ, fase=.04)] + [stamm((x, y, -.2), (x, y, .45), .07, DUNKEL, seg=6) for x in (-1.1, 1.1) for y in (-.2, .4)]
+    for i, c in enumerate(("f0b83a", "5a9aa2", "e0604c")): x = -.8 + i * .8; out += [brett((x, .1, .9), (.7, .7, .78), c, fase=.06), brett((x, -.27, .66), (.36, .1, .07), "4a3430", fase=.01), brett((x, -.32, .58), (.5, .16, .04), HELL, fase=.01), platte(kreis(.13, 6), .06, CREME, (x, -.26, 1.02), fase=.01), brett((x, .06, 1.36), (.84, .9, .12), bunt(ROT), (-6, 0, R.uniform(-3, 3)), .03)]
+    fertig("bienen", out, dist=.4); reset(); out = []
+    for a, r, z in ((0, 1.1, .1), (2.2, .8, .45), (4.3, 1.35, -.15)):        # drei dicke Bienen, kreisen im Spiel
+        b = [ico((0, 0, 0), (.13, .1, .1), KAESE, 2), ico((.1, 0, .02), (.075, .075, .075), "4a3430", 1)] + [cyl((x, 0, 0), .1, .1, .035, "4a3430", (0, 90, 0), 8, 0) for x in (-.05, .03)] + [ico((-.01, s * .09, .11), (.05, .09, .015), "eaf6ff", 1, (s * -25, 0, 0)) for s in (-1, 1)] + [ico((.15, s * .04, .05), .022, "ffffff", 1) for s in (-1, 1)]
+        out.append(stelle(b, (math.cos(a) * r, math.sin(a) * r, z), math.degrees(a) - 90))
+    fertig("biene", out, shade=0)
+
+def brunnen():
+    st = "c4bcb0"; out = [lathe([(0, .1), (1.42, .1), (1.45, .62), (0, .62)], "8ad0ee", seg=20)]
+    for z in (.18, .5): out += [brett((math.cos(a) * 1.58, math.sin(a) * 1.58, z), (.32, .62, .31), bunt(st, .12), (0, 0, math.degrees(a)), .07, .02) for a in ((i + (z > .3) * .5) * math.tau / 16 for i in range(16))]
+    out += [brett((math.cos(a) * 1.58, math.sin(a) * 1.58, .74), (.44, .8, .13), bunt("d8d0c0", .08), (0, 0, math.degrees(a)), .04) for a in (i * math.tau / 12 for i in range(12))]
+    out[0].data.transform(Matrix.Translation((0, 0, .06)))
+    out += [stamm((1.62, 0, 0), (1.5, 0, 2.1), .19, DUNKEL, .15, 8, ENDE), stamm((1.55, 0, 1.55), (.85, 0, 1.42), .08, "8e98a4", seg=8), tube([(.85, 0, 1.42), (.68, 0, 1.36), (.6, 0, 1.0), (.58, 0, .66)], [.06, .06, .06, .1], "bfeaff", 6, 2), ring((.58, 0, .69), .2, .03, "ffffff", seg=10), ring((.58, 0, .69), .38, .02, "e8f8ff", seg=12)]
+    out += [brett((1.5, 0, 2.16), (.6, .6, .1), ROT, (0, -6, 0), .04), ico((1.5, 0, 2.3), .1, KAESE, 1), geranien((-1.6, 0, .92), .7, -90, n=3, tief=.26)]
+    fertig("brunnen", out, dist=.5)
+
+def ente():
+    g = "ffd84a"; out = [blob([ball((0, .05, .14), (.25, .33, .19), None), ball((0, .32, .26), (.1, .13, .09), None), ball((0, -.14, .44), (.19, .19, .18), None)], g, .04, 4, 420), ico((0, -.35, .4), (.1, .1, .035), "ff8a2e", 1), ico((0, -.33, .365), (.08, .08, .03), "f0701e", 1)]
+    for s in (-1, 1): out += [ico((s * .09, -.28, .5), .05, "ffffff", 1), ico((s * .09, -.32, .5), .028, "2c1c20", 1), ico((s * .22, .1, .2), (.05, .17, .09), "ffc62e", 1, (12, 0, 0))]
+    out += [platte([(-.12, .05), (0, 0), (.12, .05), (.12, -.05), (0, 0), (-.12, -.05)], .04, "d8483a", (0, -.27, .3), fase=.004)]
+    fertig("ente", out, dist=.25, shade=.3)
+
+def klo():
+    out = [brett((0, .05, 1.4), (1.7, 1.6, 2.7), "6a4a38", fase=0)]        # Öffnung nach -Y; im Spiel gedreht
+    for s in (-1, 1): out += [brett((s * .97, -.62 + i * .4, 1.42), (.12, .38, 2.85), bunt(HOLZ, .15), (R.uniform(-1.5, 1.5), 0, 0), .04) for i in range(5)]
+    out += [brett((-.8 + i * .4, 1.0, 1.42), (.38, .12, 2.85), bunt(HOLZ, .15), (0, R.uniform(-1.5, 1.5), 0), .04) for i in range(5)] + [brett((s * .84, -.93, 1.42), (.3, .16, 2.85), bunt(HOLZ, .1), fase=.05) for s in (-1, 1)] + [brett((0, -.93, 2.72), (1.7, .16, .34), bunt(HOLZ, .1), (0, 2, 0), .05)]
+    o = join(*schindeln((-1.2, 3.42), (1.22, 2.92), -1.3, 1.25, 3, 4, ROT, .13)); out += [o, brett((0, 0, 3.12), (2.5, 2.4, .1), DUNKEL, (0, 11.7, 0), .03)]
+    out += [stamm((-.6, .7, 3.2), (-.6, .7, 3.95), .09, "9aa2ac", seg=7), cyl((-.6, .7, 4.02), .2, .05, .14, "9aa2ac", seg=8, bevel=0), brett((0, -1.15, .06), (1.5, .6, .16), "c8beac", fase=.05), platte([(-.5, -.12), (.5, -.14), (.52, .12), (-.5, .14)], .06, HELL, (0, -1.05, 2.72), (0, 2, 0), .02), brett((-.15, -1.1, 2.72), (.34, .03, .05), DUNKEL, (0, 2, 0), 0), brett((.2, -1.1, 2.73), (.2, .03, .05), DUNKEL, (0, 2, 0), 0)]
+    fertig("klo", out, lambda v: Vector((v.x + .05 * v.z + .05 * math.sin(v.z * 1.5), v.y, v.z)), dist=.6)
+
+def klotuer():                                            # Drehpunkt Mitte, Blatt in der Ebene X = 0 wie vorher
+    out = [brett((0, -.45 + i * .3, 1.35), (.1, .29, 2.3 + R.uniform(-.05, .05)), bunt(HELL, .12), fase=.03) for i in range(4)] + [brett((-.07, 0, z), (.07, 1.15, .16), DUNKEL, fase=.03) for z in (.6, 1.6)]
+    h = platte(herz(.42), .08, "4a3430", fase=.01); h.rotation_euler = grad(0, 0, -90); h.location = (-.06, 0, 2.05); out += [h, ico((-.12, -.42, 1.2), .07, KAESE, 1)]
+    fertig("klotuer", out, dist=.3)
+
+def schild():                                             # Tafel 2.7 x 1.4, Mitte 2.2 m, Schrift kommt im Spiel auf beide Seiten nach +Y
+    out = [tube([(0, .05, -.25), (.05, .05, .9), (-.02, .05, 1.8)], [.15, .11, .11], DUNKEL, 7, 2), ico((0, .05, 0), (.28, .28, .16), STEIN, 1, wild=.1)]
+    out += [brett((R.uniform(-.05, .05), 0, 1.74 + i * .46), (2.75 + R.uniform(-.1, .1), .12, .45), bunt(HELL, .05), (0, 0, 0), .04) for i in range(3)] + [ico((x, y, z), (.05, .03, .05), "8a7468", 1) for x in (-1.22, 1.22) for z in (1.74, 2.66) for y in (-.07, .07)]
+    out += [ico((1.2, 0, 2.95), (.16, .13, .11), "5aa84a", 1), ico((1.05, -.03, 3.0), (.07, .07, .07), "ff7a8a", 1), ico((1.22, .02, 3.05), (.08, .08, .08), "ff7a8a", 1)]
+    fertig("schild", out, shade=.3, dist=.4)
+
+def stumpf():                                             # Konferenztisch der Mäuse-Mafia, mit Blatt und Käsewürfeln
+    out = [lathe([(.95, -.05), (.74, .12), (.68, .55)], DUNKEL, seg=12), lathe([(.68, .55), (.66, .6), (.5, .61), (.3, .6), (0, .6)], "eac48c", seg=12), ring((0, 0, .6), .45, .02, "c89562", seg=14), ring((0, 0, .6), .24, .02, "c89562", seg=12)]
+    out += [brett((x, y, .63), (.2, .28, .02), "fffaf0", (0, 0, a), 0) for x, y, a in ((-.3, -.2, 20), (-.12, -.25, -8))] + [brett((.25, .1 + .17 * i, .68), (.15, .15, .15), KAESE, (0, 0, 20 * i), .02) for i in range(2)] + [platte([(-.1, 0), (.1, 0), (.1, .08)], .14, KAESE, (.1, -.35, .61), fase=.01)]
+    fertig("stumpf", out, dist=.4)
+
+def ufo():
+    st = "b4bed0"; out = [lathe([(0, -.55), (1.4, -.62), (3.0, -.3), (4.0, 0), (3.7, .22), (2.4, .5), (1.75, .72)], st, seg=28), lathe([(1.7, .7), (1.8, .85), (1.62, .95)], KAESE, seg=24), lathe([(1.65, .8), (1.55, 1.5), (1.05, 2.1), (.4, 2.38), (0, 2.42)], "8df0ff", seg=20, glow=True), lathe([(0, -.78), (.9, -.74), (1.2, -.6)], "e8fff0", seg=20, glow=True)]
+    for i in range(10): a = i * math.tau / 10; out += [ico((math.cos(a) * 3.35, math.sin(a) * 3.35, -.24), (.27, .27, .2), "ffe94a" if i % 2 else "ff5ad0", 1, glow=True)]
+    out += [stamm((0, 0, 2.4), (.15, 0, 3.0), .05, st, seg=5), ico((.15, 0, 3.05), .16, "ff5a5a", 1, glow=True), platte(herz(.9), .1, KAESE, (0, -3.0, .4), (-62, 0, 0), .02)]
+    fertig("ufo", out, floor=False, shade=.35)
 
 def schrank():
     """Kleiderschrank, bauchig und bemalt; ein Socken guckt raus"""
@@ -289,4 +377,4 @@ def marktstand():
     fertig("marktstand", out, dist=.5)
 
 if __name__ == "__main__":
-    alle({f.__name__: f for f in (huette, stall, kessel, flammen, loeffel, milch, presse, kaesetisch, pressplatte, hebel, eimer, schemel, strahl, guss, rampe, schrank, kaesomat, tafel, marktstand)})
+    alle({f.__name__: f for f in (huette, stall, kessel, flammen, loeffel, milch, presse, kaesetisch, pressplatte, hebel, eimer, schemel, strahl, guss, rampe, palette, trittstein, leine, garten, bienen, brunnen, ente, klo, klotuer, schild, stumpf, ufo, schrank, kaesomat, tafel, marktstand)})

@@ -48,6 +48,7 @@ var _jet: MeshInstance3D      # Milch vom Euter in den Eimer
 var _stool: MeshInstance3D
 var _fire: MeshInstance3D
 var _steam: CPUParticles3D
+var _met := {}
 var _held: Node3D             # hängt an der Hand
 var _load: Array[MeshInstance3D] = []
 var _drops: CPUParticles3D
@@ -259,6 +260,10 @@ func setup(main: Node3D) -> void:
 	_steam = _puffs(Color("fffaf0"), 7, 1.7)
 	_steam.position = pos("kettle", 1.75)
 	_model("rampe").position = pos("ramp")
+	var rost := _model("palette")                 # liegt schräg am Hang wie die Laibe darauf
+	var low: Vector3 = g.track.world(4.9, 4.58)
+	var high: Vector3 = g.track.world(2.9, 4.58)
+	rost.transform = Transform3D(Basis(Vector3.RIGHT, atan2(low.y - high.y, 2.0)), (low + high) * 0.5)
 	_stool = _model("schemel")
 	_paddle = _model("loeffel")
 	_paddle.position = pos("kettle", 1.35)
@@ -346,8 +351,8 @@ func _puffs(c: Color, n: int, life: float) -> CPUParticles3D:      # Dampf
 	p.initial_velocity_max = 0.9
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = 0.45
-	p.scale_amount_min = 0.25
-	p.scale_amount_max = 0.45
+	p.scale_amount_min = 0.16
+	p.scale_amount_max = 0.34
 	p.scale_amount_curve = Curve.new()
 	for q: Vector2 in [Vector2(0, 0), Vector2(0.3, 1), Vector2(1, 0)]: p.scale_amount_curve.add_point(q)
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -468,6 +473,13 @@ func _process(dt: float) -> void:
 	if not _raw.is_empty() and _raw[0].visible:      # der erste liegt unter der Platte
 		_raw[0].position = Vector3(0, 0.67 + (_plate_y - 0.82) * 0.5, 0)
 		_raw[0].scale = Vector3(0.6 * clampf((_plate_y - 0.72) / 0.8, 0.35, 1.2), 0.6, 0.6)
+	# Schrank, Käsomat und Bergkarte hüpfen kurz, wenn man zu ihnen kommt
+	for i in 3:
+		var st: MeshInstance3D = g.track.stations[i]
+		var close: bool = on and g.walker.position.distance_to(st.position) < 2.9
+		if close and not _met.get(i, false):
+			st.create_tween().tween_property(st, "scale", Vector3.ONE, 0.7).from(Vector3(1.08, 0.88, 1.08)).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		_met[i] = close
 	# Schweiss
 	_drops.emitting = on and _sweat > 0.55
 	_drops.position = hero.position + Vector3.UP * (1.9 if hero.pose != "milk" else 1.35)

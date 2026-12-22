@@ -8,20 +8,20 @@ FARBE2 = "00ffff"          # zweite Schlüsselfarbe (Blüten), Meshes.tinted
 def tannenrock(z, r, h, innen, rand, deck=None, n=10, haengen=.28, schief=(0, 0), glut=None):
     """Ein Stockwerk Zweige: gezackter, hängender Saum mit hellen Spitzen; deck = Schnee obendrauf"""
     vs, fs, cs = [], [], []; a0 = R.uniform(0, 1); sx, sy = schief
-    rows = [(.12, h, 0), (.55, h * .52, 0), (1, 0, 1), (.42, h * .16, 0)]
+    rows = [(.12, h, 0), (.5, h * .56, 0), (.84, h * .17, 2), (1, 0, 1), (.42, h * .16, 0)]
     for k, (q, hh, zack) in enumerate(rows):
         for i in range(n):
-            a = a0 + i * math.tau / n; s = 1.0 if i % 2 == 0 else (.80 if zack else .97); s *= R.uniform(.95, 1.05)
-            vs.append((math.cos(a) * r * q * s + sx * (hh / h), math.sin(a) * r * q * s + sy * (hh / h), z + hh - (haengen * r * .5 if zack and i % 2 == 0 else 0)))
-            cs.append([deck or mix(innen, rand, .3), deck or mix(innen, rand, .55), glut or rand, dunkler(innen, .3)][k])
-    for k in range(3): fs += [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for i in range(n)]
+            a = a0 + i * math.tau / n; s = 1.0 if i % 2 == 0 else [.97, .80, .86][zack]; s *= R.uniform(.95, 1.05)
+            vs.append((math.cos(a) * r * q * s + sx * (hh / h), math.sin(a) * r * q * s + sy * (hh / h), z + hh - (haengen * r * [0, .5, .22][zack] if i % 2 == 0 else 0)))
+            cs.append([deck or mix(innen, rand, .15), deck or mix(innen, rand, .35), deck or mix(innen, rand, .7), glut or rand, dunkler(innen, .3)][k])
+    for k in range(4): fs += [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for i in range(n)]
     fs.append(tuple(range(n)))
     o = neu(vs, fs, innen); a = o.data.color_attributes["Col"]
-    for l in o.data.loops: a.data[l.index].color = rgb(cs[l.vertex_index], glow=bool(glut) and l.vertex_index // n == 2)
+    for l in o.data.loops: a.data[l.index].color = rgb(cs[l.vertex_index], glow=bool(glut) and l.vertex_index // n == 3)
     if deck:                                              # Schnee liegt oben, darunter schaut das Grün hervor
         for f in o.data.polygons:
-            if all(v // n >= 1 for v in f.vertices):
-                for l in f.loop_indices: v = o.data.loops[l].vertex_index; a.data[l].color = rgb(rand if v // n == 2 else mix(innen, rand, .4) if v // n == 1 and min(f.vertices) // n == 1 and max(f.vertices) // n == 2 else cs[v])
+            if min(f.vertices) // n == 2:
+                for l in f.loop_indices: a.data[l].color = rgb(rand if o.data.loops[l].vertex_index // n == 3 else mix(innen, rand, .5))
     return o
 
 def tanne(name, leaf, stammfarbe, stufen, rmax, hoch, deck=None, glut=None, krumm=.25, n=10, extra=None):
@@ -82,7 +82,7 @@ def baum3b():                                             # Lockenbaum
         t = tube(pts, [r, r * .85, r * .75, r * .7, r * .62, r * .55, r * .48, r * .42, r * .35, r * .3], None, 6, 2); paint(t, lambda p, h=h: mix("6a4cd0", "c4a4ff", p.z / h)); out += [t, ico(pts[-1], .2, "ff8ae8", 1, glow=True)]
     fertig("baum3b", out, shade=.4, winkel=75)
 def baum3c():                                             # Kugelkaktus mit Antennen
-    out = [lathe([(0, 0), (.6, .02), (.95, .6), (.9, 1.3), (.5, 1.8), (.62, 2.1), (.8, 2.7), (.62, 3.3), (.32, 3.6), (.42, 3.85), (.5, 4.2), (.3, 4.6), (0, 4.7)], None, seg=10)]; paint(out[0], lambda p: mix("5a40c0", "a888ff", p.z / 4.7 + .25 * math.cos(math.atan2(p.y, p.x) * 5)))
+    out = [lathe([(0, 0), (.6, .02), (.95, .6), (.9, 1.3), (.5, 1.8), (.62, 2.1), (.8, 2.7), (.62, 3.3), (.32, 3.6), (.42, 3.85), (.5, 4.2), (.3, 4.6), (0, 4.7)], None, seg=10)]; paint(out[0], lambda p: mix("7a5ce0", "b89cff", p.z / 4.7 + .25 * math.cos(math.atan2(p.y, p.x) * 5)))
     for i, (a, z, l) in enumerate(((-.9, 4.55, 1.1), (.9, 4.55, 1.3), (2.6, 4.5, .9))): c, s = math.cos(a) * .55, math.sin(a) * .55; out += [tube([(c * .2, s * .2, z), (c, s, z + l * .6), (c * 1.7, s * 1.7, z + l)], [.06, .045, .035], "c4a4ff", 5, 2), ico((c * 1.7, s * 1.7, z + l), .19, ["ffe66a", "8dffe8", "ff8ae8"][i], 1, glow=True)]
     for a, z, r in ((-1.5, 1.0, .95), (.2, 1.5, .8), (1.8, .9, .96), (3.5, 1.3, .9), (-1.2, 2.7, .8), (.9, 2.5, .76), (3.0, 2.8, .8), (-1.6, 4.1, .5)): out.append(ico((math.cos(a) * r, math.sin(a) * r, z), .13, "ffe9ff", 1))
     fertig("baum3c", out, shade=.4, winkel=65)
@@ -145,7 +145,7 @@ def heu3():                                               # Mondfähre
 def dose():
     import hof; out = [hof.kanne(seg=12)]; out.append(platte(herz(.3), .06, CREME, (0, -.5, .5), fase=.015)); fertig("kanne", out, shade=.45)
 def muenze():                                             # Käsetaler: leuchtet, Käseecke drauf
-    out = [lathe([(0, -.05), (.52, -.05), (.55, -.11), (.66, -.12), (.7, -.06), (.7, .06), (.66, .12), (.55, .11), (.52, .05), (0, .05)], "ffc21e", (0, 0, 0), (90, 0, 0), 20, True)]
+    out = [lathe([(0, -.05), (.52, -.05), (.55, -.11), (.66, -.12), (.7, -.06), (.7, .06), (.66, .12), (.55, .11), (.52, .05), (0, .05)], "ffb82a", (0, 0, 0), (90, 0, 0), 20), ring((0, 0, 0), .63, .1, "ffd23e", (90, 0, 0), 20, True)]
     for s in (-1, 1): out += [platte([(-.34, -.2), (.34, -.2), (.34, .02), (-.3, .2)], .07, "fff0a0", (0, s * .07, 0), (0, 0, 0 if s < 0 else 180), .02)] + [ico((x, s * .105, z), (r, .02, r), "f0a01e", 1) for x, z, r in ((-.1, -.05, .07), (.17, .02, .05), (.12, -.13, .04))]
     fertig("muenze", out, shade=0)
 def tor():
@@ -187,7 +187,7 @@ def wolke(i, teile):
 def wolke0(): wolke(0, [((-13, 0, 0), (6, 5, 4)), ((-5, 1, 2), (8, 6.5, 6.5)), ((4, -1, 3.2), (8, 7, 7.5)), ((12, 0, 0), (6.5, 5, 4.5)), ((0, -3, 0), (9, 5, 4))])
 def wolke1(): wolke(1, [((-7, 0, 0), (6, 5, 4.2)), ((1, 0, 2.6), (7.5, 6, 6.5)), ((9, 1, .5), (6, 5, 4.6))])
 
-def puff(): fertig("puff", [ico((0, 0, 0), .5, SCHLUESSEL, 2, wild=0)], shade=0, winkel=180)       # Rauch und Dampf
+def puff(): fertig("puff", [ico(p, s, SCHLUESSEL, 1) for p, s in (((0, 0, 0), .5), ((.38, .1, .1), .36), ((-.36, .12, -.05), .38), ((.05, -.34, .16), .34))], shade=0, winkel=180)       # Rauch und Dampf
 
 def kette(i, fels_, wiese, gipfel, form, grenze, zusatz=None):
     """Bergkette für den Horizont: 420 m breit, bis 120 m hoch, schaut nach -Y"""
