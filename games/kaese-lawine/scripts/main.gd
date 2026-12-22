@@ -796,13 +796,13 @@ func bail() -> void:
 	_end_roll("Losgelassen! Die Maus rettet %s Käse" % Economy.fmt(n))
 
 func _stack() -> void:            # der Käseberg im Tal wächst mit
-	if _pile >= 160:
+	if _pile >= 44:           # eine Lage, dahinter soll man das Dorf sehen
 		return
 	var laib := Meshes.cheese(eco.sort_def(), -1)
 	var mat := Skins.material(Profile.skin)
 	var mi: MultiMeshInstance3D = _berge.get([laib, mat])
 	if mi == null:
-		mi = Meshes.many(laib, 160)
+		mi = Meshes.many(laib, 44)
 		mi.material_override = mat
 		add_child(mi)
 		_berge[[laib, mat]] = mi
