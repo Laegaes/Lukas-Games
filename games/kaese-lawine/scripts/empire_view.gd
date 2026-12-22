@@ -482,7 +482,22 @@ func shot() -> Array:
 	return [Vector3(b.pos.x * 0.45, 9.0 + big * 0.5, b.pos.y - b.size.y * 0.5 - big * 0.7), Vector3(b.pos.x, 4.0 + big * 0.08, b.pos.y)]
 
 ## Kamera nicht in Gebäude stecken lassen
+var _kugel: PhysicsShapeQueryParameters3D
 func unblock(from: Vector3, to: Vector3) -> Vector3:
-	if not visible or from.z < 8.0: return to
-	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, LAYER))
-	return to if hit.is_empty() else (hit.position as Vector3).lerp(from, 0.08)
+	if not visible: return to
+	var raum := get_world_3d().direct_space_state
+	if from.z >= 8.0:
+		var hit := raum.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, LAYER))
+		return to if hit.is_empty() else (hit.position as Vector3).lerp(from, 0.08)
+	if _kugel == null:                         # Hütte: Kugel statt Strahl, sonst ragen Balkenköpfe ins Bild
+		_kugel = PhysicsShapeQueryParameters3D.new()
+		_kugel.shape = SphereShape3D.new()
+		_kugel.shape.radius = 0.7
+		_kugel.collision_mask = Track.SICHT
+	_kugel.transform.origin = from
+	_kugel.motion = to - from
+	var platz := from.lerp(to, raum.cast_motion(_kugel)[0])
+	if platz.distance_to(from) < 1.1:          # der Spieler steht dicht an der Wand: von schräg oben schauen statt im Hut stecken
+		if raum.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, Track.SICHT)).is_empty(): return to
+		platz = from + from.direction_to(to) * 0.7 + Vector3.UP * 1.7
+	return platz

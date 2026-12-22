@@ -95,6 +95,7 @@ class Bot:
 		mi.mesh = Tiere.robo_netz(Color(CAST[i][2]), kind, CAST[i][3])
 		mi.material_override = Meshes.inked()
 		mi.visibility_range_end = 170.0
+		mi.lod_bias = 0.25             # kleine Figuren: halbe Dreiecke ab etwa 15 m
 		mi.extra_cull_margin = 0.6
 		sk.add_child(mi)
 		mi.skeleton = NodePath("..")
@@ -585,11 +586,11 @@ func _process(dt: float) -> void:
 		if b.nah or (Engine.get_process_frames() + b.id) % 3 == 0:      # weit weg reicht jedes dritte Bild
 			b.anim(minf(b.rest, 0.1), speed)
 			b.rest = 0.0
-		var nah := _near(b, 45.0)                       # weit weg: ohne Umriss und Schatten
+		var nah := _near(b, 28.0)                       # weit weg: ohne Umriss, noch weiter ohne Schatten
 		if nah != b.nah:
 			b.nah = nah
 			b.mi.material_override = Meshes.inked() if nah else Meshes.mat()
-			b.mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if nah else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		b.mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _near(b, 42.0) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_labels(dt)
 
 func _home(b: Bot) -> void:

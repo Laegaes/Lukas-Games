@@ -25,11 +25,12 @@ func setup(stoffe: Array) -> void:
 		add_child(b)
 	for id: String in ["krume", "wolke"]:
 		var e := Effekte.leer(id, 5.0)
+		e.local_coords = true
 		e.scale_amount_min = 0.01
 		e.scale_amount_max = 0.01
 		e.explosiveness = 1.0
-		e.emitting = true
 		add_child(e)
+		e.emitting = true
 	for frei: bool in [true, false]:            # Schrift in der Welt: Der erste Treffer-Text hielt sonst das Bild an, samt Zeichnen der Buchstaben
 		var l := Label3D.new()
 		l.text = "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜabcdefghijklmnopqrstuvwxyzäöüß0123456789+-x,.!?: "

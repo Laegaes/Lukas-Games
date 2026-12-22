@@ -1505,6 +1505,7 @@ func _farm_props() -> void:
 		_cows.append(m)
 	_pile_up = Meshes.many(Meshes.cheese(eco.sort_def(), -1), 21)
 	_pile_up.material_override = Skins.material(Profile.skin)
+	_pile_up.lod_bias = 0.15
 	_pile_up.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	for i in 21:
 		_pile_up.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 0.5), track.world(3.4 + (i % 7) / 4 * 1.05, 3.0 + ((i % 7) % 4) * 1.05, 0.25 + (i / 7) * 0.5)))

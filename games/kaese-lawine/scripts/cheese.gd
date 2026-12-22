@@ -73,6 +73,7 @@ func setup(t: Track, eco: Economy, role_: String, mesh: Mesh) -> void:
 	linear_damp_mode = DAMP_MODE_REPLACE
 	linear_damp = 0.0
 	visual = MeshInstance3D.new()
+	visual.lod_bias = 2.0
 	visual.mesh = mesh
 	visual.material_override = Skins.material(Profile.skin, shiny)
 	visual.top_level = true

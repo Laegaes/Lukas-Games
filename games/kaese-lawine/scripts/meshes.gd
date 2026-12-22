@@ -160,7 +160,7 @@ static func tinted(id: String, a: Color, b := Color.WHITE, kind := "") -> ArrayM
 			var up: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 			for i in up.size(): up[i] = up[i].lerp(Vector3.UP, 0.8).normalized()
 			arr[Mesh.ARRAY_NORMAL] = up
-		_tinted[key] = _made(arr, kind)
+		_tinted[key] = _made(arr, kind, Models.mesh(id))
 	return _tinted[key]
 
 ## Auf dem Eiszapfenberg liegt Schnee auf allem, was höher als from ist und nach oben zeigt
@@ -173,19 +173,56 @@ static func snowy(id: String, from: float) -> ArrayMesh:
 			if cols[i].a > 0.9 and arr[Mesh.ARRAY_VERTEX][i].y > from:
 				cols[i] = cols[i].lerp(Color("f6fbff"), smoothstep(0.3, 0.6, arr[Mesh.ARRAY_NORMAL][i].y))
 		arr[Mesh.ARRAY_COLOR] = cols
-		_tinted["schnee " + id] = _made(arr, "")
+		_tinted["schnee " + id] = _made(arr, "", Models.mesh(id))
 	return _tinted["schnee " + id]
 
 ## Fertige Modelle zu einem Netz zusammenlegen, damit sie nur einmal gezeichnet werden. parts: [[Mesh, Transform3D], ...]
 static func fuse(parts: Array) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	for p: Array in parts: st.append_from(p[0], 0, p[1])
-	st.set_material(mat())
-	return st.commit()
-
-static func _made(arr: Array, kind: String) -> ArrayMesh:
 	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], fern(parts.map(func(p: Array) -> Array: return [p[0], (p[1] as Transform3D).basis.get_scale().x])))
+	m.surface_set_material(0, mat())
+	return m
+
+## Fernstufen fürs Zusammenlegen: Der Import hat jedes Modell schon in groben Fassungen abgelegt, hier werden sie zu denen des Sammelnetzes.
+## teile: [[Mesh, Größe], ...] in der Reihenfolge, in der ihre Ecken im Sammelnetz stehen
+static var _grob := {}
+static func fern(teile: Array) -> Dictionary:
+	var out := {}
+	for weit: float in [0.03, 0.07, 0.14, 0.28]:
+		var ix := PackedInt32Array()
+		var base := 0
+		var voll := 0
+		for t: Array in teile:
+			var key: int = t[0].get_instance_id()
+			if not _grob.has(key):
+				var d := RenderingServer.mesh_get_surface(t[0].get_rid(), 0)
+				var st: Array = [[0.0, t[0].surface_get_arrays(0)[Mesh.ARRAY_INDEX]]]
+				for l: Dictionary in d.get("lods", []):
+					var roh: PackedByteArray = l.index_data
+					var i32 := PackedInt32Array()
+					if d.vertex_count <= 65536:
+						i32.resize(roh.size() / 2)
+						for i in i32.size(): i32[i] = roh.decode_u16(i * 2)
+					else: i32 = roh.to_int32_array()
+					st.append([l.edge_length, i32])
+				_grob[key] = [st, d.vertex_count, t[0]]
+			var g: Array = _grob[key]
+			voll += g[0][0][1].size()
+			var nimm: PackedInt32Array = g[0][0][1]
+			for l: Array in g[0]:
+				if l[0] * t[1] <= weit: nimm = l[1]
+			var n := ix.size()
+			ix.append_array(nimm)
+			if base > 0: for i in range(n, ix.size()): ix[i] += base
+			base += g[1]
+		if ix.size() < voll * 0.85 and (out.is_empty() or ix.size() < out.values()[-1].size() * 0.8): out[weit] = ix
+	return out
+
+static func _made(arr: Array, kind: String, von: Mesh = null) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], fern([[von, 1.0]]) if von else {})
 	m.surface_set_material(0, mat(kind))
 	return m
 
@@ -196,7 +233,8 @@ static func cheese(sort: Dictionary, wear := 0) -> ArrayMesh:
 	var c: Color = sort.col
 	var key := "%s%s%d" % [c.to_html(), sort.rind.to_html(), wear]
 	if _laibe.has(key): return _laibe[key]
-	var arr := Teile.raw("kaese", ["laib_k", "laib", "laib_1", "laib_2"][wear + 1]).surface_get_arrays(0)
+	var roh := Teile.raw("kaese", ["laib_k", "laib", "laib_1", "laib_2"][wear + 1])
+	var arr := roh.surface_get_arrays(0)
 	var col: PackedColorArray = arr[Mesh.ARRAY_COLOR]
 	var uv := PackedVector2Array()
 	uv.resize(col.size())
@@ -217,7 +255,7 @@ static func cheese(sort: Dictionary, wear := 0) -> ArrayMesh:
 	arr[Mesh.ARRAY_TEX_UV2] = uv2
 	arr[Mesh.ARRAY_TANGENT] = null
 	var out := ArrayMesh.new()
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], fern([[roh, 1.0]]))
 	out.surface_set_material(0, mat())
 	out.set_meta("sort", sort)
 	_laibe[key] = out
