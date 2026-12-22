@@ -424,13 +424,22 @@ static func make(id: String, l: int) -> Dictionary:
 		"roboter": _roboter(k, o, l, t)
 		"tempel": _tempel(k, o, l, t)
 		"rakete": _rakete(k, o, l, t)
+	if id == "stall": _shove(k, o, Vector3(0, 0, -0.9))      # Platz für die Zunge
 	_ground(k, sz, o.boxes)
 	o.mesh = k.done()
 	return o
 
+## Alles bisher Gebaute verrücken
+static func _shove(k: Kit, o: Dictionary, by: Vector3) -> void:
+	k.v = Transform3D(Basis.IDENTITY, by) * k.v
+	for b: Array in o.boxes:
+		b[0] += by.x
+		b[1] += by.z
+	for d: Dictionary in o.moves + o.smoke + o.signs: d.pos += by
+
 ## Pflaster im Schachbrett. Rund um alles, was darauf steht, wird es weich dunkler
 static func _ground(k: Kit, sz: Vector2, boxes: Array) -> void:
-	k.b(0, 0, 0, sz.x, 0.13, sz.y, Color("b7a684"))
+	k.b(0, -0.9, 0, sz.x, 1.03, sz.y, Color("b7a684"))      # reicht in den Boden, falls es vorn schon bergab geht
 	var nx := maxi(roundi((sz.x - 0.8) / 3.0), 1)
 	var nz := maxi(roundi((sz.y - 0.8) / 3.0), 1)
 	var dx := (sz.x - 0.8) / nx * 0.5
@@ -521,7 +530,7 @@ static func _stall(k: Kit, o: Dictionary, l: int, t: int) -> void:
 	z += 1.2                                 # Kopf vor das Dach
 	k.b(0, 0, z - 0.9, 3.4 * q, 2.9 * q, 0.4, DARK)
 	k.at("kuhkopf", 0, y, z + 0.3, Vector3.ONE * q, 0.0, GOLD if t >= 4 else Color("efdcae"))
-	k.at("zunge", 0, 0, z, Vector3(q, 1, 1))
+	k.at("zunge", 0, 0, z, Vector3(q, 1, (8.8 - z) / 4.9))
 	for sx: float in [-1.0, 1.0]: k.win(Vector3(sx * w * 0.4, 1.7, -1.2 + d * 0.5), 0.0, 1.0, 1.4, LIT, false, RED)
 	k.side_wins(w * 0.5, 1.6, -1.2, 4, 1 + int(h > 7.0), d * 0.22, 3.0, 1.0, 1.4, RED)
 	o.boxes.append([0, -1.2, w, d, h])
@@ -543,7 +552,7 @@ static func _stall(k: Kit, o: Dictionary, l: int, t: int) -> void:
 	if t >= 3:
 		for sx: float in [-1.0, 1.0]:
 			var tx := sx * (w * 0.5 - 0.3)
-			var tz := -1.6 - d * 0.35
+			var tz := -1.15 - d * 0.35
 			k.cy(tx, 0, tz, 2.1, 2.0, h + 4.0, CREAM)
 			k.at("kegeldach", tx, h + 4.0, tz, Vector3(2.7, 3.6, 2.7), 0.0, RED)
 			k.flag(tx, h + 7.2, tz, 2.2, CHEESE)
@@ -563,7 +572,7 @@ static func _molkerei(k: Kit, o: Dictionary, l: int, t: int) -> void:
 	k.door(1.5, 0.1, 4.75, 2.0, 2.3, BLUE)
 	o.boxes.append([1.5, 0.5, 12, 8.5, h])
 	var cols := [BLUE, RED, GREEN, Color("8e5ad0"), Color("f08a2a")]
-	var pos := [Vector2(-7.6, -1.6), Vector2(9.0, -5.0), Vector2(-3.2, -5.7), Vector2(3.6, -5.7), Vector2(-9.0, -6.0)]
+	var pos := [Vector2(-7.6, -1.6), Vector2(8.85, -5.0), Vector2(-3.2, -5.7), Vector2(3.6, -5.7), Vector2(-9.0, -6.0)]
 	var bh := 9.0 + l * 0.9
 	for i in 1 + t:                          # Flaschen-Silos
 		var r := 2.0 if i else 2.6
@@ -597,7 +606,7 @@ static func _molkerei(k: Kit, o: Dictionary, l: int, t: int) -> void:
 		o.smoke.append({"pos": Vector3(1.0, h + 2.0, -2.0), "col": Color("ffffff"), "size": 0.45, "up": 7.0, "rate": 5.0, "fall": true})
 	if t >= 4:
 		k.crown(-7.6, bh, -1.6, 1.9)
-		k.hedge(10.6, 7.6)
+		k.hedge(10.1, 7.1)
 
 # --- 3 Windrad: Mühle mit Oma Resis Pustebacken, Flügel aus Käseecken ----------
 static func _blades(n: int, r: float) -> Kit:
@@ -626,7 +635,7 @@ static func _windrad(k: Kit, o: Dictionary, l: int, t: int) -> void:
 	if t >= 1:                               # kleine Kinder-Windräder
 		var at := []
 		for i in mini(t * 2, 6):
-			var p := Vector3([-5.4, 5.4][i % 2], 4.5 + (i % 3), [4.6, -5.0, 0.0][i / 2])
+			var p := Vector3([-5.1, 5.1][i % 2], 4.5 + (i % 3), [4.6, -5.0, 0.0][i / 2])
 			k.cy(p.x, 0, p.z, 0.4, 0.22, p.y, WHITE, Vector3.ZERO, 10)
 			k.s(p.x, p.y, p.z, 0.42, RED)
 			at.append(p + Vector3(0, 0, 0.5))
@@ -668,14 +677,14 @@ static func _fahrschule(k: Kit, o: Dictionary, l: int, t: int) -> void:
 		_sign(k, o, "KI-FAHRSCHULE", 0, h + 5.0, 0.3, 1.1, Color("9ff4ff"), Color("182238"), Color(0.2, 0.9, 1.0, 0.5))
 		for sx: float in [-3.0, 3.0]: k.b(sx, h + 0.5, 0, 0.25, 3.8, 0.25, STEEL)
 	if t >= 2:                                                               # Looping
-		k.ring(-10.0, 4.6, -6.6, 4.0, 0.36, Color("ff5a7a"), Vector3(90, 0, 0))
-		k.b(-10.0, 0, -6.6, 3.5, 0.9, 1.6, STEEL)
+		k.ring(-8.6, 4.6, -6.6, 4.0, 0.36, Color("ff5a7a"), Vector3(90, 0, 0))
+		k.b(-8.6, 0, -6.6, 3.5, 0.9, 1.6, STEEL)
 		var lp := []
-		for i in 25: lp.append(Vector3(-10.0 + sin(i * TAU / 24) * 3.3, 4.6 - cos(i * TAU / 24) * 3.3, -6.6))
+		for i in 25: lp.append(Vector3(-8.6 + sin(i * TAU / 24) * 3.3, 4.6 - cos(i * TAU / 24) * 3.3, -6.6))
 		var ball := Kit.new()
 		ball.wheel(0, 0, 0, 0.8, 0.7, Vector3(90, 0, 0))
 		_path(o, ball, lp, 1 + t / 2, 9.0)
-		o.boxes.append([-10.0, -6.6, 3.5, 1.6, 6])
+		o.boxes.append([-8.6, -6.6, 3.5, 1.6, 6])
 	if t >= 3:                                                               # Tower
 		var th := 9.0 + l * 0.5
 		k.cy(10.6, 0, -6.4, 1.5, 1.1, th, WHITE)
@@ -722,7 +731,7 @@ static func _keller(k: Kit, o: Dictionary, l: int, t: int) -> void:
 		for sx: float in [-1.0, 1.0]: k.wheel(sx * 11.0, 11.8, -8.8, 1.5, 0.8, Vector3(90, 0, 0), GOLD, CHEESE)
 		k.crown(0, ny + 5.4 * q, 1.4, 1.1)
 
-# --- 6 Seilbahn: ab Stufe 5 geht das Seil quer über die Dächer zur Bergstation -----
+# --- 6 Seilbahn: ab Stufe 5 geht das Seil über die Dächer zur Bergstation, die an Käseballons hängt (so passt sie überallhin) -----
 static func _seilbahn(k: Kit, o: Dictionary, l: int, t: int) -> void:
 	var h := 5.0 + l * 0.35
 	var green := Color("3f9a78")
@@ -741,7 +750,7 @@ static func _seilbahn(k: Kit, o: Dictionary, l: int, t: int) -> void:
 	var e := Vector3(0, 12.0 + l, -11.0)
 	if big:
 		a = Vector3(0, 24.0 + l, -5.0)
-		e = Vector3(-80.0, 19.0, -5.0)                                       # zur Bergstation am Hang
+		e = Vector3(0, a.y - 1.5, -36.0)
 		for sx: float in [-1.0, 1.0]:                                          # Turm
 			for sz: float in [-1.0, 1.0]:
 				k.pipe([Vector3(sx * 3.4, 0, a.z + sz * 3.4), Vector3(sx * 1.9, a.y, a.z + sz * 1.9)], 0.45, [RED if t < 4 else GOLD])
@@ -751,11 +760,16 @@ static func _seilbahn(k: Kit, o: Dictionary, l: int, t: int) -> void:
 			k.b(0, 3.0 + i * a.y * 0.18, a.z, ww, 0.4, ww, WHITE)
 		k.b(0, a.y - 0.8, a.z, 7.0, 0.8, 6.0, STEEL.darkened(0.2))
 		k.roof(0, a.y + 2.6, a.z, 9.0, 2.8, 7.5, green, 0.0, true)
-		k.b(e.x - 4.0, 0, e.z, 9.0, 20.5, 9.0, STONE)                          # Bergstation
-		k.b(e.x + 0.2, 16.5, e.z, 1.0, 3.6, 5.5, DARK)
-		k.roof(e.x - 4.0, 20.5, e.z, 11.0, 4.0, 11.0, RED, 0.0, true)
-		k.wins(e.x - 4.0, 13.0, e.z + 4.5, 3, 2, 2.6, 2.8, 1.4, 1.5)
-		k.flag(e.x - 4.0, 24.0, e.z, 4.0, CHEESE)
+		k.b(0, e.y - 3.4, e.z - 2.6, 8.0, 0.5, 9.0, WOOD)                       # Bergstation, schwebt
+		k.b(0, e.y - 2.9, e.z - 4.2, 6.0, 3.8, 4.6, CREAM)
+		k.door(0, e.y - 2.9, e.z - 1.9, 1.6, 2.2)
+		k.roof(0, e.y + 0.9, e.z - 4.2, 7.6, 2.4, 6.2, RED, 0.0, true)
+		k.flag(0, e.y + 3.2, e.z - 1.6, 2.0, CHEESE)
+		for i in 4:
+			var bp := Vector3([-5.0, 5.0, -4.6, 4.6][i], e.y + 6.4 + (i % 3) * 0.9, e.z - [0.4, 0.8, 6.4, 6.0][i])
+			k.s(bp.x, bp.y, bp.z, 2.5, [CHEESE, RED, CREAM, CHEESE][i], Vector3(1, 1.1, 1), 16)
+			for j in 3: k.s(bp.x + signf(bp.x) * [1.7, 0.6, 1.9][j], bp.y + [1.2, 0.2, -0.9][j], bp.z + [1.2, 2.4, 1.2][j], 0.5, HOLE, Vector3.ONE, 8)
+			k.pipe([bp - Vector3(0, 2.6, 0), Vector3(signf(bp.x) * 3.7, e.y - 3.0, e.z - 2.6 + (3.8 if i < 2 else -3.8))], 0.07, [DARK], 6)
 		o.boxes.append([0, a.z, 7.0, 7.0, 9])
 	else:
 		for sx: float in [-1.0, 1.0]: k.pipe([Vector3(sx * 2.2, 0, -11), Vector3(sx * 1.2, e.y, -11)], 0.4, [RED])
@@ -763,8 +777,8 @@ static func _seilbahn(k: Kit, o: Dictionary, l: int, t: int) -> void:
 		k.b(0, h + 2, 1.5, 0.6, 3.2, 0.6, STEEL)
 		k.b(0, a.y - 0.2, 1.5, 4.0, 0.4, 0.6, STEEL)
 		o.boxes.append([0, -11, 5, 1.6, 6])
-	var side := Vector3(0, 0, 1.6) if big else Vector3(1.6, 0, 0)
-	var sag := 4.0 if big else 1.0
+	var side := Vector3(1.6, 0, 0)
+	var sag := 2.5 if big else 1.0
 	var pts := []
 	for i in 13: pts.append(a.lerp(e, i / 12.0) + side - Vector3(0, sin(i / 12.0 * PI) * sag, 0))
 	for i in 13: pts.append(e.lerp(a, i / 12.0) - side - Vector3(0, sin(i / 12.0 * PI) * sag, 0))
@@ -775,7 +789,7 @@ static func _seilbahn(k: Kit, o: Dictionary, l: int, t: int) -> void:
 	for sx: float in [-0.4, 0.4]:
 		g.s(sx, -1.35, signf(sx) * 0.4, 0.34, Color("8d8894"), Vector3.ONE, 8)
 		for ex: float in [-0.2, 0.2]: g.s(sx + ex, -1.05, signf(sx) * 0.4, 0.2, PINK, Vector3(1, 1, 0.4), 6)
-	_path(o, g, pts, 2 + l if big else l, 5.0 if big else 2.5, {"swing": true})
+	_path(o, g, pts, 1 + l / 2 if big else l, 5.0 if big else 2.5, {"swing": true})
 	var wh := Kit.new()
 	wh.at("seilrad", 0, 0, 0)
 	_move(o, wh, "spin", a + Vector3(0, 0.1, 0), {"axis": Vector3.UP, "speed": 2.0})
@@ -816,7 +830,7 @@ static func _fabrik(k: Kit, o: Dictionary, l: int, t: int) -> void:
 		_move(o, _gear(r, int(r * 5.0), [CHEESE, STEEL, RED, Color("7cc4ec")][i]), "spin", p, {"axis": Vector3.BACK, "speed": 2.2 / r * (1 if i % 2 else -1)})
 	k.at("maultor", 3.5, 0, 5.0)                                              # das Tor schluckt Milch und spuckt Käse
 	var a := Vector3(3.5, 1.0, 5.0)
-	var e := Vector3(3.5, 1.0, 11.3)
+	var e := Vector3(3.5, 1.0, 11.1)
 	_belt(k, a, e, 2.0)
 	o.boxes.append([3.5, 8.2, 2.4, 6.0, 1.2])
 	var laib := Kit.new()
@@ -843,7 +857,7 @@ static func _fabrik(k: Kit, o: Dictionary, l: int, t: int) -> void:
 		k.b(-6, h + 5.5, -2.0, 8.6, 0.6, 8.6, CREAM)
 	if t >= 4:
 		k.ring(5.0, h + 7.6, -2.0, 5.4, 0.22, GOLD, Vector3(70, 0, 20))
-		k.hedge(13.4, 11.4)
+		k.hedge(13.0, 11.0)
 
 # --- 8 Börse: Säulen, Glastürme mit Käsedach, Kurspfeil, Laufband --------------------
 static func _boerse(k: Kit, o: Dictionary, l: int, t: int) -> void:
@@ -886,7 +900,7 @@ static func _boerse(k: Kit, o: Dictionary, l: int, t: int) -> void:
 	o.signs.append({"text": "GOUDA +12 %   CAMEMBERT LÄUFT DAVON   EMMENTALER: LÖCHER IN DER BILANZ   RACLETTE HEISS   FETA BRÖCKELT   ", "pos": Vector3(0, 7.5, 6.48), "h": 0.72, "col": Color("8dff9a"), "scroll": 34})
 	if t >= 1:                                                                # goldene Börsenkuh
 		k.b(-8.6, 0, 10.0, 3.4, 1.3, 3.0, STONE)
-		k.at("boersenkuh", -8.6, 1.3, 9.9, Vector3.ONE * 1.15, 40.0)
+		k.at("boersenkuh", -8.6, 1.3, 9.5, Vector3.ONE * 1.15, 40.0)
 		o.boxes.append([-8.6, 10.0, 3.4, 3.0, 3])
 	if t >= 2:
 		for sx: float in [-1.0, 1.0]: k.flag(sx * 9.4, 7.8, 5.4, 4.0, Color(0.25, 0.9, 0.4))
@@ -932,7 +946,7 @@ static func _wellness(k: Kit, o: Dictionary, l: int, t: int) -> void:
 	for i in mini(3 + t * 2, 11):                                             # Schirme
 		var x := -25.5 + i * 4.6
 		if absf(x) < 2.2: continue
-		k.at("schirm", x, 0.1, 9.8, Vector3.ONE, i * 23.0, [RED, CHEESE, BLUE][i % 3])
+		k.at("schirm", x, 0.1, 9.4, Vector3.ONE, i * 23.0, [RED, CHEESE, BLUE][i % 3])
 	if t >= 1: _sign(k, o, "MUH-SPA", 0.4, 7.0, -8.6, 2.0, Color("ffffff"), Color("a8386a"), LIT)
 	if t >= 1:
 		for sx: float in [-1.0, 1.0]: k.b(0.4 + sx * 3.8, 0, -8.9, 0.3, 6.0, 0.3, WHITE)
@@ -960,23 +974,21 @@ static func _wellness(k: Kit, o: Dictionary, l: int, t: int) -> void:
 		o.boxes.append([14.0, 6.6, 5, 5, 3])
 	if t >= 4:
 		k.ring(bx, 3.1 * q, bz, 4.05 * q, 0.25, GOLD)
-		k.hedge(27.4, 10.4)
+		k.hedge(27.0, 10.0)
 
-# --- 10 Bahnhof: Gleise, Glasdach, Uhrturm, der Zug fährt ab Stufe 5 ums Imperium --
-static func loop() -> Array:                # Gleis in Weltkoordinaten (x, z)
-	var r := 9.0
-	var pts := [Vector2(-10, 71)]
-	for c: Array in [[Vector2(78 - r, 71 + r), -90.0], [Vector2(78 - r, 157 - r), 0.0], [Vector2(-78 + r, 157 - r), 90.0], [Vector2(-78 + r, 71 + r), 180.0]]:
-		for i in 7: pts.append(c[0] + Vector2.from_angle(deg_to_rad(c[1] + i * 15.0)) * r)
+# --- 10 Bahnhof: Gleise, Glasdach, Uhrturm, der Zug fährt ab Stufe 5 rund um den Bahnhof --
+static func _loop() -> Array:               # Gleis rundherum, bleibt auf dem Grundstück
+	var pts := [Vector3(10, 0.35, 8.3)]
+	for c: Array in [[-22.0, 2.3, 90.0], [-22.0, -2.3, 180.0], [22.0, -2.3, 270.0], [22.0, 2.3, 0.0]]:
+		for i in 7:
+			var p := Vector2(c[0], c[1]) + Vector2.from_angle(deg_to_rad(c[2] + i * 15.0)) * 6.0
+			pts.append(Vector3(p.x, 0.35, p.y))
 	pts.append(pts[0])
 	return pts
 
 static func _bahnhof(k: Kit, o: Dictionary, l: int, t: int) -> void:
 	var big := t >= 2
-	var pts := [Vector3(34, 0.35, 9), Vector3(-31, 0.35, 9)]
-	if big:
-		var c: Vector2 = Empire.LIST.bahnhof.pos
-		pts = loop().map(func(p: Vector2) -> Vector3: return Vector3(c.x - p.x, 0.35, c.y - p.y))
+	var pts := _loop() if big else [Vector3(26.5, 0.35, 8.3), Vector3(-26.5, 0.35, 8.3)]
 	for i in pts.size() - 1:                                                  # Schienen
 		var dv: Vector3 = pts[i + 1] - pts[i]
 		var tr := Transform3D(Basis.looking_at(dv), (pts[i] + pts[i + 1]) * 0.5)
@@ -985,24 +997,24 @@ static func _bahnhof(k: Kit, o: Dictionary, l: int, t: int) -> void:
 		var ns := maxi(int(dv.length() / 1.6), 1)
 		for j in ns: k.add(prim("box"), tr * Transform3D(Basis.from_scale(Vector3(2.3, 0.12, 0.4)), Vector3(0, -0.22, (j - ns * 0.5 + 0.5) * dv.length() / ns)), WOOD)
 	if not big:
-		for x: float in [32.0, -28.8]:                                          # Tunnelkäse
-			k.wheel(x, 0.3, 9.0, 3.7, 4.6, Vector3(0, 0, 90))
-			k.cy(x, 0.9, 9.0, 1.9, 1.9, 5.2, DARK, Vector3(0, 0, 90))
+		for x: float in [26.8, -26.8]:                                          # Tunnelkäse, hochkant
+			k.part("laib_dick", Meshes.xf(Vector3(x, 0.8, 8.3), Vector3(0, 0, 90), Vector3(4.2, 4.6 / 1.4, 1.65)), RIND, CHEESE, HOLE)
+			k.add(prim("cyl", 1, 1, 20), Meshes.xf(Vector3(x, 0.8, 8.3), Vector3(0, 0, 90), Vector3(3.6, 4.9, 1.35)), DARK)
 	var hw := 22.0 + l * 1.6                                                  # Halle
 	var h := 6.0 + l * 0.35
-	k.b(0, 0, -3.0, hw, h, 9.0, Color("d8926a"))
-	k.b(0, 0, -3.0, hw + 0.4, 1.1, 9.4, STONE)
-	k.b(0, h - 0.4, -3.0, hw + 0.6, 0.7, 9.6, CREAM)
+	k.b(0, 0, -2.5, hw, h, 8.0, Color("d8926a"))
+	k.b(0, 0, -2.5, hw + 0.4, 1.1, 8.4, STONE)
+	k.b(0, h - 0.4, -2.5, hw + 0.6, 0.7, 8.6, CREAM)
 	k.wins(0, 1.9, 1.5, int(hw / 3.2), 1, 3.0, 2, 1.4, 2.0, false, Color("3f7a8c"))
 	k.door(0, 0.7, 1.6, 2.6, 2.9, Color("3f7a8c"))
-	k.add(prim("cyl", 1, 1, 28), Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(3.2 + l * 0.12, hw * 0.98, 4.6)), Vector3(0, h, -3.0)), Color("5a8a9c"))
-	for i in int(hw / 3.0) + 1: k.add(prim("cyl", 1, 1, 28), Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(3.35 + l * 0.12, 0.45, 4.75)), Vector3(-hw * 0.5 + i * 3.0 + 0.3, h, -3.0)), CHEESE)
-	o.boxes.append([0, -3, hw, 9, h])
-	var pw := minf(hw + 8, 56)
-	k.b(0, 0, 4.6, pw, 0.75, 4.6, Color("cfc3ae"))                              # Bahnsteig
-	k.b(0, 0.7, 6.7, pw, 0.08, 0.3, WHITE)
-	for i in 3: k.b(0, i * 0.25, 7.5 - i * 0.3, 4.0, 0.25, 0.4, STONE)
-	o.boxes.append([0, 4.6, pw, 4.6, 0.8])
+	k.add(prim("cyl", 1, 1, 28), Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(3.2 + l * 0.12, hw * 0.98, 4.1)), Vector3(0, h, -2.5)), Color("5a8a9c"))
+	for i in int(hw / 3.0) + 1: k.add(prim("cyl", 1, 1, 28), Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(3.35 + l * 0.12, 0.45, 4.25)), Vector3(-hw * 0.5 + i * 3.0 + 0.3, h, -2.5)), CHEESE)
+	o.boxes.append([0, -2.5, hw, 8, h])
+	var pw := minf(hw + 8, 46)
+	k.b(0, 0, 4.3, pw, 0.75, 4.2, Color("cfc3ae"))                              # Bahnsteig
+	k.b(0, 0.7, 6.2, pw, 0.08, 0.3, WHITE)
+	for i in 3: k.b(0, i * 0.25, 6.95 - i * 0.3, 4.0, 0.25, 0.4, STONE)
+	o.boxes.append([0, 4.3, pw, 4.2, 0.8])
 	for i in 2 + l:                                                           # Kisten und Laibe
 		var x := (i - (1.0 + l) * 0.5) * 4.1
 		if absf(x) < 2.2: continue
@@ -1034,9 +1046,9 @@ static func _bahnhof(k: Kit, o: Dictionary, l: int, t: int) -> void:
 		k.wins(-tx, 3.0, 1.4, 1, 3, 1, 3.2, 1.4, 1.8, true)
 		o.boxes.append([-tx, -1, 4.6, 4.6, 9])
 		for sx: float in [-1.0, 1.0]:
-			for sz: float in [-1.0, 1.0]: k.cy(26.5 + sx * 1.2, 0, -5.0 + sz * 1.2, 0.16, 0.16, 5.0, WOOD, Vector3.ZERO, 6)
-		k.wheel(26.5, 6.4, -5.0, 2.2, 2.8)
-		k.at("kegeldach", 26.5, 7.7, -5.0, Vector3(2.6, 1.8, 2.6), 0.0, RED)
+			for sz: float in [-1.0, 1.0]: k.cy(24.0 + sx * 1.2, 0, -3.0 + sz * 1.2, 0.16, 0.16, 5.0, WOOD, Vector3.ZERO, 6)
+		k.wheel(24.0, 6.4, -3.0, 2.2, 2.8)
+		k.at("kegeldach", 24.0, 7.7, -3.0, Vector3(2.6, 1.8, 2.6), 0.0, RED)
 	if t >= 4: k.wheel(tx, th + 8.6, -1.0, 1.4, 0.7, Vector3(90, 0, 0), GOLD, CHEESE)
 
 # --- 11 Labor: Riesenkolben, Kuppel, kreisende Käseatome, Lochportal --------------
@@ -1087,7 +1099,7 @@ static func _labor(k: Kit, o: Dictionary, l: int, t: int) -> void:
 			k.s(sx, 4.5, 8.8, 0.75, Color(0.5, 0.9, 1.0, 0.5))
 	if t >= 4:
 		k.crown(0, top + 0.2, zc, 2.4)
-		k.hedge(11.4, 11.4)
+		k.hedge(11.0, 11.0)
 
 # --- 12 Roboterwerk: die Fabrik ist selbst ein Riesenroboter und rührt im Topf -----
 static func _roboter(k: Kit, o: Dictionary, l: int, t: int) -> void:
@@ -1282,43 +1294,9 @@ static func _rakete(k: Kit, o: Dictionary, l: int, t: int) -> void:
 	if t >= 4:
 		for i in 10:
 			if i != 5: k.flag(-22.5 + i * 4.9, 0, 22.0, 4.5, [RED, CHEESE, BLUE][i % 3])
-		k.hedge(24.4, 22.4)
+		k.hedge(24.0, 22.0)
 
 # --- Drumherum ---------------------------------------------------------------------
-static func plot(id: String, sketch: bool) -> ArrayMesh:       # abgesteckter Bauplatz
-	var k := Kit.new()
-	var sz: Vector2 = Empire.LIST[id].size
-	var hx := sz.x * 0.5
-	var hz := sz.y * 0.5
-	if not sketch:
-		k.b(0, 0, 0, sz.x, 0.07, sz.y, Color("c9a873"))
-		for i in 9: k.cy(sin(i * 5.1) * hx * 0.8, 0.0, cos(i * 3.7) * hz * 0.75, 1.3 + i % 3, 1.2 + i % 3, 0.1 + i * 0.004, Color("b8935c"), Vector3.ZERO, 9)
-	var corner := [Vector2(-hx, -hz), Vector2(hx, -hz), Vector2(hx, hz), Vector2(-hx, hz)]
-	for i in 4:
-		var a: Vector2 = corner[i]
-		var e: Vector2 = corner[(i + 1) % 4]
-		var n := int(a.distance_to(e) / 4.0)
-		for j in n:
-			var p := a.lerp(e, float(j) / n)
-			k.b(p.x, 0, p.y, 0.25, 1.3, 0.25, WHITE if j % 2 or sketch else RED)
-		if sketch or i == 2: continue
-		var m := int(a.distance_to(e) / 1.6)
-		for j in m:                                            # Absperrband
-			var p := a.lerp(e, (j + 0.5) / m)
-			var along := a.distance_to(e) / m
-			k.b(p.x, 1.0, p.y, along if i % 2 == 0 else 0.06, 0.2, 0.06 if i % 2 == 0 else along, RED if j % 2 else WHITE)
-	if not sketch:                                             # Bretterstapel, Sandhaufen, Schubkarre
-		for i in 6: k.b(-hx * 0.5, 0.1 + i * 0.22, -1.0, 4.0, 0.18, 1.6 - (i % 2) * 0.3, WOOD.lightened(0.1 * (i % 3)))
-		k.cy(hx * 0.45, 0, -1.5, 2.3, 0.2, 1.7, Color("f0d890"), Vector3.ZERO, 12)
-		k.b(hx * 0.45 + 0.6, 1.4, -0.6, 0.12, 1.9, 0.12, WOOD, Vector3(20, 0, 15))
-		for i in 3: k.at("huetchen", -hx * 0.7 + i * 1.1, 0.07, hz * 0.5, Vector3.ONE, i * 40.0)
-		k.at("kiste", -hx * 0.1, 0.07, 1.0, Vector3.ONE * 1.1, 20.0, RED)
-		k.at("fass", hx * 0.75, 0.07, 1.2)
-		k.b(hx * 0.1, 0.6, -2.5, 1.2, 0.6, 1.6, GREEN)
-		k.cy(hx * 0.1, 0.4, -1.4, 0.4, 0.4, 0.2, DARK, Vector3(0, 0, 90), 10)
-	k.at("bautafel", 0, 0, hz - 0.6, Vector3.ONE, 0.0, Color("fff2d4") if not sketch else Color("a4aec4"), RED if not sketch else STEEL)
-	return k.done()
-
 static func lamp() -> ArrayMesh:
 	var k := Kit.new()
 	k.coarse = true
