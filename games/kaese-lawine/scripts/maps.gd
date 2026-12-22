@@ -26,3 +26,31 @@ static func col(k: String) -> Color:
 
 static func open(i: int) -> bool:
 	return Farm.sold >= LIST[i].need
+
+## Tagesstimmung einer Fahrt: [Himmel oben, Horizont, Stärke, Sonne, Helligkeit, Nebel-Faktor, Sonnenhöhe]
+const MOODS := [
+	[],
+	["6a86d8", "ffc8a8", 0.55, "ffd0b0", 0.9, 1.3, -30.0],     # Morgenrot
+	["4a4a98", "ff9a5c", 0.65, "ffb878", 0.95, 1.1, -26.0],    # Abendrot
+	["8898a8", "c4ccd2", 0.75, "e8ecf4", 0.75, 2.2, -60.0],    # Nebelsuppe
+	["1f6ad0", "a8e0ff", 0.6, "fff6e0", 1.08, 0.6, -55.0],     # Kaiserwetter
+]
+
+## Licht und Himmel. n = Nummer der Stimmung (0 = normal), nachts wird alles dunkel
+static func sky(n: int, night: bool) -> Dictionary:
+	var c := m()
+	if night:
+		return {"top": Color("04060f"), "hor": Color("141c3c"), "fog": Color("0a0f22"), "fogd": maxf(c.fogd, 0.003) * 1.6, "sun": Color("8aa4ff"), "sunE": 0.10, "amb": Color("5a6cc0"), "ambE": 0.2, "tilt": -48.0, "night": 1.0}
+	var d := {"top": col("top"), "hor": col("hor"), "fog": col("fog"), "fogd": c.fogd, "sun": col("sun"), "sunE": c.sunE, "amb": col("amb"), "ambE": c.ambE, "tilt": -48.0, "night": 0.0}
+	var o: Array = MOODS[n % MOODS.size()]
+	if o.is_empty() or cur == 3:                   # auf dem Mond gibt es kein Wetter
+		return d
+	var k: float = o[2] * (0.45 if cur == 2 else 1.0)
+	d.top = d.top.lerp(Color(o[0]), k)
+	d.hor = d.hor.lerp(Color(o[1]), k)
+	d.fog = d.fog.lerp(Color(o[1]), k)
+	d.sun = d.sun.lerp(Color(o[3]), k)
+	d.sunE *= o[4]
+	d.fogd = minf(d.fogd * o[5], 0.0075)
+	d.tilt = o[6]
+	return d

@@ -17,6 +17,7 @@ godot --headless --path . --import
 godot --headless --fixed-fps 60 --path . --script res://tests/test_runner.gd   # Bot spielt eine ganze Runde
 godot --headless --fixed-fps 60 --path . --script res://tests/test_welt.gd     # Figuren, Schrank, Speichern, Geheimnisse
 godot --headless --fixed-fps 60 --path . --script res://tests/test_neu.gd      # Roulette, Käsomat, Aufträge, Berge, Mitspieler
+godot --headless --fixed-fps 60 --path . --script res://tests/test_strecke.gd  # Strecken-Baukasten und alle Fahrt-Arten
 python3 tools/make_audio.py                                                   # Musik und Stimmen neu erzeugen
 python3 tools/build_single.py                                                  # -> dist/kaese-lawine.html
 ```
