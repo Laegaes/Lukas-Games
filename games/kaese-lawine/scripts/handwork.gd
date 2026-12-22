@@ -70,7 +70,7 @@ var _ring_text: Label3D
 
 # --- Plätze: alles steht, wo der Spieler es hingestellt hat ---------------------
 
-const COW := Basis(Vector3.UP, 1.9)          # so steht die Melkkuh im Unterstand
+const COW := Basis(Vector3.UP, 1.4)          # so steht die Melkkuh im Unterstand, Stall ungedreht wie in Hofdinge.bild()
 const START := Vector2(-0.6, 1.5)            # im Maß der Rampe: hier wartet der Laib auf die Fahrt
 const PILE := Vector2(0.0, -2.1)             # und hier liegt das Lager
 static var _lay := {}                        # Name -> Lage auf Höhe 0
@@ -403,8 +403,8 @@ func setup(main: Node3D) -> void:
 	_heap.lod_bias = 0.15
 	for i in 21:
 		var a := i % 7 * TAU / 6.0 + (i / 7) * 0.5
-		var d := 0.0 if i % 7 == 6 else 0.6
-		_heap.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 0.31), Vector3(cos(a) * d, 0.3 + (i / 7) * 0.32, sin(a) * d)))
+		var d := 0.0 if i % 7 == 6 else 0.585
+		_heap.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 0.29), Vector3(cos(a) * d, 0.24 + (i / 7) * 0.3, sin(a) * d)))
 	_basket.add_child(_heap)
 	_drops = CPUParticles3D.new()
 	var dm := SphereMesh.new()
@@ -476,12 +476,12 @@ static func _longer(d: float) -> ArrayMesh:
 
 ## Tragekorb: Weidengeflecht aus Ringen und Stäben
 static func _wicker() -> Array:
-	var out := [[Meshes.cyl(0.62, 0.62, 0.08, 14), Meshes.at(0, 0.04, 0), Color("8a5a30")]]
-	for i in 5: out.append([Meshes.torus(0.6 + i * 0.075, 0.71 + i * 0.075), Meshes.at(0, 0.1 + i * 0.105, 0), Color("c98d4e") if i % 2 else Color("b0763c")])
-	out.append([Meshes.torus(0.92, 1.08), Meshes.at(0, 0.62, 0), Color("8a5a30")])
-	for i in 12:
-		var a := i * TAU / 12.0
-		out.append([Meshes.cyl(0.035, 0.035, 0.6, 5), Transform3D(Basis(Vector3.UP, -a) * Basis(Vector3.BACK, -0.5), Vector3(cos(a) * 0.82, 0.33, sin(a) * 0.82)), Color("9a6634")])
+	var out := [[Meshes.cyl(0.9, 0.9, 0.08, 14), Meshes.at(0, 0.04, 0), Color("8a5a30")]]
+	for i in 5: out.append([Meshes.torus(0.89 + i * 0.03, 1.0 + i * 0.03), Meshes.at(0, 0.09 + i * 0.1, 0), Color("c98d4e") if i % 2 else Color("b0763c")])
+	out.append([Meshes.torus(1.0, 1.16), Meshes.at(0, 0.6, 0), Color("8a5a30")])
+	for i in 14:
+		var a := i * TAU / 14.0
+		out.append([Meshes.cyl(0.04, 0.04, 0.56, 5), Transform3D(Basis(Vector3.UP, -a) * Basis(Vector3.BACK, -0.24), Vector3(cos(a) * 1.02, 0.32, sin(a) * 1.02)), Color("9a6634")])
 	return out
 
 func _part(parts: Array, to: Node3D = self) -> MeshInstance3D:
@@ -618,7 +618,7 @@ func _process(dt: float) -> void:
 		_heap.multimesh.visible_instance_count = mini(int(Farm.hands), 21)
 		_basket.position = Vector3(sin(_t * 5.0) * 0.03 * minf(hero.speed * 0.4 + 0.3, 1.4), hero.top - 0.02, 0)
 		_basket.rotation.z = sin(_t * 5.0 + 0.6) * 0.03
-		_basket.scale = Vector3.ONE * clampf(0.8 + 0.09 * log(Farm.hands / 6.0), 0.8, 1.35)
+		_basket.scale = Vector3.ONE * clampf(0.7 + 0.08 * log(Farm.hands / 6.0), 0.7, 1.2)
 	for i in _load.size():
 		_load[i].position.y = hero.top + 0.2 + i * 0.36
 		_load[i].position.x = sin(_t * 5.0 + i * 0.6) * 0.025 * (i + 1) * minf(hero.speed * 0.4 + 0.3, 1.4)
