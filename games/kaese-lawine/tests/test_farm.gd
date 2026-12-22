@@ -32,7 +32,17 @@ func ride_on(id: String) -> void:
 func run() -> bool:
 	Farm.reset()
 	for id: String in Farm.LIST:
-		ok(Farm.effect(id) != "" and Farm.LIST[id].tab in Farm.TABS and not Farm.buy(id), "%s: %s" % [Farm.LIST[id].name, Farm.effect(id)])
+		if id in Farm.AUTO:                        # Maschinen gibt es erst mit Bauhammer, und manche brauchen eine andere davor
+			Farm.bank = 1e30
+			if Farm.buy(id): ok(false, id + " ohne Hammer gekauft")
+			for k in ["hammer", "band", "senn", "helper"]: Farm.lv[k] = 1 if k != id else 0
+			Farm.bank = 0.0
+		if id == "hammer":
+			Farm.bank = 1e30
+			if Farm.buy(id): ok(false, "Hammer ohne Handarbeit gekauft")
+			for t: String in Farm.NEED: Farm.lv[{"melken": "griff", "kaese": "loeffel", "tragen": "trage"}[t]] = Farm.NEED[t]
+			Farm.bank = 0.0
+		ok(Farm.effect(id) != "" and (Farm.LIST[id].tab in Farm.TABS or Farm.LIST[id].tab in Farm.BUILD or id == "hammer") and not Farm.buy(id), "%s: %s" % [Farm.LIST[id].name, Farm.effect(id)])
 		Farm.bank = 1e30
 		for i in 3: Farm.buy(id)
 		if Farm.level(id) != mini(3, Farm.LIST[id].max): ok(false, "Kauf " + id)
@@ -59,16 +69,16 @@ func run() -> bool:
 	g._near.go.call()
 	ok(Farm.pail == 0.0 and Farm.milk == 5.0 and g.hud.todo().begins_with("3."), "Eimer im Kessel")
 	Farm.milk = 26.0
-	for i in 5 * Farm.STIRS: g._near.go.call()
+	for i in 5 * Farm.stirs(): g._near.go.call()
 	ok(Farm.raw == 5.0 and is_equal_approx(Farm.milk, 1.0) and Farm.stock == 0.0 and g.hud.todo().begins_with("4."), "5 Rohkäse aus 25 Litern")
 	g.walker.place(-8.0, -1.5)
 	await wait(5)
-	for i in Farm.PUSHES: g._near.go.call()
+	for i in Farm.pushes(): g._near.go.call()
 	ok(Farm.done == 1.0 and Farm.raw == 4.0 and g.hud.todo().begins_with("5."), "erster Käse gepresst")
 	for i in 5:                                    # am Anfang passt nur einer auf den Kopf
 		g.walker.place(-8.0, -1.5)
 		await wait(5)
-		if i > 0: for k in Farm.PUSHES: g._near.go.call()
+		if i > 0: for k in Farm.pushes(): g._near.go.call()
 		g._near.go.call()
 		if Farm.hands != 1.0: ok(false, "mehr als ein Laib auf dem Kopf")
 		g.walker.place(-1.0, 0.0)

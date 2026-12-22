@@ -1,11 +1,13 @@
 class_name Hof
 extends Node3D
-## Leben auf dem Hof: Besuch bringt Abwechslung zwischen den Handgriffen, ein Bauschild lockt mit der nächsten Maschine,
+## Leben auf dem Hof: Besuch bringt Abwechslung zwischen den Handgriffen, ein Sparziel-Schild am Shop zeigt, wofür man schuftet,
 ## Gekauftes zeigt sich nach dem Shop auf der Alm. Niemand drängelt: Besuch wartet, bis man Zeit hat.
 
-const PLACE := Vector2(-4.0, 3.9)      # s, quer: hier wartet der Besuch, rechts vorne im Bild
-const FROM := Vector2(-30.0, 1.5)      # von hier kommt er, die Hauptstraße herunter
-const BOARD := Vector2(3.6, -2.4)      # Bauschild zwischen Stall und Rampe
+const PLACE := Vector2(3.9, 4.0)       # Welt x, z: hier wartet der Besuch am liebsten, rechts vorne im Bild
+const FROM := Vector2(1.5, 30.0)       # von hier kommt er am liebsten, die Hauptstraße herunter
+const AREA := Rect2i(-45, -8, 90, 76)  # so weit schaut er sich nach einem Weg um
+const ROOM := 0.9                      # halbe Breite, die ein Besuch zum Stehen und Gehen braucht
+const STEP := 7.0                      # Meter pro Sekunde
 const FIRST := 8.0                     # Sekunden auf der Alm nach der ersten Fahrt
 const PAUSE := 140.0                   # Sekunden auf der Alm von einem Besuch zum nächsten
 const ORDER := ["post", "kunde", "kuh"]
@@ -15,14 +17,16 @@ const NOTES := ["Trinkgeld von der Tante. Sie sagt, du sollst mehr schlafen.", "
 const ASKS := ["%s Käse, bitte. Der Supermarkt hat nur welchen ohne Seele.", "%s Käse! Schnell, bevor meine Diät aufwacht.", "Ich will %s Käse und zahle extra, wenn ich nicht mitfahren muss.", "%s Käse für meine Schwiegermutter. Also gern den lauten."]
 const THANKS := ["Danke! Ich ess den im Gehen.", "Stimmt so. Der Rest ist Schmerzensgeld.", "Riecht nach Fuß. Perfekt!"]
 const MUHS := ["Nachbars Kuh war zu voll und du warst zu nett.", "Muh. (Bei euch ist das Gras lustiger.)", "Sie nennt es Kurzurlaub. Du nennst es Milch."]
-## Wo sich ein Kauf auf der Alm zeigt
-const SHOW := {"kuh": "cow", "rasse": "cow", "eimer": "cow", "kessel": "kettle", "rezept": "kettle", "sort": "kettle"}
+## Wo sich ein Kauf auf der Alm zeigt, "" = an dir selbst
+const SHOW := {"kuh": "cow", "rasse": "cow", "eimer": "cow", "griff": "cow", "kessel": "kettle", "rezept": "kettle", "sort": "kettle", "loeffel": "kettle", "hebel": "press", "trage": "", "stiefel": "", "polster": "", "hammer": ""}
 
 var g: Node3D
 var kind := ""                         # wer gerade da ist, "" = niemand
 var nr := 0                            # so viele Besuche waren schon da
 var wait_in := FIRST
 var _walk := 0.0                       # 0 = weit weg, 1 = angekommen
+var _path := PackedVector2Array()      # Welt x, z: um alles herum, was auf dem Hof steht
+var _rev := -1
 var _going := false
 var _guest: Node3D
 var _tag: Label3D
@@ -30,6 +34,8 @@ var _who := ""
 var _t := 0.0
 var _had := {}                         # Stufen beim letzten Blick, für cheer()
 var _sign: Node3D
+var _sign_rev := -1
+var _sign_fits := false
 var _sign_text: Label3D
 var _sign_sum: Label3D
 var _fill: MeshInstance3D
@@ -67,6 +73,87 @@ static func breakfast(away: float) -> float:
 	Farm.milk += v
 	return v
 
+# --- Wege -------------------------------------------------------------------
+
+## Karte des Hofs: jedes Feld ein Meter, gesperrt ist alles, was näher als ROOM an einem Ding liegt
+static func _grid() -> AStarGrid2D:
+	var a := AStarGrid2D.new()
+	a.region = AREA
+	a.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	a.update()
+	var all: Array = [[Bau.SHOP[0], Bau.SHOP[1], Bau.SHOP[2], Bau.SHOP[3]]]
+	for i: Dictionary in Bau.items:
+		if Bau.shown(i) and i.k != "weg": all.append([i.x, i.z, i.r, Bau.size(i.k, i.get("s", ""))])
+	for o: Array in all:
+		var half: Vector2 = o[3] * 0.5 + Vector2.ONE * ROOM
+		var far := ceili(half.length())
+		var turn := deg_to_rad(o[2])
+		for x in range(int(o[0]) - far - 1, int(o[0]) + far + 2):
+			for z in range(int(o[1]) - far - 1, int(o[1]) + far + 2):
+				var p := Vector2i(x, z)
+				if not AREA.has_point(p): continue
+				var d := Vector2(x - o[0], z - o[1]).rotated(turn)
+				if absf(d.x) < half.x and absf(d.y) < half.y: a.set_point_solid(p)
+	return a
+
+## Das freie Feld, das einem Punkt am nächsten liegt
+static func _next_free(a: AStarGrid2D, to: Vector2) -> Vector2i:
+	var best := Vector2i(to.round())
+	var far := INF
+	for x in range(AREA.position.x, AREA.end.x):
+		for z in range(AREA.position.y, AREA.end.y):
+			var d := Vector2(x, z).distance_squared_to(to)
+			if d < far and not a.is_point_solid(Vector2i(x, z)):
+				far = d
+				best = Vector2i(x, z)
+	return best
+
+## Weg für den Besuch. Ist der Platz zugebaut, endet er am nächsten freien; ist alles eingezäunt, so nah wie es geht.
+static func way(from: Vector2, to: Vector2) -> PackedVector2Array:
+	var a := _grid()
+	var out := PackedVector2Array()
+	var ids := a.get_id_path(_next_free(a, from), _next_free(a, to), true)
+	for i in ids.size():                       # nur die Ecken behalten
+		if i == 0 or i == ids.size() - 1 or ids[i + 1] - ids[i] != ids[i] - ids[i - 1]: out.append(Vector2(ids[i]))
+	var k := 0                                 # und abkürzen, wo man geradeaus gehen kann
+	while k + 2 < out.size():
+		if _clear(a, out[k], out[k + 2]): out.remove_at(k + 1)
+		else: k += 1
+	if out.size() == 1: out.append(out[0])
+	return out
+
+static func _clear(a: AStarGrid2D, p: Vector2, q: Vector2) -> bool:
+	var n := ceili(p.distance_to(q) * 3.0)
+	for i in n:
+		if a.is_point_solid(Vector2i(p.lerp(q, float(i) / n).round())): return false
+	return true
+
+func _length() -> float:
+	var l := 0.0
+	for i in _path.size() - 1: l += _path[i].distance_to(_path[i + 1])
+	return maxf(l, 0.01)
+
+## Punkt auf dem Weg, u = 0..1
+func _along(u: float) -> Vector2:
+	var left := u * _length()
+	for i in _path.size() - 1:
+		var d := _path[i].distance_to(_path[i + 1])
+		if left <= d: return _path[i].move_toward(_path[i + 1], left)
+		left -= d
+	return _path[-1]
+
+## Der Hof wurde umgebaut, während jemand da ist: von hier aus neu losgehen
+func _reroute() -> void:
+	_rev = Bau.rev
+	var at := _along(_walk)
+	var back := _path[0]
+	if _going:
+		_path = way(back, at)
+		_walk = 1.0
+	elif _walk < 1.0 or not Bau.free_at(at.x, at.y):
+		_path = way(at, PLACE)
+		_walk = 0.0
+
 # --- Ablauf ----------------------------------------------------------------
 
 func setup(main: Node3D) -> void:
@@ -86,12 +173,12 @@ func spots() -> Array:
 		var t := "Paket annehmen"
 		if kind == "kunde": t = "%s Käse verkaufen für %s Taler" % [Economy.fmt(order()), Economy.fmt(worth(kind))]
 		elif kind == "kuh": t = "Nachbars Kuh melken"
-		out.append({"pos": g.track.world(PLACE.x, PLACE.y), "r": 2.2, "text": t, "go": take})
+		out.append({"pos": _guest.position, "r": 2.2, "text": t, "go": take})
 	var id := Calc.next()
-	if _sign.visible and id != "": out.append({"pos": g.track.world(BOARD.x, BOARD.y), "r": 2.4, "text": "%s im Shop ansehen" % Farm.LIST[id].name, "go": look})
+	if _sign.visible and id != "": out.append({"pos": _sign.position, "r": 2.4, "text": "Sparziel: %s ansehen" % Farm.LIST[id].name, "go": look})
 	return out
 
-## Am Bauschild: der Shop geht genau an der richtigen Stelle auf
+## Am Sparziel: der Shop geht genau an der richtigen Stelle auf
 func look() -> void:
 	var id := Calc.next()
 	g.open_panel("shop")
@@ -101,6 +188,8 @@ func arrive(k: String) -> void:
 	kind = k
 	_walk = 0.0
 	_going = false
+	_rev = Bau.rev
+	_path = way(FROM, PLACE)
 	if _guest: _guest.queue_free()
 	if k == "kunde":
 		var who: Array = Looks.CHARS[[1, 3, 4, 2, 5, 6][(nr / ORDER.size()) % 6]]
@@ -171,8 +260,9 @@ func _process(dt: float) -> void:
 		wait_in -= dt
 		if wait_in <= 0.0 and g.empire.scene_t <= 0.0: arrive(ORDER[nr % ORDER.size()])
 		return
+	if _rev != Bau.rev: _reroute()
 	var before := _walk
-	_walk = clampf(_walk + dt / (-3.5 if _going else 3.5), 0.0, 1.0)
+	_walk = clampf(_walk + (-dt if _going else dt) * STEP / _length(), 0.0, 1.0)
 	if _going and _walk <= 0.0:
 		_guest.queue_free()
 		_guest = null
@@ -180,18 +270,19 @@ func _process(dt: float) -> void:
 		kind = ""
 		wait_in = PAUSE
 		return
-	var at: Vector2 = FROM.lerp(PLACE, _walk)
+	var at := _along(_walk)
 	var here := _walk >= 1.0
-	_guest.position = g.track.world(at.x, at.y) + Vector3.UP * (0.0 if here or kind != "post" else 0.05)
+	_guest.position = g.track.world(-at.y, at.x) + Vector3.UP * (0.0 if here or kind != "post" else 0.05)
+	var turn := PI if kind == "kuh" else 0.0             # die Kuh schaut im Modell nach +z
 	if here:
 		var to: Vector3 = g.walker.position - _guest.position
-		_guest.rotation.y = 1.9 if kind == "kuh" else lerp_angle(_guest.rotation.y, atan2(-to.x, -to.z), minf(dt * 6.0, 1.0))
+		_guest.rotation.y = lerp_angle(_guest.rotation.y, 1.9, minf(dt * 4.0, 1.0)) if kind == "kuh" else lerp_angle(_guest.rotation.y, atan2(-to.x, -to.z), minf(dt * 6.0, 1.0))
 		if kind == "kunde": _guest.pose = "wave"
 		elif kind == "post": _guest.position.y += maxf(sin(_t * 5.0), 0.0) * 0.18
 	else:
-		_guest.rotation.y = PI if _going else 0.0
+		var to := (_along(maxf(_walk - 0.02, 0.0)) - at if _going else _along(minf(_walk + 0.02, 1.0)) - at)
+		if to.length() > 0.01: _guest.rotation.y = lerp_angle(_guest.rotation.y - turn, atan2(-to.x, -to.y), minf(dt * 9.0, 1.0) if before > 0.0 else 1.0) + turn
 		if kind == "kunde": _guest.pose = "run"
-	if kind == "kuh" and _guest: _guest.rotation.y += 0.0 if here else PI      # Meshes.cow schaut nach +Z
 	if kind == "kuh":                               # Beine laufen im Shader mit dem Weg, den Rest fühlt sie selbst
 		var k: Kuh = _guest.get_child(0)
 		k.m.set_shader_parameter("gang", 0.0 if here else 1.0)
@@ -215,13 +306,13 @@ func _process(dt: float) -> void:
 func cheer() -> void:
 	var n := 0
 	for id: String in Farm.LIST:
-		if Farm.level(id) <= int(_had.get(id, 0)) or Calc.index(id) >= 0 or id == "linien": continue
+		if Farm.level(id) <= int(_had.get(id, 0)) or id in Farm.AUTO: continue
 		var spot: String = SHOW.get(id, "ramp")
 		n += 1
-		var t: String = Farm.effect(id).split("  >  ")[0] + "!"
+		var t: String = "BAUHAMMER!" if id == "hammer" else Farm.effect(id).split("  >  ")[0] + "!"
 		var go := func() -> void:
 			if g.state != g.St.WALK: return
-			var p: Vector3 = g.hand.pos(spot, 1.7)
+			var p: Vector3 = g.hand.pos(spot, 1.7) if spot != "" else g.walker.position + Vector3.UP * 2.4
 			g.pop(t, p, Color("8dff9a"), 0.7)
 			g.burst(p - Vector3.UP, Color("ffe26b"), 16)
 			g.sfx.play("gate", -4.0, 0.9 + 0.1 * n)
@@ -229,12 +320,11 @@ func cheer() -> void:
 		if n >= 5: break
 	_had = Farm.lv.duplicate()
 
-# --- Bauschild --------------------------------------------------------------
+# --- Sparziel-Schild ---------------------------------------------------------
 
 func _board() -> void:
 	_sign = Node3D.new()
-	_sign.position = g.track.world(BOARD.x, BOARD.y)
-	_sign.rotation.y = -0.15
+	_sign.scale = Vector3.ONE * 0.8
 	add_child(_sign)
 	var m := MeshInstance3D.new()
 	m.mesh = Meshes.snowy("bauschild", 2.6)
@@ -259,13 +349,31 @@ func _text(px: float, col: Color, to: Node3D = self) -> Label3D:
 	to.add_child(l)
 	return l
 
+## Neben dem Shop, eine Schrittlänge vor der Theke. Steht dort etwas, rückt das Schild an die nächste freie Ecke.
+static func board() -> Transform3D:
+	var shop := Bau.xf({"x": Bau.SHOP[0], "z": Bau.SHOP[1], "r": Bau.SHOP[2]})
+	var sz: Vector2 = Bau.SHOP[3]
+	for at: Vector2 in [Vector2(1.7, 0.2), Vector2(-1.7, 0.2), Vector2(1.7, -1.6), Vector2(-1.7, -1.6), Vector2(1.7, -3.4), Vector2(-1.7, -3.4)]:
+		var p := shop * Vector3(signf(at.x) * (sz.x * 0.5 + absf(at.x)), 0, -sz.y * 0.5 - at.y)
+		var q := Bau.corners(Vector2(3.0, 0.9), p.x, p.z, Bau.SHOP[2])
+		if not Bau.items.any(func(i: Dictionary) -> bool: return Bau.shown(i) and i.k != "weg" and Bau.hit(q, Bau.corners(Bau.size(i.k, i.get("s", "")), i.x, i.z, i.r))):
+			return Transform3D(shop.basis * Basis(Vector3.UP, PI), p)
+	return Transform3D(Basis.IDENTITY, Vector3.INF)        # ringsum zugebaut: kein Platz für ein Schild
+
 func _board_tick() -> void:
 	var id := Calc.next()
-	_sign.visible = id != "" and Farm.sold >= 1.0
+	if _sign_rev != Bau.rev:
+		_sign_rev = Bau.rev
+		var t := board()
+		_sign_fits = t.origin.is_finite()
+		if _sign_fits: _sign.transform = Handwork.ground(g.track, t) * Transform3D(Basis.from_scale(Vector3.ONE * 0.8))
+	_sign.visible = id != "" and Farm.sold >= 1.0 and _sign_fits
 	if not _sign.visible: return
+	var why := Farm.why(id)                    # erst verdienen, dann sparen
 	var k := clampf(Farm.bank / Farm.cost(id), 0.0, 1.0)
-	_sign_text.text = ("JETZT KAUFEN:\n" if k >= 1.0 else "BALD HIER:\n") + Farm.LIST[id].name.to_upper()
-	_sign_sum.text = "%s / %s Taler" % [Economy.fmt(Farm.bank), Economy.fmt(Farm.cost(id))]
+	if why != "": k = Farm.NEED.keys().reduce(func(a: float, t: String) -> float: return a + minf(float(Farm.effort(t)) / Farm.NEED[t], 1.0), 0.0) / Farm.NEED.size()
+	_sign_text.text = ("JETZT KAUFEN:\n" if k >= 1.0 and why == "" else "SPARZIEL:\n") + Farm.LIST[id].name.to_upper()
+	_sign_sum.text = why if why != "" else "%s / %s Taler" % [Economy.fmt(Farm.bank), Economy.fmt(Farm.cost(id))]
 	_fill.scale.x = maxf(2.62 * k, 0.01)
 
 # --- Wiederkommen -----------------------------------------------------------
@@ -275,7 +383,7 @@ func welcome(away: float) -> void:
 	if milk <= 0.0: return
 	var id := Calc.next()
 	var rest := Farm.cost(id) - Farm.bank
-	var goal := "%s: noch %s Taler!" % [Farm.LIST[id].name, Economy.fmt(rest)] if rest > 0.0 else "Und das Geld für %s hast du auch schon!" % Calc.thing(id)
+	var goal := "%s: %s!" % [Farm.LIST[id].name, Farm.why(id)] if Farm.why(id) != "" else "%s: noch %s Taler!" % [Farm.LIST[id].name, Economy.fmt(rest)] if rest > 0.0 else "Und das Geld für %s hast du auch schon!" % Calc.thing(id)
 	g.hud.talk("Oma Resi", "Da bist du ja! Ich hab schon mal gemolken, %s Liter sind im Kessel. %s" % [Economy.fmt(milk), goal])
 
 # --- Postkarte --------------------------------------------------------------

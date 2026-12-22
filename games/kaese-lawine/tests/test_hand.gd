@@ -1,5 +1,6 @@
 # godot --headless --fixed-fps 60 --path . --script res://tests/test_hand.gd
-# Handarbeit: ganze Kette mit echten Zeiten, Takt, jede Maschine einzeln, Speichern, alter Stand, Offline, nichts geht verloren.
+# Handarbeit: ganze Kette mit echten Zeiten, Takt, jede Maschine einzeln, Speichern, alter Stand, Offline, nichts geht verloren,
+# verschobene und gedrehte Stationen, jede Handverbesserung, Robotermilch.
 extends SceneTree
 
 const MACHINES := ["robo", "leitung", "senn", "presse", "band", "helper"]
@@ -40,7 +41,8 @@ func key(down: bool) -> void:
 
 func go(at: String) -> void:
 	key(false)
-	g.walker.place(Handwork.SPOTS[at].x - 1.5, Handwork.SPOTS[at].y)
+	var p := Handwork.spot(at)
+	g.walker.place(p.x - 1.5, p.y)
 	g.walker.velocity = Vector3.ZERO
 	await wait(4)
 
@@ -64,6 +66,9 @@ func run() -> bool:
 	await world()
 	await around()
 	await tempo()
+	await tools()
+	await robot()
+	await anywhere()
 	return true
 
 func says(at: String) -> String: return Handwork.text(at)
@@ -232,7 +237,7 @@ func world() -> void:
 	var s := {}
 	for k in ["milk", "pour", "cook", "press", "carry"]: s[k] = Feats.value(k)
 	ok(s.milk == heard.count("milk") and s.pour == 1.0 and s.cook == Farm.STIRS and s.press == Farm.PUSHES and s.carry == 1.0, "Aufträge zählen mit: %s" % s)
-	Farm.lv.extra = 6
+	Farm.lv.trage = 6
 	Farm.done = 9.0
 	h.act("press")
 	var many := Farm.hands
@@ -258,6 +263,7 @@ func world() -> void:
 	Farm.lv.presse = 1
 	Farm.lv.band = 1
 	g.works.refresh()
+	await wait(3)
 	await go("press")
 	await process_frame
 	await process_frame
@@ -270,14 +276,23 @@ func world() -> void:
 		await go(way[0])
 		var to: Vector3 = h.pos(way[1])
 		var steps := 0
-		while g.walker.position.distance_to(to) > Handwork.REACH[way[1]] - 0.3 and steps < 400:
+		var dodge := 0                # wer hängt, geht ein Stück außen herum, wie jeder Mensch
+		var side := 1.0
+		var was: Vector3 = g.walker.position + Vector3.UP * 9.0
+		while g.walker.position.distance_to(to) > Handwork.REACH[way[1]] - 0.3 and steps < 600:
 			var d: Vector3 = to - g.walker.position
-			if way[1] == "kettle" and g.walker.position.x < 1.0: d = Vector3(1.5, 0, -3.0) - g.walker.position      # um den Käse an der Rampe herum
+			dodge -= 1
+			if steps % 15 == 0 and dodge <= 0:
+				if was.distance_to(g.walker.position) < 0.6:
+					dodge = 45 + steps / 4
+					side = -side
+				was = g.walker.position
+			if dodge > 0: d = d.rotated(Vector3.UP, side * 1.7)
 			g.touch = {0: {"start": Vector2(100, 400), "pos": Vector2(100, 400) + Vector2(d.x, d.z).rotated(g.yaw).normalized() * 60.0}}
 			await physics_frame
 			steps += 1
 		g.touch = {}
-		ok(steps < 400 and g.walker.position.distance_to(to) < Handwork.REACH[way[1]] + 0.5, "mit allen Maschinen im Hof: Weg %s > %s frei (%.1f s)" % [way[0], way[1], steps / 60.0])
+		ok(steps < 600 and g.walker.position.distance_to(to) < Handwork.REACH[way[1]] + 0.5, "mit allen Maschinen im Hof: Weg %s > %s frei (%.1f s)" % [way[0], way[1], steps / 60.0])
 	Farm.stock = 1.0
 	Farm.hands = 0.0
 	g.start_round()
@@ -329,3 +344,171 @@ func tempo() -> void:
 		h.worked.disconnect(f)
 		out.append(c[0])
 	ok(out[0] >= 14 and out[2] > out[0] * 1.15 and out[2] < out[0] * 1.5 and out[1] >= out[0] * 0.85 and out[1] <= out[0] * 1.05, "Umdrehungen in 12 s: halten %d, hämmern %d, im Takt %d" % out)
+
+## Verstreut die Stationen über den Hof
+func scatter(sd: int) -> String:
+	seed(sd)
+	var out := ""
+	for k: String in ["melkplatz", "kessel_hand", "presse_hand", "rampe"]:
+		for i in 200:
+			if Bau.move(Bau.first(k).uid, randf_range(-24, 24), randf_range(-9.0, 34.0), (randi() % 24) * 15.0): break
+		out += "%s %d/%d/%d° " % [k, Bau.first(k).x, Bau.first(k).z, Bau.first(k).r]
+	return out
+
+func flat(p: Vector3) -> Vector3: return p * Vector3(1, 0, 1)
+
+## Jede Station von allen Seiten, an zufälligen Plätzen und Drehungen: Figur steht richtig, Hände reichen hin, die Kette läuft durch
+func anywhere() -> void:
+	var h: Handwork = g.hand
+	for sd in 8:
+		fresh()
+		await wait(2)
+		var where := scatter(sd)
+		await wait(3)
+		await process_frame
+		var bad := ""
+		for at: String in ["cow", "kettle", "press", "ramp"]:
+			Farm.stir = 0
+			for side in 4:
+				var p := Handwork.spot(at)
+				var d := Vector2(1.7, 0).rotated(side * PI / 2 + 0.4)
+				key(false)
+				g.walker.place(p.x + d.x, p.y + d.y)
+				if at == "kettle": Farm.milk = 5.0
+				if at == "press": Farm.raw = 1.0
+				if at == "ramp": Farm.hands = 1.0
+				await wait(4)
+				if g._near.get("rep", "") != at: bad += " %s nicht erreichbar" % at
+				key(true)
+				var far := 0.0
+				for i in 130:
+					await physics_frame
+					if i > 80 and h.busy and h._step in ["milk", "stir", "push"]:
+						await process_frame
+						if g.hero.grips.size() != 2: bad += " %s ohne Griff" % at
+						for q: Vector3 in g.hero.grips: far = maxf(far, flat(q - g.hero.position).length())
+				key(false)
+				if far > 1.15: bad += " %s Arm %.1f m lang" % [at, far]
+				var to: Vector3 = {"cow": g._cows[0].transform * Handwork.TEAT, "kettle": h.pos("kettle")}.get(at, Vector3.ZERO) - g.walker.position
+				if to != Vector3.ZERO + (-g.walker.position) and flat(to).normalized().dot(g.walker.face) < 0.9: bad += " %s schaut weg" % at
+				if at == "cow" and Farm.pail <= 0.0: bad += " keine Milch"
+				Farm.pail = 0.0
+				Farm.done = 0.0
+				Farm.hands = 0.0
+				Farm.raw = 0.0
+				Farm.milk = 0.0
+			if not g.track.height(-h._press_node.position.z, h._press_node.position.x) - h._press_node.position.y < 0.05: bad += " schwebt"
+		fresh()
+		await wait(2)
+		scatter(sd)
+		for at: String in ["cow", "kettle", "press", "ramp"]: await hold(at)
+		if Farm.stock != 1.0: bad += " Kette unvollständig"
+		await wait(60)
+		await go("ramp")
+		g.interact()
+		if g.state != 0: bad += " keine Fahrt"
+		g._to_alm()
+		await wait(3)
+		ok(bad == "", "%s: %s" % [where, bad if bad != "" else "alles von Hand bedienbar, Fahrt startet"])
+
+## Jede Handverbesserung merkt man
+func tools() -> void:
+	var h: Handwork = g.hand
+	var need := {}
+	for up in [false, true]:
+		fresh()
+		seed(9)
+		if up: for id in ["griff", "loeffel", "hebel"]: Farm.lv[id] = Farm.LIST[id].max
+		await process_frame
+		await process_frame
+		var n := [await hold("cow")]
+		Farm.pail = 0.0
+		Farm.milk = 5.0
+		n.append(await hold("kettle"))
+		n.append(Farm.raw)
+		var t := 0
+		await go("press")
+		key(true)
+		while Farm.raw >= 1.0 and t < 3000:
+			await physics_frame
+			t += 1
+		key(false)
+		n.append(t)
+		n.append(h._paddle.basis.z.length())
+		n.append(h._bar.mesh.get_aabb().size.x)
+		need[up] = n
+	var a: Array = need[false]
+	var b: Array = need[true]
+	ok(b[0] < a[0] * 0.65, "Flinke Finger: Eimer voll in %.1f statt %.1f s" % [b[0] / 60.0, a[0] / 60.0])
+	ok(b[1] < a[1] * 0.5 and b[4] > a[4] * 1.4 and b[2] == 1.0, "Löffel: Kessel fertig in %.1f statt %.1f s, Kelle größer" % [b[1] / 60.0, a[1] / 60.0])
+	ok(b[3] < a[3] * 0.45 and b[5] > a[5] + 0.8, "Hebel: gepresst in %.1f statt %.1f s, Stange länger" % [b[3] / 60.0, a[3] / 60.0])
+	fresh()
+	Farm.done = 100.0
+	Farm.lv.trage = 4
+	h.act("press")
+	await process_frame
+	await process_frame
+	ok(Farm.hands == 6.0 and h._basket.visible and not h._load[0].visible and h._heap.multimesh.visible_instance_count == 6, "%d Laibe: im Korb" % Farm.hands)
+	Farm.hands = 5.0
+	await process_frame
+	await process_frame
+	ok(h._load[4].visible and not h._basket.visible, "5 Laibe: balanciert")
+	var slow := Handwork.slow()
+	Farm.lv.polster = 5
+	ok(slow < 0.65 and Handwork.slow() > 0.9, "Polster: Tempo mit Last %.2f statt %.2f" % [Handwork.slow(), slow])
+	Farm.hands = 0.0
+	var run := []
+	for n in [0, 6]:
+		Farm.lv.stiefel = n
+		g.walker.place(-20.0, 0.0)
+		g.walker.velocity = Vector3.ZERO
+		g.touch = {0: {"start": Vector2(100, 400), "pos": Vector2(100, 400) + Vector2.DOWN.rotated(g.yaw) * 40.0}}
+		await wait(60)
+		run.append(Vector2(g.walker.velocity.x, g.walker.velocity.z).length())
+		g.touch = {}
+	ok(is_equal_approx(run[1] / run[0], Farm.walk()), "Stiefel: %.1f statt %.1f m/s" % [run[1], run[0]])
+
+## Melkroboter ohne Leitung: die Milch wartet bei ihm, auch wenn er umzieht. Dampfpresse: Käse liegt an ihrer Ausgabe
+func robot() -> void:
+	var h: Handwork = g.hand
+	fresh(["hammer", "robo"])
+	Farm.can = 3.0
+	await wait(3)
+	ok(Handwork.todo() == "can" and Guide.work()[0] == "can" and h.spots().any(func(s): return s.rep == "can") and h._can.visible, "Robotermilch: " + Guide.work()[1])
+	Bau.move(Bau.first("robo").uid, 20.0, 30.0, 90.0)
+	await wait(3)
+	ok(Handwork.spot("can").distance_to(Vector2(-30.0, 20.0)) < 3.0, "die Kanne zieht mit um")
+	await go("can")
+	key(true)
+	await wait(4)
+	key(false)
+	await wait(60)
+	ok(Farm.pail > 3.0 and Farm.can < 0.5 and not h.busy, "in einem Zug abgefüllt: %.1f Liter im Eimer" % Farm.pail)
+	Farm.can = 0.0
+	ok(Handwork.todo() == "cow", "leere Kanne: weiter an der Kuh")
+	Farm.pail = 5.0
+	Farm.can = 2.0
+	ok(Handwork.step("can") == "" and Handwork.todo() == "kettle", "Eimer voll: erst zum Kessel")
+	Farm.lv.leitung = 1
+	await wait(3)
+	ok(Handwork.step("can") == "" and Handwork.todo() != "can" and not h._can.visible and not h.spots().any(func(s): return s.rep == "can"), "mit Leitung fließt sie von allein")
+	fresh(["hammer", "presse"])
+	Farm.done = 2.0
+	await wait(3)
+	for r: float in [0.0, 90.0, 225.0]:
+		Bau.move(Bau.first("presse").uid, -10.0, 30.0, r)
+		await wait(3)
+		await process_frame
+		var i := Bau.first("presse")
+		var side := Bau.xf(i).affine_inverse() * Handwork.lay("press").origin
+		await hold("press")
+		ok(Farm.hands == 1.0 and h._pallet.visible and side.z < -1.5 and absf(side.x) < 0.1, "Dampfpresse %d°: Käse vorn abgeholt" % r)
+		Farm.hands = 0.0
+		Farm.done = 2.0
+	var p := Bau.front(Bau.first("presse"), 1.2)
+	Bau._add("laterne", p.x, p.z, 0.0, 0.0)
+	var q := Bau.xf(Bau.first("presse")).affine_inverse() * Handwork.lay("press").origin
+	ok(q.z > -1.0, "Ausgabe vorn verbaut: Tisch steht seitlich")
+	Bau.sell(Bau.first("presse").uid)
+	await wait(3)
+	ok(h._press_node.visible and Handwork.spot("press").distance_to(Vector2(-9, -3)) < 0.6, "Dampfpresse verkauft: die Handpresse ist zurück")

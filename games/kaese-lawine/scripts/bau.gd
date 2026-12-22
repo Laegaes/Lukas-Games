@@ -14,8 +14,8 @@ const SHOP := [14.0, 2.0, 90.0, Vector2(5.0, 4.5)]  # x, z, Drehung, Größe: un
 const KINDS := {
 	"melkplatz": {"src": "hof", "name": "Melkplatz", "size": Vector2(5.0, 5.0), "slots": 1, "home": [[-7.0, -1.0, 0.0]]},
 	"kessel_hand": {"src": "hof", "name": "Käsekessel", "size": Vector2(3.2, 3.2), "slots": 1, "home": [[5.0, -0.5, 0.0]]},
-	"presse_hand": {"src": "hof", "name": "Handpresse", "size": Vector2(6.6, 2.4), "slots": 1, "home": [[-3.0, 9.0, 150.0]]},
-	"rampe": {"src": "hof", "name": "Käserampe", "size": Vector2(5.4, 5.0), "slots": 1, "home": [[0.6, -2.6, 0.0]]},
+	"presse_hand": {"src": "hof", "name": "Handpresse", "size": Vector2(6.6, 2.5), "slots": 1, "home": [[-3.0, 9.0, 330.0]]},
+	"rampe": {"src": "hof", "name": "Käserampe", "size": Vector2(5.4, 6.8), "slots": 1, "home": [[0.6, -1.5, 0.0]]},
 	"schrank": {"src": "hof", "name": "Kleiderschrank", "size": Vector2(2.6, 1.8), "slots": 1, "home": [[-7.5, -7.0, 180.0]]},
 	"automat": {"src": "hof", "name": "Käsomat", "size": Vector2(2.4, 2.0), "slots": 1, "home": [[6.0, -8.5, 180.0]]},
 	"karte": {"src": "hof", "name": "Bergkarte", "size": Vector2(3.0, 1.4), "slots": 1, "home": [[11.0, -7.5, 180.0]]},

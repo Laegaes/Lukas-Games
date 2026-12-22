@@ -52,7 +52,7 @@ func _physics_process(dt: float) -> void:
 		flat += dir * 9.0 * dt
 		flat -= flat * 0.45 * dt
 	elif not slide:
-		var want := dir * (11.5 if sprint else 6.5) * slow
+		var want := dir * (11.5 if sprint else 6.5) * Farm.walk() * slow
 		flat = flat.move_toward(want, (55.0 if is_on_floor() else 18.0) * dt)
 	velocity.x = flat.x
 	velocity.z = flat.z

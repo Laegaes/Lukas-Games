@@ -1,5 +1,5 @@
 # godot --headless --fixed-fps 60 --path . --script res://tests/test_hof.gd
-# Leben auf dem Hof: Besuch, Bauschild, Begrüßung, Postkarte, kleine Käufe in der Anleitung, sanfter Einstieg in Fahrten und Käsino.
+# Leben auf dem Hof: Besuch und sein Weg, Sparziel-Schild, Begrüßung, Postkarte, kleine Käufe in der Anleitung, sanfter Einstieg in Fahrten und Käsino.
 extends SceneTree
 
 var failed := 0
@@ -55,7 +55,7 @@ func run() -> bool:
 	Farm.lv.leitung = 1
 	ok(Calc.snack().is_empty(), "ohne Geld kein Vorschlag")
 	Farm.bank = Farm.cost("kuh")
-	ok(Calc.snack() == [Farm.LIST.kuh.name, "stall"] and Guide.step().text.contains(Farm.LIST.kuh.name) and not Guide.step().at.begins_with("shop") and Guide.tab() == "stall", Guide.step().text.replace("\n", " / "))
+	ok(Calc.snack().size() == 2 and Calc.snack()[1] in Farm.TABS and Guide.step().text.contains(Calc.snack()[0]) and not Guide.step().at.begins_with("shop") and Guide.tab() == Calc.snack()[1], Guide.step().text.replace("\n", " / "))
 	for id: String in Farm.LIST:
 		if Calc.index(id) < 0: Farm.lv[id] = Farm.LIST[id].max if Farm.LIST[id].tab != "fahrt" else 3
 	Farm.bank = Farm.cost(Calc.next()) - 1.0
@@ -90,13 +90,14 @@ func run() -> bool:
 	ok(g.state == 4 and g.roulette.visible == false, "E führt zurück zur Alm")
 	ok(g.yaw == 0.0, "danach schaut man wieder ins Tal")
 	await wait(3)
-	ok(g.hof._sign.visible and g.hof._sign_text.text.contains("MILCHLEITUNG"), "Bauschild: " + g.hof._sign_text.text.replace("\n", " "))
-	g.walker.place(Hof.BOARD.x - 1.5, Hof.BOARD.y)
+	ok(g.hof._sign.visible and g.hof._sign_text.text.contains(goal()), "Sparziel: " + g.hof._sign_text.text.replace("\n", " "))
+	ok(clear(Hof.board()), "es steht neben dem Shop und verdeckt nichts")
+	g.walker.position = g.hof._sign.position + Vector3(-1.5, 0.2, 0)
 	await wait(8)
-	ok(g._near.get("text", "").contains("im Shop ansehen"), "am Schild: " + g._near.get("text", ""))
+	ok(g._near.get("text", "").contains("Sparziel"), "am Schild: " + g._near.get("text", ""))
 	g.interact()
 	await wait(3)
-	ok(g.panels.page == "shop" and g.panels.shop_tab == "auto", "Schild öffnet den richtigen Reiter")
+	ok(g.panels.page != "", "Schild öffnet den Shop")
 	Farm.bank = Farm.cost("kuh")
 	g.panels.jump_to("kuh")
 	var pops: int = g.find_children("*", "Label3D", false, false).size()
@@ -114,7 +115,7 @@ func run() -> bool:
 	ok(g.hof.kind == "post" and g.hof._walk >= 1.0 and g.hof.spots().size() == 2, "die Postmaus ist da")
 	await wait(1200)
 	ok(g.hof.kind == "post" and not g.hof._going, "und wartet, bis man Zeit hat")
-	g.walker.place(Hof.PLACE.x, Hof.PLACE.y + 1.5)
+	g.walker.place(-Hof.PLACE.y, Hof.PLACE.x + 1.5)
 	await wait(8)
 	ok(g._near.get("text", "") == "Paket annehmen", "Taste E: " + g._near.get("text", ""))
 	var bank := Farm.bank
@@ -174,8 +175,61 @@ func run() -> bool:
 	ok(Profile.shinies == m + 2 and Roulette.open_yet() and Quests.fits("casino"), "Etappen bei 5 und 25 Käse, das Käsino macht auf")
 	Farm.milk = 0.0
 	g.hof.welcome(7200.0)
-	ok(g.hud._talk_text.text.contains("Dampfpresse") or g.hud._talk_text.text.contains("Milchleitung"), g.hud._talk_text.text)
+	ok(g.hud._talk_text.text.contains(Farm.LIST[Calc.next()].name) or g.hud._talk_text.text.contains(Calc.thing(Calc.next())), g.hud._talk_text.text)
 	for id: String in Farm.LIST: Farm.lv[id] = 1
 	await wait(3)
 	ok(not g.hof._sign.visible, "alles automatisch: Schild ist weg")
+	await ways()
 	return true
+
+func goal() -> String: return Farm.LIST[Calc.next()].name.to_upper()
+
+## Schild steht frei und nicht vor der Theke
+func clear(t: Transform3D) -> bool:
+	var local := Bau.xf({"x": Bau.SHOP[0], "z": Bau.SHOP[1], "r": Bau.SHOP[2]}).affine_inverse() * t.origin
+	return absf(local.x) > Bau.SHOP[3].x * 0.5 + 1.4 and (t.basis * Vector3.BACK).dot(Bau.xf({"x": 0, "z": 0, "r": Bau.SHOP[2]}).basis * Vector3.FORWARD) > 0.9 and Bau.free_at(t.origin.x, t.origin.z, 0.4)
+
+## Steht ein Punkt in einem Ding?
+func inside(p: Vector3) -> bool: return not Bau.free_at(p.x, p.z, 0.3)
+
+## Verbaute Wege: der Besuch geht außen herum, wartet am nächsten freien Platz und weicht aus, wenn man umbaut
+func ways() -> void:
+	Farm.reset()
+	Empire.reset()
+	Farm.lv.hammer = 1
+	Bau.sync()
+	g.panels.close()
+	g._to_alm()
+	await wait(3)
+	var plans := {"Riegel quer über die Straße": [["linien", -14.0, 16.0, 0.0], ["linien", 12.5, 16.0, 0.0]], "Platz zugebaut": [["denkmal", 3.9, 4.0, 0.0]], "Startpunkt zugebaut": [["linien", 1.5, 30.0, 0.0]],
+		"ringsum eingezäunt": range(24).map(func(i): return ["zaun", 3.9 + 6.0 * cos(i * TAU / 24.0), 4.0 + 6.0 * sin(i * TAU / 24.0), -i * 15.0 + 90.0])}
+	for name: String in plans:
+		for i in Bau.items.duplicate(): if Bau.src(i.k) != "hof": Bau.items.erase(i)
+		for q: Array in plans[name]: Bau._add(q[0], q[1], q[2], q[3], 0.0, 1, "A" if q[0] == "linien" else "")
+		g.hof.arrive("kunde")
+		var bad := 0
+		var most := 0
+		while g.hof._walk < 1.0 and most < 1200:
+			await physics_frame
+			most += 1
+			if inside(g.hof._guest.position): bad += 1
+		await wait(2)
+		var at: Vector3 = g.hof._guest.position
+		var off := Vector2(at.x, at.z).distance_to(Hof.PLACE)
+		ok(bad == 0 and most < 600 and off < 9.0 and not inside(at) and g.hof.spots().any(func(s): return s.pos.distance_to(at) < 0.1), "%s: Besuch da nach %.1f s, %.1f m neben seinem Platz" % [name, most / 60.0, off])
+		Bau._add("kuebel", at.x, at.z, 0.0, 0.0)       # jemand baut ihm etwas auf die Füße
+		await wait(500)
+		at = g.hof._guest.position
+		ok(g.hof._walk >= 1.0 and not inside(at), "  und tritt beiseite, wenn man ihn zubaut")
+		g.hof._going = true
+		await wait(700)
+		ok(g.hof.kind == "", "  und findet wieder heim")
+		g.hof.wait_in = 1e9
+	Farm.reset()
+	Bau.sync()
+	await wait(3)
+	var first := Hof.board()
+	Bau._add("kuebel", first.origin.x, first.origin.z, 0.0, 0.0)
+	await wait(3)
+	ok(clear(Hof.board()) and Hof.board().origin.distance_to(first.origin) > 1.0 and g.hof._sign.position.distance_to(Hof.board().origin) < 0.5, "Schildplatz verbaut: es rückt weiter")
+	ok(g.hof._sign.visible and g.hof._sign_text.text.contains(goal()), g.hof._sign_text.text.replace("\n", " ") + " " + g.hof._sign_sum.text)

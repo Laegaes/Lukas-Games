@@ -191,6 +191,14 @@ static func squeeze(crit := false) -> float:
 	if pail_max() - pail < 1e-6: pail = pail_max()      # sonst fehlt am Ende ein Rundungstropfen zum ganzen Käse
 	return got + more
 
+## Robotermilch aus der Kanne in den Eimer, ohne einen Zug am Euter
+static func fill() -> float:
+	var v := minf(can, pail_max() - pail)
+	can -= v
+	pail += v
+	if pail_max() - pail < 1e-6: pail = pail_max()
+	return v
+
 ## Eimer in den Kessel leeren
 static func pour() -> float:
 	var v := pail

@@ -30,6 +30,9 @@ var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
 var _bot_t := 0.0
 var _cows: Array[Kuh] = []
+const MOST_COWS := 23
+const ROBO_COW := Vector3.ZERO      # Platz der Kuh im Melkroboter, kommt aus Works.KUH
+var _props_key := []          # Stand des Hofs beim letzten _farm_props()
 var _leben: Hofleben
 var _pile_up: MultiMeshInstance3D       # Käselager auf dem Hof, 21 Laibe in einem Zug gezeichnet
 var lead: Cheese
@@ -311,8 +314,7 @@ func _to_alm() -> void:
 
 ## Hier steht der Käse, mit dem die Fahrt beginnt: auf der Käserampe
 func start_point() -> Vector3:
-	var p := Bau.point("rampe", -0.6, 2.6)
-	return track.world(p.x, p.y)
+	return hand.pos("ramp") if hand.g else track.world(Handwork.spot("ramp").x, Handwork.spot("ramp").y)
 
 func _spot(k: String) -> Vector3:
 	var p := Bau.point(k)
@@ -1538,31 +1540,46 @@ func _ride_tick(dt: float) -> void:
 				o.node.rotation.y = lerp_angle(o.node.rotation.y, PI / 2 if cos(_t * 1.6 + o.s) > 0.0 else -PI / 2, minf(dt * 9.0, 1.0))
 				if not o.gold: o.node.material_override = Tiere.herde(int(o.s), 1.0)
 
-## Kühe, Lager und Betrieb auf der Alm, passend zum Fortschritt
+## Kühe und Käselager auf der Alm: jede Kuh behält ihren Platz, neu gebaut wird nur, was neu ist oder eine andere Rasse bekommt
 func _farm_props() -> void:
-	for m in _cows: m.queue_free()
+	Bau.sync()
+	_props_key = _props_now()
+	var want := {0: Handwork.lay("cow") * Transform3D(Handwork.COW)}      # die Melkkuh
+	for i: Dictionary in Bau.all("kuh"): want[i.uid] = Bau.xf(i) * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 0.38))
+	for i: Dictionary in Bau.all("robo"):                                 # in jedem Roboter steht eine Kuh von ihm
+		if want.size() < MOST_COWS: want[i.uid] = Bau.xf(i) * Transform3D(Basis.IDENTITY, ROBO_COW)
+	var had := {}
+	for m in _cows:
+		if want.has(m.get_meta("uid")) and m.rasse == Farm.level("rasse"): had[m.get_meta("uid")] = m
+		else: m.queue_free()
 	_cows.clear()
-	if _pile_up: _pile_up.queue_free()
-	for i in mini(Farm.cows(), 14):
-		var m := Kuh.new()
-		m.baue(i, Farm.level("rasse"))
-		m.position = track.world(1.0, -7.0, 0.05) if i == 0 else track.world(12.0 + ((i - 1) / 4) * 3.6, -13.5 + ((i - 1) % 4) * 3.1)
-		m.rotation.y = 1.9 if i == 0 else i * 2.4
-		add_child(m)
+	for uid: int in want:
+		var m: Kuh = had.get(uid)
+		if m == null:
+			m = Kuh.new()
+			m.set_meta("uid", uid)
+			m.baue(_cows.size(), Farm.level("rasse"))
+			add_child(m)
+		m.transform = Handwork.ground(track, want[uid], Vector2(0.4, 1.1))
 		_cows.append(m)
-	_pile_up = Meshes.many(Meshes.cheese(eco.sort_def(), -1), 21)
+	if _pile_up == null:
+		_pile_up = Meshes.many(null, 21)
+		_pile_up.lod_bias = 0.15
+		_pile_up.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+		for i in 21: _pile_up.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 0.5), Vector3(-1.58 + ((i % 7) % 4) * 1.05, 0.25 + (i / 7) * 0.5, 0.5 - (i % 7) / 4 * 1.05)))
+		add_child(_pile_up)
+	_pile_up.multimesh.mesh = Meshes.cheese(eco.sort_def(), -1)
 	_pile_up.material_override = Skins.material(Profile.skin)
-	_pile_up.lod_bias = 0.15
-	_pile_up.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
-	for i in 21:
-		_pile_up.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 0.5), track.world(3.4 + (i % 7) / 4 * 1.05, 3.0 + ((i % 7) % 4) * 1.05, 0.25 + (i / 7) * 0.5)))
-	add_child(_pile_up)
+	_pile_up.transform = Handwork.ground(track, Handwork.lay("pile"), Vector2(2.2, 1.1))
+
+func _props_now() -> Array: return [Bau.rev, Farm.level("kuh"), Farm.level("robo"), Farm.level("rasse"), Farm.level("sort"), Farm.level("presse"), Farm.level("helper")]
 
 func milk_cow() -> void: hand.act("cow")
 func cook() -> void: hand.act("kettle")
 
 func _farm_life(dt: float) -> void:
 	Farm.tick(dt)
+	if _props_key != _props_now(): _farm_props()
 	var walk := not in_round()
 	var full := Farm.stock / Farm.load_max()
 	_pile_up.visible = walk and Farm.stock >= 1.0

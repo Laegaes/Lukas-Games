@@ -2,7 +2,7 @@ class_name Guide
 extends Node3D
 ## Führt durch die ersten Minuten: sagt den nächsten Schritt und zeigt mit einem Pfeil in der Welt darauf.
 
-const SPOTS := {"cow": [1.0, -7.0, 3.3], "kettle": [0.5, 5.0, 3.9], "press": [-9.0, -3.0, 3.9], "start": [0.0, 0.0, 3.4]}   # s, quer, Höhe
+const UP := {"cow": 3.3, "can": 2.6, "kettle": 3.9, "press": 3.9, "start": 3.4}      # Höhe des Pfeils über der Station
 static var touch := false
 var track: Track
 
@@ -37,10 +37,10 @@ func _process(_dt: float) -> void:
 ## Stellt den Pfeil auf, gibt das Ziel zurück oder INF
 func point(on: bool) -> Vector3:
 	var at: String = step().at
-	visible = on and at in SPOTS
+	visible = on and at in UP
 	if not visible: return Vector3.INF
-	var p: Array = SPOTS[at]
-	position = track.world(p[0], p[1], p[2] + 0.35 * sin(Time.get_ticks_msec() * 0.006))
+	var p := Handwork.spot("ramp" if at == "start" else at)
+	position = track.world(p.x, p.y, UP[at] + 0.35 * sin(Time.get_ticks_msec() * 0.006))
 	return position
 
 ## Der Handgriff, der gerade dran ist: [Ort, Text, Nummer]. Immer das, was am nächsten an der Rampe liegt.
@@ -51,16 +51,16 @@ static func work() -> Array:
 	if Farm.hands >= 1.0: return ["start", "Trag %s zur Rampe" % ("den Laib" if Farm.hands < 2.0 else "die %s Laibe" % Economy.fmt(Farm.hands)) + e, 5]
 	if Farm.stock >= need: return ["start", "Schieb den Käse an, ab ins Tal" + e, 6]
 	if Farm.done >= 1.0 and not Farm.has("band"): return ["press", "Hol den fertigen Käse an der Presse" + e, 5]
-	if Farm.raw >= 1.0 and not Farm.has("presse"): return ["press", "Zieh am Presshebel%s   %d / %d" % [hold, Farm.push, Farm.PUSHES], 4]
+	if Farm.raw >= 1.0 and not Farm.has("presse"): return ["press", "Zieh am Presshebel%s   %d / %d" % [hold, Farm.push, Farm.pushes()], 4]
 	var liter := Farm.MILK * clampf(minf(Farm.batch(), ceilf(need - Farm.stock)), 1.0, 1.0e9)
-	if Farm.milk >= liter or (Farm.stir > 0 and Farm.milk >= Farm.MILK): return ["kettle", "Rühr im Kessel%s   %d / %d" % [hold, Farm.stir, Farm.STIRS], 3]
+	if Farm.milk >= liter or (Farm.stir > 0 and Farm.milk >= Farm.MILK): return ["kettle", "Rühr im Kessel%s   %d / %d" % [hold, Farm.stir, Farm.stirs()], 3]
 	if not Farm.has("leitung"):
 		if Farm.pail > 0.0 and (Farm.pail >= Farm.pail_max() - 0.01 or Farm.milk + Farm.pail >= liter): return ["kettle", "Leer den Eimer in den Kessel" + e, 2]
-		if Farm.has("robo") and Farm.can > 0.0: return ["cow", "Hol die Robotermilch im Stall" + e, 1]
+		if Handwork.fetch(): return ["can", "Hol die Milch beim Melkroboter" + e, 1]
 		return ["cow", "Melk die Kuh%s   %s / %s Liter" % [hold, Farm.num(snappedf(Farm.pail, 0.01)), Farm.num(Farm.pail_max())], 1]
 	return ["cow", ("Melk mit, dann geht es schneller" if Farm.has("robo") else "Melk die Kuh") + "%s   %s / %s Liter" % [hold, Economy.fmt(Farm.milk), Economy.fmt(liter)], 1]
 
-## {text, at}: at ist cow, kettle, press, start, shop:<Reiter> oder ""
+## {text, at}: at ist cow, can, kettle, press, start, shop:<Reiter> oder ""
 static func step() -> Dictionary:
 	if Farm.gold > 0 or Farm.won: return {"text": "", "at": ""}
 	var w := work()

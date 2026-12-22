@@ -6,7 +6,6 @@ extends Node3D
 enum M { QUEUE, PREP, RIDE, CHEER, FALL, FLY }
 const CREW := 12               # mehr Figuren gibt es nicht, danach fahren sie nur öfter
 const MAX_ROLLING := 6
-const START := Vector2(2.0, 8.3)    # (s, lat) der eigenen Startrampe, zwischen Käsomat und Bergkarte
 const LANE := 20.0             # Heimflug am rechten Rand
 ## Wesen: tempo, schlenker (m), wie gern hüpfen (pro Sekunde)
 const KINDS := {"vorsichtig": [0.86, 3.5, 0.0], "wild": [1.12, 7.5, 0.25], "verpeilt": [0.97, 8.5, 0.05], "angeber": [1.06, 5.0, 0.4], "müde": [0.9, 5.5, 0.0], "tanzwütig": [1.0, 6.5, 0.3]}
@@ -326,8 +325,31 @@ func _leave() -> void:             # z. B. nach dem Reifekeller
 	if _speaker == b: _speaker = null
 	b.queue_free()
 
+static var _from := Vector2.ZERO
+static var _out := 0.0
+static var _rev := -1
+
+## Merkt sich Startkante und Ausfahrt der KI-Rampe bis zur nächsten Änderung am Hof
+static func _look_up() -> void:
+	_rev = Bau.rev
+	var i := Bau.first("helper")
+	if i.is_empty(): return             # verkauft: wer noch da ist, geht vom alten Platz aus heim
+	_from = Vector2(7.0 - i.z, i.x)
+	_out = i.x
+	for k in 23:                       # am Hang unterhalb die freie Gasse, die am nächsten liegt
+		var x: float = i.x + (k + 1) / 2 * 0.4 * (1.0 if k % 2 else -1.0)
+		var way := Bau.corners(Vector2(2.2, 16.0), x, i.z - 13.5, 0.0)
+		if not Bau.items.any(func(o: Dictionary) -> bool: return not o.k in ["weg", "helper"] and Bau.hit(way, Bau.corners(Bau.size(o.k, o.get("s", "")), o.x, o.z, o.r))):
+			_out = x
+			break
+
+## (s, lat) der Startkante
+static func start() -> Vector2:
+	if _rev != Bau.rev: _look_up()
+	return _from
+
 static func _slot(i: int) -> Vector2:
-	return Vector2(-0.9 - 1.75 * i, 8.0) if i < 6 else Vector2(-4.4 - 1.75 * ((i - 6) % 4), 6.3 if i < 10 else 9.9)
+	return start() + (Vector2(-2.9 - 1.75 * i, -0.3) if i < 6 else Vector2(-6.4 - 1.75 * ((i - 6) % 4), -2.0 if i < 10 else 1.6))
 
 static func skill() -> float: return Farm.level("kihirn") / 10.0
 static func motor() -> float: return minf(1.0 + 0.06 * Farm.level("kitempo"), 1.6)
@@ -370,7 +392,7 @@ func _prepare(b: Bot) -> void:
 	c.collision_mask = 2
 	c.freeze = true
 	c.brain = _think.bind(b)
-	c.position = track.world(START.x, START.y, c.r + 0.03)
+	c.position = track.world(start().x, start().y, c.r + 0.03)
 	c.smashed.connect(_on_smash.bind(b))
 	c.hurt.connect(_on_hurt.bind(b))
 	c.crumbled.connect(_on_crumble.bind(b))
@@ -379,7 +401,7 @@ func _prepare(b: Bot) -> void:
 	c.reset_physics_interpolation()
 	g.cheeses.append(c)
 	b.cheese = c
-	b.target = START.y
+	b.target = start().y
 	b.last_hit = null
 
 func _launch(b: Bot) -> void:
@@ -401,8 +423,8 @@ func _think(c: Cheese, fwd: float, dt: float, b: Bot) -> float:
 
 func _plan(c: Cheese, fwd: float, b: Bot) -> void:
 	var s := c.s
-	if s < 12.0:                   # gerade zwischen Käsomat und Bergkarte durch
-		b.target = START.y
+	if s < 14.0:                   # auf dem Hang vor dem Hof an allem vorbei, was dort steht
+		b.target = _out
 		return
 	if s > Track.FINISH - 25.0:    # im Tal nebeneinander einparken
 		b.target = (3.5 + (b.id % 3) * 2.8) * (1.0 if b.id % 2 else -1.0)
@@ -520,7 +542,9 @@ func _process(dt: float) -> void:
 						talk(b, "hallo", 1.0)
 				elif to.length() > 15.0: b.greeted = false
 			M.PREP:                # hinter den Laib laufen, dann anschieben
-				var want := Vector2(START.x - b.cheese.r - 0.55, START.y)
+				var at := start()
+				b.cheese.position = track.world(at.x, at.y, b.cheese.r + 0.03)      # die Rampe kann gerade umgezogen sein
+				var want := Vector2(at.x - b.cheese.r - 0.55, at.y)
 				var d := want - Vector2(b.s, b.lat)
 				speed = 5.0
 				if d.length() > 0.1:
@@ -570,14 +594,14 @@ func _process(dt: float) -> void:
 			M.FLY:
 				speed = lerpf(9.0, 45.0, smoothstep(-10.0, 80.0, b.s)) * minf(0.15 + b.t * 0.5, 1.0)
 				b.s -= speed * dt
-				var side := lerpf(8.0, LANE, smoothstep(12.0, 70.0, b.s))
+				var side := lerpf(start().y - 0.3, LANE, smoothstep(12.0, 70.0, b.s))
 				var turn := (side - b.lat) * minf(dt * 1.6, 1.0)
 				b.lat += turn
 				b.up = minf(b.up + 5.0 * dt, 11.5 * smoothstep(-13.0, 45.0, b.s))
 				b.position = track.world(b.s, b.lat, b.up)
 				yaw = PI
 				b.pose = "flug"
-				if b.s < -11.5:
+				if b.s < start().x - 13.5:
 					b.up = 0.0
 					queue.append(b)
 					b.to(M.QUEUE)

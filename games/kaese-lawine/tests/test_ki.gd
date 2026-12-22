@@ -1,5 +1,5 @@
 # godot --headless --fixed-fps 60 --path . --script res://tests/test_ki.gd
-# Prüft die KI-Fahrer: starten, ankommen, heimfliegen, kein Extrageld, stören nicht, Fahrschule wirkt, räumen auf.
+# Prüft die KI-Fahrer: starten, ankommen, heimfliegen, kein Extrageld, stören nicht, Fahrschule wirkt, räumen auf, ziehen mit der Rampe um.
 extends SceneTree
 
 var failed := 0
@@ -101,4 +101,43 @@ func run() -> bool:
 	ok(r.crew.is_empty() and r.queue.is_empty() and r.rolling() == 0 and not r.get_children().any(func(n): return n is Riders.Bot), "alles aufgeräumt")
 	await wait(60 * 8)
 	ok(g.track.objs.all(func(o): return o.alive) and r.broken.is_empty(), "alle Hindernisse stehen wieder")
+	await moved()
 	return true
+
+## Die Rampe steht, wo der Spieler sie hinstellt: Schlange, Anlauf und Start ziehen mit, auch mitten im Anschieben
+func moved() -> void:
+	Farm.lv.hammer = 1
+	Farm.lv.helper = 6
+	Bau.sync()
+	await wait(60 * 9)
+	var h := Bau.first("helper")
+	var i := 0
+	while r.crew.all(func(b): return b.mode != Riders.M.PREP) and i < 900:
+		await physics_frame
+		i += 1
+	ok(Bau.move(h.uid, -12.0, 7.0, 0.0) and Riders.start() == Vector2(0.0, -12.0), "Rampe umgestellt, während einer anschiebt")
+	await wait(1)
+	await process_frame
+	await process_frame
+	for b in r.crew:
+		if b.mode == Riders.M.PREP: ok(absf(b.cheese.position.x + 12.0) < 0.5, "sein Laib ist mit umgezogen")
+	var was: int = r.launched
+	var from: Array = []
+	var seen := {}
+	for n in 60 * 40:
+		await physics_frame
+		for b in r.crew:
+			if b.mode == Riders.M.RIDE and is_instance_valid(b.cheese) and not seen.has(b.cheese):
+				seen[b.cheese] = true
+				if b.cheese.s < 6.0: from.append(b.cheese.lat)
+	ok(r.launched >= was + 3 and from.size() >= 3 and from.all(func(x): return absf(x + 12.0) < 1.5), "%d Starts von der neuen Rampe (quer %s)" % [r.launched - was, from.map(func(x): return snappedf(x, 0.1))])
+	var bad: Array = r.queue.filter(func(b): return Vector2(b.s, b.lat).distance_to(Riders._slot(r.queue.find(b))) > 0.3 and b.t > 12.0)
+	ok(bad.is_empty() and r.queue.all(func(b): return b.t < 12.0 or absf(b.lat + 12.0) < 2.4 and b.s < 0.0 and b.s > -10.0), "%d warten hinter der neuen Rampe" % r.queue.size())
+	# steht etwas in der Ausfahrt, fahren sie daran vorbei
+	Bau.move(Bau.first("huette").uid, -40.0, 30.0, 0.0)
+	Bau._add("laterne", -12.0, -4.0, 0.0, 0.0)
+	Riders.start()
+	ok(absf(Riders._out + 12.0) > 1.3 and absf(Riders._out + 12.0) < 4.5, "Ausfahrt weicht einem Ding am Hang aus (quer %.1f)" % Riders._out)
+	Bau.sell(h.uid)
+	await wait(30)
+	ok(r.crew.is_empty() and r.rolling() == 0 and Farm.level("helper") == 0, "Rampe verkauft: keine Fahrer mehr")
