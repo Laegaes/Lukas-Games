@@ -7,3 +7,5 @@ Hier baue ich mit Claude Games.
 - Der Router nennt Pfade wie `skills/godot/...`: Hier liegen alle Skills flach unter `.claude/skills/<name>/`.
 - Jedes Game bekommt einen eigenen Ordner unter `games/`.
 - Antworten auf Deutsch, kurz und direkt.
+- Godot (4.8 stable) in der Cloud-Umgebung: `/usr/local/bin/godot`. Fehlt es in einer neuen Sitzung, von github.com/godotengine/godot/releases neu laden.
+- Godot auf dem PC: noch nicht eingetragen.
