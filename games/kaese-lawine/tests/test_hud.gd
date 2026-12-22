@@ -51,6 +51,17 @@ func clean(label: String) -> void:
 			if rect(list[i]).grow(-3).intersects(rect(list[j]).grow(-3)): bad += "\n      Überdeckt: %s %s  mit  %s %s" % [name_of(list[i]), rect(list[i]), name_of(list[j]), rect(list[j])]
 	ok(bad == "", "%s (%d Teile)%s" % [label, list.size(), bad])
 
+## Zahl auf der Kette, Chip oder Karte
+func card(id: String) -> Dictionary:
+	for c in g.panels._cards:
+		if c.id == id: return c
+	return {}
+
+func chips() -> Array: return g.hud._chips.keys().filter(func(k): return g.hud._chips[k].visible)
+
+func say(at: String, text: String) -> void:
+	ok(Guide.step().at == at and g.hud.todo().contains(text), g.hud.todo().replace("\n", " / "))
+
 func name_of(c: Control) -> String:
 	if "text" in c: return c.text.left(24)
 	return "links" if c == g.hud._panel else "Menü" if c == g.hud._menu else c.get_class()
@@ -72,6 +83,14 @@ func window(label: String) -> void:
 		if rolls and (r.position.x < -1.0 or r.end.x > full.end.x + 1.0) and not g.panels.page == "slot": bad += "\n      Breite: %s %s" % [name_of(c), r]
 		if c is Label and c.autowrap_mode == TextServer.AUTOWRAP_OFF and not c.clip_text and c.get_parent() is Button and rect(c).size.x > c.size.x + 1: bad += "\n      Text zu lang: " + c.text
 	if g.panels.page == "shop":
+		for b: Button in g.panels.find_children("*", "Button", true, false).filter(func(x): return x.has_meta("tab")):
+			var room: float = b.size.x - b.get_theme_stylebox("normal").content_margin_left - 8 - (28 if g.panels._tabs[b.get_meta("tab")].visible else 0)
+			var need: float = b.get_theme_font("font").get_string_size(b.text, 0, -1, 18).x
+			if need > room: bad += "\n      Reiter zu eng: %s braucht %d, hat %d" % [b.text, need, room]
+		for c in g.panels._chain:
+			if rect(c.name).intersects(c.how.get_global_rect()): bad += "\n      Kette: %s unter dem Zeichen" % c.name.text
+			for l in [c.name, c.rate]:
+				if rect(l).size.x > l.size.x: bad += "\n      Kette zu eng: " + l.text
 		for c in g.panels._cards:
 			var end: float = (c.next if c.next.text != "" else c.now).get_global_rect().end.x
 			var top: float = (c.tip if c.tip.text != "" else c.lvl).get_global_rect().end.x
@@ -109,14 +128,56 @@ func run() -> bool:
 	for id: String in Farm.LIST: Calc.effect(false, id, 3)
 	Empire.reset()
 
-	# Einkommen und Wartezeit stimmen mit der echten Automatik überein
+	# Einkommen gegen die echte Automatik: 60 Sekunden, alle 64 Kombinationen der Maschinen, leer und mit Vorrat
+	var worst := 0.0
+	var where := ""
+	for bits in 64:
+		for store in [0.0, 37.0, 5000.0]:
+			Farm.reset()
+			for i in 6:
+				if bits & (1 << i): Farm.lv[Calc.CHAIN[i].id] = 1 if Farm.LIST[Calc.CHAIN[i].id].max == 1 else 3
+			Farm.lv.linien = bits % 3
+			Farm.milk = store * 5.0
+			Farm.stock = store
+			Farm.raw = store
+			Farm.done = store
+			Farm.tick(0.0)
+			var say_inc := Calc.income()
+			var before := Farm.bank
+			for i in 600: Farm.tick(0.1)
+			var real := (Farm.bank - before) / 60.0
+			var off := absf(real - say_inc) / maxf(real, 0.01)
+			if off > worst:
+				worst = off
+				where = "Maschinen %s, Vorrat %d: %.3f gezeigt, %.3f echt" % [String.num_int64(bits, 2), store, say_inc, real]
+			if store == 0.0 and bits != 63 and say_inc > 0.0: ok(false, "ohne alle sechs Maschinen fließt nichts (%d)" % bits)
+	ok(worst < 0.03, "Taler/s stimmt über 60 Sekunden, größte Abweichung %.1f %%   %s" % [worst * 100, where])
 	Farm.reset()
-	for id in ["robo", "senn", "helper"]: Farm.lv[id] = 3
-	for i in 300: Farm.tick(1.0)
-	Farm.bank = 0.0
-	for i in 100: Farm.tick(1.0)
-	ok(absf(Farm.bank / 100.0 / Calc.income() - 1.0) < 0.1, "Taler/s stimmt: %.2f gezeigt, %.2f echt" % [Calc.income(), Farm.bank / 100.0])
-	ok(Calc.jam()[0] != "" and Calc.tip() in Farm.LIST, "Engpass: %s" % Calc.jam()[0])
+	for x in Calc.CHAIN: Farm.lv[x.id] = 1
+	ok(Calc.income() > 0.0 and Calc.wait(Farm.bank + Calc.income() * 90.0) == "in 2 Min.", "Wartezeit: " + Calc.wait(Farm.bank + Calc.income() * 90.0))
+	for x in Calc.CHAIN:
+		Farm.reset()
+		for y in Calc.CHAIN: Farm.lv[y.id] = 0 if x == y else 1
+		var jam := Calc.jam()
+		ok(jam[2] == Calc.index(x.id) and Calc.tip() == x.id and Calc.autos() == 5 and Calc.income() == 0.0, "nur %s fehlt: %s" % [x.name, jam[0]])
+	Farm.reset()
+	for x in Calc.CHAIN: Farm.lv[x.id] = 1
+	Farm.lv.robo = 30
+	Farm.lv.senn = 20
+	ok(Calc.jam()[2] == 5, "alles automatisch, Fahrer bremsen: " + Calc.jam()[0])
+	Farm.lv.helper = 40
+	Farm.lv.senn = 1
+	ok(Calc.jam()[2] == 2, "alles automatisch, Käserei bremst: " + Calc.jam()[0])
+	Farm.lv.senn = 40
+	Farm.lv.robo = 1
+	ok(Calc.jam()[2] == 0, "alles automatisch, Milch bremst: " + Calc.jam()[0])
+	ok(Calc.goal(1) == "linien" and Calc.goal(3) == "linien", "Tipp auf eine fertige Maschine führt zur Fertigungsstraße")
+
+	# Einmalige Käufe: nur ein Stück, egal welche Menge
+	Farm.reset()
+	Farm.bank = 1e9
+	for a in [1, 10, 0]: ok(Calc.offer(false, "leitung", a) == [1, Farm.cost("leitung")], "Milchleitung gibt es nur einmal (Menge %d)" % a)
+	ok(Calc.buy(false, "leitung", 0) == 1 and Calc.buy(false, "leitung", 0) == 0 and Calc.effect(false, "leitung", 0) == ["Eimer schleppen: nie wieder", ""], "danach: Eimer schleppen: nie wieder")
 
 	# Einstieg: Schritt für Schritt bis zur Automatik
 	Farm.reset()
@@ -124,19 +185,42 @@ func run() -> bool:
 	g = load("res://main.tscn").instantiate()
 	root.add_child(g)
 	await wait(20)
-	ok(g.hud.todo().begins_with("1.") and Guide.step().at == "cow", g.hud.todo())
+	say("cow", "1. Melk die Kuh")
 	g.hud.title(false)
 	g.walker.place(-4.0, -4.0)
 	await wait(10)
-	ok(g.guide.visible and g.guide.position.distance_to(g.track.world(1.0, -7.0)) < 6.0, "Pfeil steht über der Kuh")
-	Farm.milk = 25.0
-	ok(Guide.step().at == "kettle" and g.hud.todo().begins_with("2."), g.hud.todo())
-	Farm.stock = 5.0
-	ok(Guide.step().at == "start" and g.hud.todo().begins_with("3."), g.hud.todo())
-	Farm.sold = 5.0
-	Farm.bank = 20.0
-	ok(g.hud.todo().begins_with("4. Noch 5 Taler"), g.hud.todo().replace("\n", " / "))
-	Farm.bank = 30.0
+	ok(g.guide.visible and Vector2(g.guide.position.x, g.guide.position.z).distance_to(Vector2(g.track.world(1.0, -7.0).x, g.track.world(1.0, -7.0).z)) < 0.5, "Pfeil steht über der Kuh")
+	ok(chips() == ["pail"] and not g.hud._auto.visible, "links nur der Eimer")
+	# Die ganze Kette mit den echten Handgriffen, bis der erste Käse auf der Rampe liegt
+	var tries := 0
+	while Guide.step().at == "cow" and tries < 500:
+		Farm.squeeze()
+		tries += 1
+	ok(tries > 5 and tries < 500, "%d Mal gemolken, Eimer voll" % tries)
+	say("kettle", "2. Leer den Eimer")
+	Farm.pour()
+	say("kettle", "3. Rühr")
+	for i in Farm.STIRS - 1: Farm.cook()
+	await wait(3)
+	ok(g.hud._chips.milk.get_child(1).text.begins_with("Rühren"), "links: " + g.hud._chips.milk.get_child(1).text)
+	say("kettle", "%d / %d" % [Farm.STIRS - 1, Farm.STIRS])
+	Farm.cook()
+	say("press", "4. Zieh")
+	await wait(3)
+	ok(g.guide.position.distance_to(g.track.world(-9.0, -3.0)) < 6.0 and "raw" in chips(), "Pfeil steht über der Presse")
+	for i in Farm.PUSHES: Farm.press()
+	say("press", "5. Hol")
+	Farm.grab()
+	say("start", "5. Trag")
+	await wait(3)
+	ok(chips().has("hands") and not chips().has("done"), "links: Käse in der Hand")
+	Farm.drop()
+	say("start", "6. Schieb")
+	Farm.take_load()
+	Farm.sold = 1.0
+	Farm.bank = 4.0
+	say("cow", "7. Spar auf dein erstes Upgrade: 4 / %s Taler" % Economy.fmt(Farm.cost("kuh")))
+	Farm.bank = Farm.cost("kuh")
 	await wait(5)
 	ok(Guide.step().at == "shop:stall" and g.hud._down.visible and g.hud._badge.visible, g.hud.todo().replace("\n", " / "))
 	g.panels.shop_tab = "ki"
@@ -144,21 +228,59 @@ func run() -> bool:
 	ok(g.panels.shop_tab == "stall", "Shop öffnet gleich den richtigen Reiter")
 	var heard: Array = []
 	g.panels.building_bought.connect(func(id: String) -> void: heard.append(id))
-	g.panels._cards[0].b.pressed.emit()
+	card("kuh").b.pressed.emit()
 	ok(Farm.level("kuh") == 1 and g._cows.size() == 2 and heard.is_empty(), "Klick im Shop kauft die zweite Kuh, sie steht da")
+	ok(not is_instance_valid(g.panels._party), "Kuh ist keine Maschine: kein großer Jubel")
 	g.panels.close()
-	ok(g.hud.todo().begins_with("5."), g.hud.todo().replace("\n", " / "))
+
+	# Von Maschine zu Maschine: jede einzeln, billigste zuerst, mit Jubel
 	Farm.sold = 20.0
-	Farm.bank = 200.0
-	ok(Guide.step().at == "shop:imperium" and g.hud.todo().begins_with("6."), g.hud.todo().replace("\n", " / "))
+	Quests.level = {"milk": 1}
+	Profile.stats = {"pour": 1.0, "press": 1.0, "carry": 1.0}
+	Quests.active = [{"k": "pour", "goal": 9, "p": 0}, {"k": "press", "goal": 9, "p": 0}, {"k": "carry", "goal": 9, "p": 0}]
+	for nr in 6:
+		Farm.bank = 0.0
+		var id := Calc.next()
+		if id == "" or Farm.LIST.keys().any(func(k): return Calc.index(k) >= 0 and not Farm.has(k) and Farm.cost(k) < Farm.cost(id)): ok(false, "nächste Maschine ist nicht die billigste")
+		if Empire.lv.is_empty() and Empire.cost("stall") < Farm.cost(id):
+			say(Guide.work()[0], "Spar auf dein erstes Gebäude")
+			Farm.bank = Empire.cost("stall")
+			ok(Guide.step().at == "shop:imperium", g.hud.todo().replace("\n", " / "))
+			g.open_panel("shop")
+			card("stall").b.pressed.emit()
+			ok(Empire.level("stall") == 1 and heard == ["stall"], "erstes Gebäude gekauft, Signal building_bought kommt")
+			g.panels.close()
+			Farm.bank = 0.0
+		say(Guide.work()[0], "Maschine %d/6: Spar auf %s" % [nr + 1, Calc.thing(id)])
+		Farm.bank = Farm.cost(id)
+		say("shop:" + Farm.LIST[id].tab, "Maschine %d/6: Kauf %s" % [nr + 1, Calc.thing(id)])
+		g.open_panel("shop")
+		var i := Calc.index(id)
+		ok(g.panels._chain[i].how.id == "hand" and g.panels._chain[i].rate.text == "von Hand", "Kette zeigt die Hand bei " + Calc.CHAIN[i].name)
+		card(id).b.pressed.emit()
+		await wait(3)
+		ok(Farm.has(id) and is_instance_valid(g.panels._party) and g.panels._chain[i].how.id == "auto", "%s gekauft: %s" % [Farm.LIST[id].name, Calc.CHAIN[i].cheer])
+		if Calc.once(false, id): ok(card(id).cost.text == "GEKAUFT" and card(id).b.disabled and card(id).lvl.text == "", "Karte sagt GEKAUFT")
+		ok(not Quests.active.any(func(q): return Quests.HAND.get(q.k, "") == id and q.k in ["pour", "press", "carry"]) and Quests.active.size() == 3, "kein unmöglicher Auftrag")
+		g.panels.close()
+		await wait(3)
+		ok(g.hud._auto_text.text == ("Automatisiert %d/6" % (nr + 1) if nr < 5 else "Alles automatisch!"), g.hud._auto_text.text)
+	ok(not Empire.lv.is_empty() and g.hud.todo() == "", "danach ist der Einstieg vorbei")
+	Farm.tick(1.0)
+	await wait(3)
+	ok(chips().all(func(k): return k == "milk") and g.hud._jam.visible, "links steht nur noch der Kessel, Engpass: " + g.hud._jam.text)
 	g.open_panel("shop")
-	g.panels._cards[0].b.pressed.emit()
-	ok(Empire.level("stall") == 1 and heard == ["stall"], "erstes Gebäude gekauft, Signal building_bought kommt")
+	for i in 6:
+		g.panels._chain[i].b.pressed.emit()
+		await wait(2)
+		ok(not card(Calc.goal(i)).is_empty(), "Tipp auf %s zeigt %s" % [Calc.CHAIN[i].name, Farm.LIST[Calc.goal(i)].name])
+	Farm.bank = Farm.cost("linien")
+	Quests.active[0] = {"k": "line", "goal": 1, "p": 0}
+	g.panels.jump_to("linien")
+	card("linien").b.pressed.emit()
+	ok(Farm.level("linien") == 1 and Quests.level.get("line", 0) == 1, "Auftrag Fertigungsstraße erledigt")
+	ok(["masch1", "masch3", "masch6", "linie1"].all(func(x): return x in Feats.check() or Profile.feats.has(x)), "Erfolge für Maschinen und Fertigungsstraße")
 	g.panels.close()
-	for id in ["robo", "senn", "helper"]:
-		ok(g.hud.todo().contains(Farm.LIST[id].name), g.hud.todo().replace("\n", " / "))
-		Farm.lv[id] = 1
-	ok(g.hud.todo() == "", "danach ist der Einstieg vorbei")
 
 	# Knöpfe mit dem Finger, auch mit dem zweiten
 	Farm.stock = 5.0
@@ -201,8 +323,30 @@ func run() -> bool:
 		Empire.reset()
 		for id in ["robo", "senn", "helper"]: Farm.lv[id] = 0
 		g.hud.talk("Kessel", "Zu wenig Milch! Ein Käse braucht 5 Liter. Ab zur Kuh. Und zwar ein bisschen flott, bitte!")
+		# Schlimmster Fall links: alles gleichzeitig unterwegs
+		for id in ["leitung", "presse", "band"]: Farm.lv[id] = 0
+		Farm.lv.robo = 1
+		Farm.pail = 123.4
+		Farm.can = 12345.0
+		Farm.milk = 54321.0
+		Farm.stir = 7
+		Farm.raw = 1234.0
+		Farm.push = 3
+		Farm.done = 2345.0
+		Farm.hands = 12.0
+		await clean(tag + " Alm mit vollen Händen")
+		Farm.pail = 0.0
+		Farm.can = 0.0
+		Farm.milk = 0.0
+		Farm.raw = 0.0
+		Farm.done = 0.0
+		Farm.hands = 0.0
+		Farm.stir = 0
+		Farm.push = 0
+		Farm.lv.robo = 0
 		await clean(tag + " Alm mit Aufgabe, Meldung, Gespräch")
 		for id in ["robo", "senn", "helper"]: Farm.lv[id] = 12
+		for id in ["leitung", "presse", "band"]: Farm.lv[id] = 1
 		Empire.lv = {"stall": 3}
 		await clean(tag + " Alm spät")
 		g.open_panel("shop")
@@ -215,6 +359,10 @@ func run() -> bool:
 					g.panels.open_shop()
 					if a == 0 or tab == "fahrt": await window("%s Shop %s Menge %d, Konto %s" % [tag, tab, a, Economy.fmt(bank)])
 		g.panels.amount = 1
+		for i in 6:
+			g.panels._machine_party(i)
+			await window("%s Jubel %s" % [tag, Calc.CHAIN[i].cheer])
+		g.panels._party_end()
 		for page in ["open_feats", "open_options", "open_maps", "open_slot", "open_friends"]:
 			g.panels.call(page)
 			await window("%s %s" % [tag, page])

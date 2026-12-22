@@ -2,40 +2,71 @@ class_name Calc
 extends RefCounted
 ## Rechenhilfen für Anzeige und Shop: Einkommen, Engpass, Mengenkauf, Wartezeit. Ändert nichts am Spiel außer buy().
 
-## Was die Automatik pro Sekunde schafft, alles in Käse: [Milch reicht für, Käserei, KI-Fahrer]
+## Die sechs Handgriffe in der Reihenfolge der Arbeit. Jede Maschine nimmt genau einen ab.
+const CHAIN := [
+	{"id": "robo", "name": "Melken", "icon": "kuh", "gone": "melken", "cheer": "NIE WIEDER MELKEN!", "old": "Kalte Finger, beleidigte Kuh", "new": "Der Roboter hat beheizte Hände"},
+	{"id": "leitung", "name": "Schleppen", "icon": "eimer", "gone": "schleppen", "cheer": "NIE WIEDER SCHLEPPEN!", "old": "Eimer voll, Schuhe auch", "new": "Die Milch läuft. Du nicht."},
+	{"id": "senn", "name": "Rühren", "icon": "kessel", "gone": "rühren", "cheer": "NIE WIEDER RÜHREN!", "old": "Arme wie Pudding", "new": "Mäuse mit Muckis"},
+	{"id": "presse", "name": "Pressen", "icon": "hebel", "gone": "pressen", "cheer": "NIE WIEDER PRESSEN!", "old": "Ziehen, ächzen, ziehen", "new": "Zisch! Bumm! Käse!"},
+	{"id": "band", "name": "Tragen", "icon": "tragen", "gone": "tragen", "cheer": "NIE WIEDER TRAGEN!", "old": "Laib für Laib zur Rampe", "new": "Der Käse fährt Rolltreppe"},
+	{"id": "helper", "name": "Fahren", "icon": "speed", "gone": "fahren", "cheer": "ER FÄHRT OHNE DICH!", "old": "Jede Fuhre selbst ins Tal", "new": "Die KI liefert. Du darfst, musst aber nicht."}]
+const SOON := 60.0            # so viele Sekunden vorausschauen: Vorräte zählen mit, solange sie reichen
+
+static func autos() -> int: return CHAIN.filter(func(c): return Farm.has(c.id)).size()
+static func index(id: String) -> int: return CHAIN.map(func(c): return c.id).find(id)
+static func once(emp: bool, id: String) -> bool: return not emp and int(Farm.LIST[id].max) == 1
+static func cheapest(ids: Array) -> String:
+	var best := ""
+	for id: String in ids:
+		if id in Farm.LIST and not Farm.maxed(id) and (best == "" or Farm.cost(id) < Farm.cost(best)): best = id
+	return best
+
+## Die billigste Maschine, die noch fehlt, "" = alles läuft von allein
+static func next() -> String: return cheapest(CHAIN.map(func(c): return c.id).filter(func(id): return not Farm.has(id)))
+
+## Was jede Maschine pro Sekunde schaffen könnte, alles in Käse: [Milch reicht für, Käserei, KI-Fahrer]
 static func flow() -> Array:
 	return [Farm.milk_rate() / Farm.MILK, Farm.cook_rate(), Farm.ship_rate()]
 
-## Taler pro Sekunde ohne eigenes Zutun. Volle Vorräte (über 1 Minute) zählen mit.
-static func income() -> float:
+## Käse pro Sekunde, der wirklich ohne eigenes Zutun im Tal landet (Schnitt der nächsten Minute).
+## Fehlt ein Handgriff, fließt nur noch, was dahinter schon auf Vorrat liegt.
+static func alone() -> float:
 	var f := flow()
-	var made: float = f[1] if Farm.milk > f[1] * Farm.MILK * 60.0 else minf(f[0], f[1])
-	var out: float = f[2] if Farm.stock > f[2] * 60.0 else minf(f[2], made)
-	return out * Farm.price() * Farm.ki_share()
+	var made: float = minf(f[1], (f[0] if Farm.has("leitung") else 0.0) + Farm.milk / Farm.MILK / SOON)
+	var pressed: float = made + Farm.raw / SOON if Farm.has("presse") else 0.0
+	var brought: float = pressed + (Farm.done + Farm.hands) / SOON if Farm.has("band") else 0.0
+	return minf(f[2], brought + Farm.stock / SOON)
 
-## Engpass: [Text, Upgrades die helfen, Stelle in flow() oder -1]
+static func income() -> float: return alone() * Farm.price() * Farm.ki_share()
+
+## Engpass: [Text, Upgrades die helfen, Stelle in CHAIN oder -1]
 static func jam() -> Array:
+	var id := next()
+	if id != "":
+		return ["Du %s noch selbst: kauf %s" % [{"robo": "melkst", "leitung": "schleppst", "senn": "rührst", "presse": "presst", "band": "trägst", "helper": "fährst"}[id], thing(id)], [id], index(id)]
 	var f := flow()
-	var out := ["", [], -1]
-	if f[0] > 0.0 and f[1] <= 0.0: out = ["Milch staut sich: kauf einen Mäuse-Senn", ["senn"], 1]
-	elif f[1] > 0.0 and f[0] <= 0.0: out = ["Zu wenig Milch: kauf Melkroboter", ["robo"], 0]
-	elif f[0] > 0.0 and f[2] <= 0.0: out = ["Niemand fährt von allein: kauf KI-Fahrer", ["helper"], 2]
-	elif f[0] > 0.0:
-		var lo: float = f.min()
-		if f.max() < lo * 1.3: out = ["Läuft rund! Mach den Käse teurer", ["rezept", "sort"], -1]
-		elif lo == f[0]: out = ["Zu wenig Milch: kauf Kühe", ["kuh", "eimer", "robo", "rasse"], 0]
-		elif lo == f[1]: out = ["Käserei zu langsam: Kessel oder Mäuse", ["kessel", "senn"], 1]
-		else: out = ["Zu wenig Fahrer: kauf KI-Fahrer", ["helper", "kitempo", "extra"], 2]
-	elif Farm.stock >= Farm.load_max(): out = ["Ladung voll: ab ins Tal damit!", [], -1]
-	out[1] = out[1].filter(func(id): return id in Farm.LIST and not Farm.maxed(id))
+	var lo: float = f.min()
+	var out := ["Zu wenig Fahrer", ["helper", "kitempo", "extra"], 5]
+	if f.max() < lo * 1.3: out = ["Läuft rund", ["rezept", "sort"], -1]
+	elif lo == f[0]: out = ["Zu wenig Milch", ["kuh", "eimer", "robo", "rasse", "linien"], 0]
+	elif lo == f[1]: out = ["Käserei zu langsam", ["kessel", "senn", "linien"], 2]
+	out[1] = out[1].filter(func(x): return x in Farm.LIST and not Farm.maxed(x))
+	if out[1].size(): out[0] += "! Tipp: " + Farm.LIST[cheapest(out[1])].name
 	return out
 
+## Mit Artikel, für ganze Sätze
+static func thing(id: String) -> String:
+	return {"robo": "den Melkroboter", "leitung": "die Milchleitung", "senn": "den Mäuse-Senn", "presse": "die Dampfpresse", "band": "das Förderband", "helper": "den KI-Fahrer"}.get(id, Farm.LIST[id].name)
+
 ## Das billigste Upgrade, das den Engpass löst
-static func tip() -> String:
-	var best := ""
-	for id: String in jam()[1]:
-		if best == "" or Farm.cost(id) < Farm.cost(best): best = id
-	return best
+static func tip() -> String: return cheapest(jam()[1])
+
+## Wohin ein Tipp auf die Kette springt: fehlende Maschine oder das, was diese Stelle schneller macht
+static func goal(i: int) -> String:
+	var id: String = CHAIN[i].id
+	if not Farm.has(id): return id
+	var up := cheapest([["robo", "kuh", "eimer", "rasse"], ["linien"], ["senn", "kessel"], ["linien"], ["linien"], ["helper", "kitempo", "extra"]][i])
+	return up if up != "" else id
 
 # --- Mengenkauf: src ist Farm oder Empire --------------------------------
 static func top(emp: bool, id: String) -> int: return Empire.MAX if emp else int(Farm.LIST[id].max)
@@ -71,6 +102,8 @@ static func buy(emp: bool, id: String, amount: int) -> int:
 ## [jetzt, danach] als Text für n Stufen auf einmal; danach ist "" wenn voll
 static func effect(emp: bool, id: String, n: int) -> Array:
 	var a := (Empire.effect(id) if emp else Farm.effect(id)).split("  >  ")
+	if once(emp, id) and Farm.has(id): return [a[0].get_slice(":", 0) + ": " + a[-1], ""]
+	if id == "linien" and not emp: return ["Tempo der ganzen Fabrik: x" + Empire._x(Farm.lines()), "x" + Empire._x(Farm.lines(Farm.level(id) + n)) if n > 0 else ""]
 	if n < 1 or a.size() < 2: return [a[0], ""]
 	if n == 1: return [a[0], a[1]]
 	var lv: Dictionary = Empire.lv if emp else Farm.lv
