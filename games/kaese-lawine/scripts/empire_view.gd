@@ -393,6 +393,7 @@ func _walk_mice(dt: float) -> void:
 		var q := a.lerp(e, c.u / maxf(seg, 0.01))
 		if seg > 0.05: c.yaw = lerp_angle(c.yaw, atan2(a.x - e.x, a.y - e.y), minf(dt * 9.0, 1.0))
 		q += Vector2(cos(c.yaw), -sin(c.yaw)) * 0.32              # rechts gehen, wie anständige Mäuse
+		c.pos = q
 		var p := Vector3(q.x, track.height(-q.y, q.x) + 0.08 if q.y < 0.0 else 0.08, q.y)      # Hüpfen und Beine: tier.gdshader
 		var close := eye.distance_squared_to(p) < 484.0          # näher als 22 m
 		var mm := (_mice if close else _mice_far).multimesh

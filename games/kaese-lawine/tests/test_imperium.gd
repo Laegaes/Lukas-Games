@@ -52,10 +52,7 @@ func in_way(ev: EmpireView) -> String:
 			for u: float in [0.0, 0.5]: pts[w[q].lerp(w[q + 1], u)] = true
 	for turn in 60:                                            # und die Mäuse beim Laufen
 		ev._walk_mice(0.1)
-		for mm: MultiMeshInstance3D in [ev._mice, ev._mice_far]:
-			for j in mm.multimesh.visible_instance_count:
-				var o := mm.multimesh.get_instance_transform(j).origin
-				pts[Vector2(o.x, o.z)] = true
+		for c: Dictionary in ev._crew: if c.has("pos"): pts[c.pos] = true      # nicht aus dem MultiMesh: das liefert ohne Grafik nur Nullen
 	for p: Vector2 in pts:
 		for h: Array in solid:
 			var l: Vector3 = h[1] * Vector3(p.x, 0, p.y)
