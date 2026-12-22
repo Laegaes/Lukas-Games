@@ -336,6 +336,7 @@ func _part(parts: Array, to: Node3D = self) -> MeshInstance3D:
 func _model(id: String, to: Node3D = self) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = Models.mesh(id)
+	if id in ["milch", "schemel", "rampe", "palette", "loeffel", "hebel", "kaesetisch", "pressplatte", "strahl", "guss"]: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	to.add_child(m)
 	return m
 

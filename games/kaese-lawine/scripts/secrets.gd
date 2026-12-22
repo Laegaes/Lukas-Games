@@ -116,6 +116,7 @@ func _klo() -> void:
 	var lat := 20.5
 	_mesh(Meshes.snowy("klo", 2.8), s, lat, -PI / 2)
 	_door = _mesh(Models.mesh("klotuer"), s, lat - 1.05)
+	_door.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var spot := _spot(s, lat - 1.8, 2.6, "Anklopfen", Callable())
 	spot.go = func() -> void:
 		sfx.play("klopf")
@@ -142,6 +143,7 @@ func _klo() -> void:
 func _fountain() -> void:
 	_mesh(Models.mesh("brunnen"), 10.0, 16.5)
 	_duck = _mesh(Models.mesh("ente"), 10.0, 16.5, 0.6, 0.62)
+	_duck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_spot(10.0, 16.5, 3.4, "Ente drücken", func() -> void:
 		sfx.play("quak", 3.0, randf_range(0.8, 1.3))
 		_duck.scale = Vector3(1.5, 0.45, 1.5)

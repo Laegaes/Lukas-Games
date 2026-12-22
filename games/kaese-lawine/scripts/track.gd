@@ -279,16 +279,16 @@ func _decor(seed_value: int) -> void:
 	_grass(rng)
 	_yard(rng)
 	_sky(rng)
-	_smoke(_prop(Meshes.hut(), 3.0, -15.5, 0.5).transform * Vector3(2.72, 8.4, -1.2))
 	stations.append(_prop(Meshes.closet(), 7.0, -7.5, 0.35))
 	stations.append(_prop(Meshes.kaesomat(), 8.5, 6.0, -0.2))
 	stations.append(_prop(Meshes.board(), 7.5, 11.0, -0.4))
 	stations.append(_prop(Meshes.stall_barn(), 1.0, -7.0, 0.5))
 	stations.append(_prop(Meshes.kettle(), 0.5, 5.0, 0.0))
-	_smoke(_prop(Meshes.hut(), 664.0, 21.0, -0.5).transform * Vector3(2.72, 8.4, -1.2))
 	var cols := [Color("e0412f"), Color("3b82c4"), Color("e8a72e"), Color("4aa35a")]
-	for i in 4:
-		_prop(Meshes.stall(cols[i]), 636.0 + (i / 2) * 13.0, -14.0 if i % 2 else 14.0, PI / 2 if i % 2 else -PI / 2)
+	var tal: Array = [[Meshes.hut(), _at(664.0, 21.0, -0.5)]]
+	for i in 4: tal.append([Meshes.stall(cols[i]), _at(636.0 + (i / 2) * 13.0, -14.0 if i % 2 else 14.0, PI / 2 if i % 2 else -PI / 2)])
+	_fused(tal)
+	_smoke(tal[0][1] * Vector3(2.72, 8.4, -1.2))
 
 ## Viele gleiche Dinge in einem Zug zeichnen
 func _many(mesh: Mesh, at: Array) -> MultiMeshInstance3D:
@@ -316,13 +316,15 @@ func _yard(rng: RandomNumberGenerator) -> void:
 	at = []
 	for i in 9: at.append(Transform3D(Basis(Vector3.UP, PI / 2 + rng.randf_range(-0.08, 0.08)), world(-8.5 + i * 2.95, 22.5 - maxf(i - 3.0, 0.0) * 0.6, 0.0)))
 	_many(Meshes.fence(), at)
-	var line := _prop(Models.mesh("leine"), -4.0, 18.0, -0.55)
+	var line := _at(-4.0, 18.0, -0.55)
+	var hut := _at(3.0, -15.5, 0.5)
+	_fused([[Meshes.hut(), hut], [Models.mesh("leine"), line], [Models.mesh("garten"), _at(2.5, 16.0, -0.35)], [Models.mesh("bienen"), _at(15.5, 14.8, -0.5)]])
+	_smoke(hut * Vector3(2.72, 8.4, -1.2))
 	_laundry = _prop(Models.mesh("waesche"), -4.0, 18.0, -0.55)
-	_laundry.position = line.transform * Vector3(0, 2.4, 0)
-	_prop(Models.mesh("garten", "wind"), 2.5, 16.0, -0.35)
-	_prop(Models.mesh("bienen"), 15.5, 14.8, -0.5)
+	_laundry.position = line * Vector3(0, 2.4, 0)
 	_bees = _prop(Models.mesh("biene"), 15.0, 14.6, 0.0)
 	_bees.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_bees.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_laundry.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 func _grass(rng: RandomNumberGenerator) -> void:   # Büschel und Blumen: man spürt das Tempo
@@ -370,10 +372,17 @@ func _smoke(at: Vector3) -> void:
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 
+func _at(s: float, lat: float, yaw: float) -> Transform3D: return Transform3D(Basis(Vector3.UP, yaw), world(s, lat))
+
+func _fused(parts: Array) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Meshes.fuse(parts)
+	add_child(mi)
+
 func _prop(mesh: Mesh, s: float, lat: float, yaw: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.transform = Transform3D(Basis(Vector3.UP, yaw), world(s, lat))
+	mi.transform = _at(s, lat, yaw)
 	add_child(mi)
 	return mi
 

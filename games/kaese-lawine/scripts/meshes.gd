@@ -186,6 +186,13 @@ static func snowy(id: String, from: float) -> ArrayMesh:
 		_tinted["schnee " + id] = _made(arr, "")
 	return _tinted["schnee " + id]
 
+## Fertige Modelle zu einem Netz zusammenlegen, damit sie nur einmal gezeichnet werden. parts: [[Mesh, Transform3D], ...]
+static func fuse(parts: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	for p: Array in parts: st.append_from(p[0], 0, p[1])
+	st.set_material(mat())
+	return st.commit()
+
 static func _made(arr: Array, kind: String) -> ArrayMesh:
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
