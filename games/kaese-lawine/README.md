@@ -1,6 +1,6 @@
 # Käse-Lawine
 
-Eine Kuh, ein Eimer, ein Ziel: **1 Million Käse** loswerden. Du melkst, rührst Käse, reitest auf dem Laib ins Tal, walzt alles platt, verkaufst und steckst die Taler in Kühe, Roboter, KI-Fahrer und ein riesiges Käse-Imperium oben auf der Alm.
+Eine Kuh, ein Eimer, ein Ziel: **1 Million Käse** loswerden. Du melkst, rührst Käse, reitest auf dem Laib ins Tal, walzt alles platt und verkaufst. Zuerst wirst du von Hand besser, dann verdienst du dir den Bauhammer und stellst Maschinen, KI-Fahrer und ein riesiges Käse-Imperium selbst hin, wo du willst. Dabei läuft die Wette gegen Graf Gouda, und unten im Tal wacht das Dorf Unterkäsingen auf.
 
 Es gibt keine Uhr: Gefahren wird, wann du willst, und der Betrieb läuft auch weiter, wenn du weg bist (bis zu 8 Stunden). Jede Kalenderwoche gibt es einen neuen Berg, der für alle gleich ist.
 
@@ -30,11 +30,11 @@ Handy (Querformat): links ziehen = laufen, rechts ziehen = umsehen, auf der Fahr
 Gamepad: Sticks, A springen, X benutzen, B rutschen, rechte Schultertaste rennen, Y Shop, Steuerkreuz hoch Baumenü. Beim Bauen: linker Stick Vorschau, rechter Stick Blick, Schultertasten drehen, Trigger zoomen, A hinstellen, B zurück.
 
 ## Wo steht was
-Godot 4.8, alles im Code. `handwork.gd` ist die Handarbeit auf der Alm, `hofdinge.gd` alles Verschiebbare auf dem Hof samt Shop, `hof.gd` der Besuch, das Bauschild und die Begrüßung nach einer Pause, `farm.gd` und `empire.gd` sind Wirtschaft und Gebäude, `economy.gd` die Fahrt-Zahlen, `cheese.gd` das Rollgefühl, `riders.gd` die KI-Fahrer, `sfx.gd` der Ton, `looks.gd` die Kleidung. `secrets.gd` und `profile.gd` verraten die Geheimnisse (Achtung, Spoiler).
+Godot 4.8, alles im Code. `handwork.gd` ist die Handarbeit auf der Alm, `hofdinge.gd` alles Verschiebbare auf dem Hof samt Shop, `hof.gd` der Besuch, das Bauschild und die Begrüßung nach einer Pause, `farm.gd` und `empire.gd` sind Wirtschaft und Gebäude, `economy.gd` die Fahrt-Zahlen, `bau.gd` sagt, was wo steht (Regeln, Preise, Verkauf), `bauen.gd` ist der Baumodus, `works.gd` und `wege.gd` sind Maschinen und Förderbänder, `kapitel.gd` und `geschichte.gd` die Geschichte, `dorf.gd` das Dorf, `cheese.gd` das Rollgefühl, `riders.gd` die KI-Fahrer, `sfx.gd` der Ton, `looks.gd` die Kleidung. `secrets.gd` und `profile.gd` verraten die Geheimnisse (Achtung, Spoiler).
 
 ```bash
 godot --headless --path . --import            # einmal vorab
-for t in farm hand hof fabrik welt neu runner hud ki imperium strecke ton geschichte; do godot --headless --fixed-fps 60 --path . --script res://tests/test_$t.gd; done
+for t in farm hand hof fabrik welt neu runner hud ki imperium strecke ton geschichte bau dorf; do godot --headless --fixed-fps 60 --path . --script res://tests/test_$t.gd; done
 python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuft per Doppelklick
 ```
 
@@ -52,9 +52,11 @@ python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuf
 | `test_imperium` | Gebäude an freien Plätzen, verschieben, verkaufen, Trampelpfade, Bau-Szene |
 | `test_strecke` | Strecken-Baukasten, alle Fahrt-Arten |
 | `test_ton` | Geräusche, Musikschichten, Speichern während der Fahrt |
+| `test_bau` | freie Plätze, Verkauf für 75 %, alte und kaputte Spielstände |
+| `test_dorf` | alle Dorfstufen auf allen Bergen, freie Bahn bis ins Tal |
 | `test_geschichte` | Kapitel, Szenen, Post, Zielanzeige, Käsefest |
 
-`sim_imperium.gd` spielt vier Spielertypen mit allen Handgriffen und Wegen bis zur Million durch.
+`sim_imperium.gd` spielt drei Spielertypen mit allen Handgriffen und Wegen bis zur Million durch.
 
 ## Postkarte
 Die Postmaus bringt einmal ein Bild der fertigen Fabrik (`bilder/zukunft.jpg`). Nach Änderungen an der Grafik neu fotografieren:
