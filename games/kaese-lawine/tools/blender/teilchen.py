@@ -30,6 +30,7 @@ if __name__ == "__main__":
     zack(5, .5, .24, .16, "ffffff", True); done("stern", 0)
     for p, r in (((0, 0, 0), .36), ((.3, .05, -.06), .24), ((-.28, -.04, -.08), .26), ((.04, -.1, .2), .25)): ball(p, r, grad("d2d2d2", "ffffff", -.3, .3), seg=7)
     done("wolke", 0)
+    a = zack(11, .5, .27, .05, "ff9a2a", True); b = zack(11, .39, .2, .06, "ffe24a", True); c = zack(9, .24, .13, .07, "fffbe0", True); b.location.y = -.03; c.location.y = -.06; done("knall", 0)
     zack(2, .6, .1, .1, "ffffff", True); done("funke", 0)
     lathe([(0, -.3), (.2, -.22), (.27, -.02), (.18, .26), (.05, .5), (0, .62)], lambda p: "ffffff", seg=7, glow=True); done("flamme", 0)
     o = ball((0, 0, 0), (.42, .36, .34), None, seg=6)

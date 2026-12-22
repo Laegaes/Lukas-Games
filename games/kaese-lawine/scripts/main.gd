@@ -586,7 +586,7 @@ func _on_smash(c: Cheese, o: Track.Obj) -> void:
 		hero.wobble = 0.3
 		var fest: bool = Track.HARD.has(o.kind) or o.kind == "cow"
 		c.bump(2.6 if fest else 1.2)
-		if fest: fx.knall(pos.lerp(c.global_position, 0.4) + Vector3.UP * 0.6, 3.0 + c.r)
+		if fest: fx.knall(pos.lerp(c.global_position, 0.4) + Vector3.UP * 0.6, 2.4 + c.r)
 		trauma = minf(trauma + (0.4 if Track.HARD.has(o.kind) or o.kind == "cow" else 0.2), 0.8)
 		if Track.HARD.get(o.kind, 0) == 2 or o.kind == "cow":
 			hit_stop(0.05)
@@ -597,8 +597,8 @@ func _on_hurt(c: Cheese, amount: float, _o: Track.Obj) -> void:
 	burst(c.global_position, eco.sort_def().col, 14)
 	c.bump(3.0 + minf(amount * 20.0, 5.0))
 	if c.role == "lead":
-		burst(c.global_position, eco.sort_def().rind, 4, "ecke", 0.6 + amount)
-		fx.knall(c.global_position + c.dir * c.r + Vector3.UP * 0.5, 2.6 + c.r * 1.5, Color("ffffff"))
+		burst(c.global_position, eco.sort_def().col, 4, "ecke", 0.6 + amount)
+		fx.knall(c.global_position + c.dir * c.r + Vector3.UP * 0.5, 2.2 + c.r * 1.3)
 		combo = 0
 		hero.wobble = 0.9
 		trauma = minf(trauma + 0.35 + amount * 1.5, 1.0)
@@ -613,7 +613,7 @@ func _on_land(c: Cheese, power: float) -> void:
 		trauma = minf(trauma + power * 0.4, 0.8)
 		sfx.play("thud", 2.0, 0.8)
 		var staub: Array = Effekte.STAUB[Maps.cur]
-		burst(c.global_position - Vector3.UP * c.r * 0.8, Color(staub[0]), 12, "wolke", (0.8 + minf(power, 1.2)) * c.r)
+		burst(c.global_position - Vector3.UP * c.r * 0.8, Color(staub[0]), 9, "wolke", (0.45 + minf(power, 1.2) * 0.45) * c.r)
 		burst(c.global_position - Vector3.UP * c.r * 0.8, Color(staub[2]), 12, staub[3])
 		if power > 0.7:
 			quest("flight", 1)
@@ -641,7 +641,9 @@ func _on_finish(c: Cheese) -> void:
 		elif ride != "" and ride != "rennen": v *= _ride_value()
 		_deliver(cargo, v)
 		fx.konfetti(track.world(Track.FINISH + 10.0, c.lat, 1.0))
-		fx.knall(c.global_position + Vector3.UP * (c.r + 1.0), 4.0 + c.r)
+		var tw := create_tween()                # die Marktleute werfen auch noch welches
+		for i in 4: tw.tween_callback(func() -> void: burst(track.world(636.0 + (i / 2) * 13.0, -12.0 if i % 2 else 12.0, 3.0), Color(Effekte.BUNT[i]), 26, "konfetti", 1.3)).set_delay(0.35)
+		fx.knall(c.global_position + Vector3.UP * (c.r + 0.5), 3.0 + c.r)
 		c.bump(6.0)
 		trauma = maxf(trauma, 0.35)
 		sfx.play("cash")
@@ -667,7 +669,7 @@ func _on_crumble(c: Cheese) -> void:
 	burst(c.global_position, eco.sort_def().col, 40, "krume", 1.0 + c.r * 0.3)
 	burst(c.global_position, eco.sort_def().col, 14, "ecke", 1.0 + c.r * 0.4)
 	burst(c.global_position, Color("fff4dc"), 10, "wolke", 1.4)
-	if c.role == "lead": fx.knall(c.global_position + Vector3.UP, 6.0 + c.r)
+	if c.role == "lead": fx.knall(c.global_position + Vector3.UP, 4.5 + c.r)
 	if c.role == "lead" and state == St.ROLL:
 		c.visible = false
 		c.visual.visible = false
@@ -1000,6 +1002,7 @@ func _process(dt: float) -> void:
 		if c.role == "helper" and c.has_node("Maus"):
 			var m: Node3D = c.get_node("Maus")
 			m.global_transform = Transform3D(Basis(Vector3.UP, atan2(-c.dir.x, -c.dir.z)).scaled(Vector3.ONE * (1.0 + absf(sin(_t * 14.0)) * 0.1)), c.get_global_transform_interpolated().origin + c.up * c.r)
+	track.held = lead.s if state == St.ROLL and is_instance_valid(lead) else INF
 	_camera(minf(real * 7.0, 1.0))
 	var sp := lead.linear_velocity.length() if is_instance_valid(lead) and state in [St.ROLL, St.RESULT] and not _thrown else 0.0
 	sfx.set_wind(sp)
@@ -1371,7 +1374,7 @@ func _feed(c: Cheese) -> void:                 # Vielfraß: mit jedem Bissen dic
 
 func _on_zone(c: Cheese, o: Track.Obj) -> void:
 	if state != St.ROLL or c != lead: return
-	var at := c.global_position + Vector3.UP * (3.0 + c.r)
+	var at := c.global_position + Vector3.UP * (2.4 + c.r)
 	match o.kind:
 		"boost":
 			_boost_t = 0.8

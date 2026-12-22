@@ -122,7 +122,7 @@ func _init() -> void:
 	_konf.color_initial_ramp = g
 	for p in [_dust, _bits, _speed, _konf]: add_child(p)
 	_pow = MeshInstance3D.new()                # Comic-Stern beim Aufprall
-	_pow.mesh = netz("stern")
+	_pow.mesh = netz("knall")
 	_pow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_pow.visible = false
 	add_child(_pow)
@@ -147,7 +147,7 @@ func burst(pos: Vector3, col: Color, n: int, art := "krume", gross := 1.0) -> vo
 	p.restart()
 
 ## Zackiger Stern, der kurz aufblitzt
-func knall(pos: Vector3, gross: float, col := Color("fff27a")) -> void:
+func knall(pos: Vector3, gross: float) -> void:
 	if _pow_tw: _pow_tw.kill()
 	_pow.position = pos
 	_pow.rotation = Vector3(-0.2, 0, randf() * TAU)
@@ -155,7 +155,8 @@ func knall(pos: Vector3, gross: float, col := Color("fff27a")) -> void:
 	_pow.scale = Vector3.ONE * gross * 0.3
 	_pow_tw = _pow.create_tween()
 	_pow_tw.tween_property(_pow, "scale", Vector3.ONE * gross, 0.07).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_pow_tw.tween_property(_pow, "scale", Vector3.ONE * 0.05, 0.13).set_ease(Tween.EASE_IN)
+	_pow_tw.tween_interval(0.03)
+	_pow_tw.tween_property(_pow, "scale", Vector3.ONE * 0.05, 0.12).set_ease(Tween.EASE_IN)
 	_pow_tw.tween_callback(_pow.hide)
 
 func konfetti(pos: Vector3) -> void:

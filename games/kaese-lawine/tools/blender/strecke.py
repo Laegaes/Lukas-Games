@@ -66,9 +66,9 @@ def coin():
     for l in o.data.loops:
         q = o.data.vertices[l.vertex_index].co
         if math.hypot(q.x, q.y) < .515: a.data[l.index].color = rgb("ffe07a")
-    for s in (-1, 1):                              # Käseecke eingeprägt
-        t = cyl((-.02, s * .07, .02), .36, .33, .1, "ff9a1e", (90, 0, 0), 3, 0); t.rotation_euler = (math.radians(90), math.radians(-90), 0)
-        for x, z, r in ((-.12, .1, .065), (-.08, -.12, .08), (.1, 0, .055)): ball((x, s * .125, z), (r, .015, r), "fff0a0", seg=6)
+    for s in (-1, 1):                              # T wie Taler, dazu Käselöcher
+        box((0, s * .08, .2), (.56, .1, .17), "ff9a1e", bevel=.03); box((0, s * .08, -.09), (.18, .1, .5), "ff9a1e", bevel=.03)
+        for x, z, r in ((-.27, -.13, .085), (.27, -.05, .07), (.2, -.3, .05)): ball((x, s * .045, z), (r, .02, r), "f0a832", seg=6)
     done("coin", 0)
 
 def _schild(c, name, boese):

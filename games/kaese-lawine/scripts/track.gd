@@ -54,6 +54,7 @@ var flying: Array[Obj] = []
 var parts: Array[String] = []  # Abschnitte dieser Fahrt, von oben nach unten
 var marks: Array = []          # [Abschnitt, Beginn], für Tests und Bilder
 var clock := 0.0               # läuft ab dem Start, bewegt Pendler und Fontänen
+var held := INF                # so weit ist dein Laib: Kegel zittern, wenn er kommt
 var _kit := {}
 var _pool: Array[MeshInstance3D] = []      # Knoten werden wiederverwendet
 var _deco: Array[MeshInstance3D] = []
@@ -436,6 +437,7 @@ func plopp(o: Obj) -> void:                   # Ring oder Tor getroffen: springt
 	o.tween.tween_callback(o.node.hide)
 
 func feder(o: Obj) -> void:                   # Trampolin schwingt nach
+	if o.node == null: return
 	if o.tween: o.tween.kill()
 	o.tween = o.node.create_tween()
 	for h in [0.3, 1.9, 0.6, 1.3, 1.0]: o.tween.tween_property(o.node, "scale:y", h, 0.09).set_trans(Tween.TRANS_SINE)
@@ -469,6 +471,9 @@ func _process(dt: float) -> void:
 			continue
 		if o.kind == "coin":
 			o.node.rotation.y = t + o.s
+		elif o.kind == "kegel":
+			var nah := clampf(1.0 - (o.s - held) / 30.0, 0.0, 1.0) if o.s > held else 0.0
+			if nah > 0.0: o.node.rotation.z = sin(clock * 46.0 + o.lat * 7.0) * 0.09 * nah
 		elif o.kind == "geysir":
 			o.node.scale = Vector3(1.0, maxf(up_now(o, clock), 0.02), 1.0)
 		elif o.amp > 0.0:

@@ -39,7 +39,7 @@ if __name__ == "__main__":
     for s in (-1, 1):                                                          # Münzfieber: Geldsäcke
         lathe([(0, -.36), (.26, -.34), (.34, -.18), (.32, .04), (.15, .24), (.12, .28), (.19, .38), (.13, .36), (0, .34)], "c9995a", an((.84, 0, -.02), s), seg=12); ring(an((.84, 0, .25), s), .14, .035, "c8372c", seg=10)
         for i in range(4): cyl(an((.78 + .05 * (i % 2), -.08 + i * .06, .38 + .035 * i), s), .11, .11, .035, "ffc52e", (20 * i - 25, 24, 0), 10, 0)
-        ecke(an((.84, -.33, -.06), s), .3, (80, 0, 0), "ff9a1e", "ffd83d")
+        box(an((.84, -.33, 0), s), (.24, .05, .07), G, bevel=.02); box(an((.84, -.335, -.1), s), (.08, .05, .2), G, bevel=.02)
     nabe(); done("muenzen", .3, .3, False)
     for s in (-1, 1):                                                          # Rennen: Zielflaggen
         cyl(an((.66, -.2, .55), s), .035, .035, 1.5, HO, (12, 0, 0), 6, 0); ball(an((.66, -.36, 1.3), s), .06, G, seg=6)
@@ -69,9 +69,8 @@ if __name__ == "__main__":
     grid(lambda u, v: (.68 + v * .26 * (1 - u ** 3 * .8), 0, .34 + u * .85), 7, 1, "dfe6ee", .06)
     nabe("ff9a5a"); done("wachs", .2, .3, False)
     for s in (-1, 1):                                                          # Fondue: zerlaufener Käse
-        pts = [(-.56, .2), (-.22, .55), (.18, .12), (.52, .38)]
-        grid(lambda u, v: ((.5 + .14 * math.sin(math.pi * min(1, v * 1.1)) * (1 if v < 1 else 0) + .02) * s, (u - .5) * 1.5 * (.35 + .65 * v), .72 - v * .85 - .09 * math.sin(u * 19) * v), 10, 5, lambda p: mix("ffb028", "ffe48a", (p.z + .3)), .05)
-        for y, l in pts: tube([an((.62, y * .92, -.05), s), an((.68, y * .95, -.3), s), an((.64, y * .95, -.36 - l), s)], [.13, .06, .12], "ffc83a", seg=8)
+        blob([ball(an((.52, 0, .28), s), (.17, .52, .42), None), ball(an((.55, .2, .05), s), (.14, .4, .3), None)] +
+            [q for y, z, r in ((-.42, -.3, .12), (-.12, -.78, .14), (.2, -.12, .11), (.46, -.55, .13)) for q in (tube([an((.6, y, .1), s), an((.64, y, z), s)], .085, None), ball(an((.64, y, z), s), (r, r, r * 1.3), None))], lambda p: mix("ffae24", "ffe07a", p.z + .6), .055, 4, 520)
         for y, z in ((-.2, .2), (.25, .05), (.02, .42)): ball(an((.64, y, z), s), .06, "fff0a8", seg=6)
     done("schmelz", .15, .2, False)
     for s in (-1, 1):                                                          # Magnet
