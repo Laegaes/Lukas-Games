@@ -95,22 +95,9 @@ func _flat(prio: int) -> MeshInstance3D:
 
 ## Das echte Ding als Vorschau, Mitte im Ursprung, Vorderseite nach -z
 static func model(kind: String, shape := "") -> Node3D:
-	if kind in Empire.LIST: return _bild(EmpireView, [kind], kind, shape)
-	if Bau.src(kind) == "farm" and kind not in ["kuh", "helper"]: return _bild(Works, [kind, shape], kind, shape)
-	return _bild(Hofdinge, [kind], kind, shape)
-
-## Bis alle Teile zusammengefügt sind: Fehlt ein Bild noch, steht dort eine Kiste in der richtigen Größe
-static func _bild(s: Script, a: Array, kind: String, shape: String) -> Node3D:
-	var n: Node3D = null
-	if s.get_script_method_list().any(func(m: Dictionary) -> bool: return m.name == "bild"): n = s.callv("bild", a)
-	if n != null and n.get_child_count() > 0: return n
-	if n == null: n = Node3D.new()
-	var b := MeshInstance3D.new()
-	b.mesh = BoxMesh.new()
-	b.mesh.size = Vector3(Bau.size(kind, shape).x * 0.9, tall(kind) * 0.6, Bau.size(kind, shape).y * 0.9)
-	b.position.y = b.mesh.size.y / 2
-	n.add_child(b)
-	return n
+	if kind in Empire.LIST: return EmpireView.bild(kind)
+	if Bau.src(kind) == "farm" and kind not in ["kuh", "helper"]: return Works.bild(kind, shape)
+	return Hofdinge.bild(kind)
 
 static func tall(kind: String) -> float: return TALL.get(kind, 8.0 if kind in Empire.LIST else 2.0)
 
