@@ -62,9 +62,9 @@ static func schaf() -> ArrayMesh: return netz("schaf", ["schaf"], stoff("schaf",
 static func pinguin() -> ArrayMesh: return netz("pinguin", ["pinguin"], stoff("pinguin", "pinguin", {"auge": Vector4(0.085, 1.25, 0.72, 0.1), "gang": 1.0, "iris": Color("241a30"), "fell": Color("fffaf0"), "fleck": Color("2e3650")}))
 static func alien() -> ArrayMesh: return netz("alien", ["alien"], stoff("alien", "alien", {"auge": Vector4(0.19, 1.3, 0.0, 0.1)}))
 
-## Maus. was: "" nackt, "mafia", "arbeiter" (Latzhose, Helm, Laib auf dem Kopf), "rampe" (Latzhose und Helm)
+## Maus. was: "" nackt, "mafia", "arbeiter" (Latzhose, Helm, Laib auf dem Kopf), "post" (Hände oben), "rampe" (Latzhose und Helm)
 static func maus(was := "", gang := 0.0, schritt := 3.2) -> ArrayMesh:
-	var t: Array = {"": ["maus", "vorn"], "mafia": ["maus", "vorn", "mafia"], "arbeiter": ["maus", "hoch", "latz", "helm", "laib"], "rampe": ["maus", "vorn", "latz", "helm"]}[was]
+	var t: Array = {"": ["maus", "vorn"], "mafia": ["maus", "vorn", "mafia"], "post": ["maus", "hoch"], "arbeiter": ["maus", "hoch", "latz", "helm", "laib"], "rampe": ["maus", "vorn", "latz", "helm"]}[was]
 	return netz("maus_klein" if was == "arbeiter" else "maus", t, stoff("maus", "maus_klein" if was == "arbeiter" else "maus", {"gang": gang, "schritt": schritt, "dir": -1.0, "neugier": 0.1 if was == "arbeiter" else 6.0, "glow": 0.25 if was == "arbeiter" else 0.0}))
 
 ## Alle Tiere schauen dorthin: der Spieler oder sein rollender Laib

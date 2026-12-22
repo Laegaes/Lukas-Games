@@ -2,7 +2,7 @@ class_name Kuh
 extends MeshInstance3D
 ## Eine Kuh auf dem Hof. Bewegt wird sie im Shader (tier.gdshader), hier entsteht nur, was sie gerade tut und fühlt.
 
-const NAH := 20.0              # näher dran: feines Modell
+const NAH := 12.0              # näher dran: feines Modell
 const WACH := 45.0             # weiter weg rechnet sie nicht, dann lebt sie allein im Shader
 
 static var _stille := 0.0      # damit nie alle auf einmal muhen
@@ -57,7 +57,9 @@ func baue(i: int, r: int) -> void:
 	_t = _rng.randf_range(1.0, 6.0)
 	_uhr = _rng.randf() * 50.0
 
-func _netz() -> void: mesh = Tiere.kuh_netz("raum" if Maps.cur == 3 else Tiere.RASSEN[rasse % Tiere.RASSEN.size()][2], _klein)
+func _netz() -> void:
+	lod_bias = 1.0 if _klein else 4.0          # von nah keine groben Fernstufen
+	mesh = Tiere.kuh_netz("raum" if Maps.cur == 3 else Tiere.RASSEN[rasse % Tiere.RASSEN.size()][2], _klein)
 
 ## Ein Handgriff am Euter: kurz zusammengedrückt, dann federt sie nach
 func gemolken(gold := false) -> void:
@@ -77,7 +79,7 @@ func _neu() -> void:
 
 ## held = Spieler in Weltkoordinaten. Rückgabe: true, wenn sie gerade zu muhen beginnt
 func lebe(dt: float, held: Vector3, kamera: Vector3) -> bool:
-	var weit := position.distance_to(kamera)
+	var weit := global_position.distance_to(kamera)
 	if _klein != (weit > NAH + (2.0 if _klein else 4.0) - 2.0):
 		_klein = not _klein
 		_netz()

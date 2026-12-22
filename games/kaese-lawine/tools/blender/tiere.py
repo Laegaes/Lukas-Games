@@ -125,7 +125,7 @@ def kuh(klein=False):
     f += [gross(o) for o in (ball((0, -1.28, 2.0), (.46, .41, .41), None), ball((0, -1.4, 1.88), (.38, .36, .3), None))]
     for x, y in BEINE.values():
         f += [cyl((x, y, .6), .175, .25, .92, None, bevel=0), ball((x, y, 1.0), (.27, .3, .32), None), ball((x, y, .2), (.185, .195, .14), None)]
-    hk = teil(haut(f, FELL, .04, 7, s(1800, 620)), kuh_haut, fell=1)
+    hk = teil(haut(f, FELL, .04, 7, s(1560, 620)), kuh_haut, fell=1)
     out = [hk]; k = []
     sg = s(14, 8)
     # Euter (Melkroboter und Eimer stehen darauf eingestellt)
@@ -322,9 +322,10 @@ def bau_vogel():
     fertig("vogel", {"vogel": s}, {1: (0, -.02, .2), 2: (-.035, .02, .08), 3: (.035, .02, .08), 6: (0, .12, .15), 7: (-.075, .03, .2), 8: (.075, .03, .2)}, shade=.35, dist=.08)
 
 def bau_herz():
-    reset()
-    s = [teil(haut([ball((-.075, 0, .06), (.095, .06, .095), None), ball((.075, 0, .06), (.095, .06, .095), None), ball((-.045, 0, -.015), (.085, .055, .12), None, (0, 40, 0)), ball((.045, 0, -.015), (.085, .055, .12), None, (0, -40, 0)), ball((0, 0, -.1), (.035, .04, .05), None)], "ff4a78", .014, 3, 240), 0)]
-    fertig("herz", {"herz": s}, {}, shade=.15, dist=.1)
+    reset(); c = "ff6a94"
+    s = [box((0, 0, 0), (.19, .11, .19), c, (0, 45, 0), .04, 2)] + [ball((x, 0, .067), (.105, .06, .105), c, seg=12) for x in (-.067, .067)]
+    for o in s: paint(o, c, True)
+    fertig("herz", {"herz": [teil(o, 0) for o in s]}, {}, shade=0, dist=.1)
 
 # --- KI-Fahrer: Teile an Knochen, Farbe magenta = Lackfarbe des Roboters --------------
 KN = {n: i for i, n in enumerate(["rumpf", "kopf", "armL", "armR", "handL", "handR", "beinL", "beinR", "fussL", "fussR", "rotor", "motor", "feuer", "auge"])}

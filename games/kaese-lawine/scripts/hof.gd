@@ -112,12 +112,13 @@ func arrive(k: String) -> void:
 		_who = who[0]
 	else:
 		_guest = Node3D.new()
-		var m := MeshInstance3D.new()
-		m.mesh = Meshes.cow() if k == "kuh" else Looks.mouse()
+		var m: MeshInstance3D = Kuh.new() if k == "kuh" else MeshInstance3D.new()
+		if k == "kuh": m.baue(20, 1)                       # die braune vom Nachbarn
+		else: m.mesh = Tiere.maus("post", 1.0, 2.4)
 		_guest.add_child(m)
 		_who = "Nachbars Kuh" if k == "kuh" else "Postmaus"
 		if k == "post":
-			m.scale = Vector3.ONE * 1.6
+			m.scale = Vector3.ONE * 1.6 * Looks.MAUS
 			var box := MeshInstance3D.new()
 			box.mesh = Meshes.merge([[Meshes.box(0.7, 0.45, 0.5), Meshes.at(0, 1.72, -0.1), Color("c98d52")], [Meshes.box(0.72, 0.47, 0.1), Meshes.at(0, 1.72, -0.1), Color("c8323e")]])
 			_guest.add_child(box)
@@ -151,6 +152,8 @@ func take() -> void:
 			g.pop("+%s L in den Kessel" % Economy.fmt(v), p, Color.WHITE, 1.2)
 			g.sfx.play("moo")
 			g.sfx.play("milch", 2.0)
+			_guest.get_child(0).gemolken(true)
+			_guest.get_child(0)._froh = 3.0
 			g.hud.talk(_who, MUHS.pick_random())
 	nr += 1
 	_going = true
@@ -178,7 +181,7 @@ func _process(dt: float) -> void:
 		return
 	var at: Vector2 = FROM.lerp(PLACE, _walk)
 	var here := _walk >= 1.0
-	_guest.position = g.track.world(at.x, at.y) + Vector3.UP * (0.0 if here or kind == "kunde" else absf(sin(_t * 11.0)) * 0.35)
+	_guest.position = g.track.world(at.x, at.y) + Vector3.UP * (0.0 if here or kind != "post" else 0.05)
 	if here:
 		var to: Vector3 = g.walker.position - _guest.position
 		_guest.rotation.y = 1.9 if kind == "kuh" else lerp_angle(_guest.rotation.y, atan2(-to.x, -to.z), minf(dt * 6.0, 1.0))
@@ -188,6 +191,15 @@ func _process(dt: float) -> void:
 		_guest.rotation.y = PI if _going else 0.0
 		if kind == "kunde": _guest.pose = "run"
 	if kind == "kuh" and _guest: _guest.rotation.y += 0.0 if here else PI      # Meshes.cow schaut nach +Z
+	if kind == "kuh":                               # Beine laufen im Shader mit dem Weg, den Rest fühlt sie selbst
+		var k: Kuh = _guest.get_child(0)
+		k.m.set_shader_parameter("gang", 0.0 if here else 1.0)
+		k.lebe(dt, g.hero.global_position, g.cam.global_position)
+		if k.herz and g._leben: g._leben.steig(k.global_transform * Vector3(0.4, 2.1, 1.7))
+		k.herz = false
+	elif kind == "post":                            # Paket federt auf den Pfoten
+		_guest.get_child(0).mesh = Tiere.maus("post", 0.0 if here else 1.0, 2.4)
+		_guest.get_child(1).position.y = 0.0 if here else absf(sin((_guest.position.x + _guest.position.z) * 2.4 - 0.5)) * 0.26
 	_tag.visible = here and not _going
 	_tag.scale = Vector3.ONE * g.hand._fit(_guest.position + Vector3.UP * 3.0)
 	_tag.position = _guest.position + Vector3.UP * (3.1 + 0.12 * sin(_t * 4.0))

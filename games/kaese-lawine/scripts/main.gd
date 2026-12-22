@@ -1517,7 +1517,7 @@ func _farm_life(dt: float) -> void:
 		_leben = Hofleben.new()
 		add_child(_leben)
 	_leben.visible = walk
-	if walk: _leben.tick(dt, _cows, hero.global_position)
+	if walk: _leben.tick(dt, _cows, hero.global_position, cam.global_position)
 	sfx.size = empire_size()
 	if walk: sfx.life(dt, Farm.cows(), Farm.level("robo"))
 	while _step < Farm.STEPS.size() and Farm.sold >= Farm.STEPS[_step][1]:

@@ -2,7 +2,7 @@ class_name Hofleben
 extends Node3D
 ## Kleinigkeiten rund um die Kühe: Herzen, wenn sie genießen, und ein Rotkehlchen, das von Kuh zu Kuh umzieht.
 
-const RUECKEN := Vector3(0, 1.36, -0.25)     # Sitzplatz auf der Kuh
+const RUECKEN := Vector3(0, 1.76, -0.25)     # Sitzplatz auf der Kuh
 
 var _herz: Array[MeshInstance3D] = []
 var _alter: Array[float] = []
@@ -34,11 +34,11 @@ func _init() -> void:
 
 func _platz(k: Kuh) -> Vector3: return k.global_transform * RUECKEN
 
-func tick(dt: float, kuehe: Array[Kuh], held: Vector3) -> void:
+func tick(dt: float, kuehe: Array[Kuh], held: Vector3, kamera: Vector3) -> void:
 	for k in kuehe:
 		if k.herz:
 			k.herz = false
-			_steig(k.global_transform * Vector3(_rng.randf_range(-0.35, 0.35), 2.0, 0.9))
+			steig(k.global_transform * Vector3(_rng.randf_range(-0.7, 0.7), 2.1, 1.7))
 	for i in _herz.size():
 		if _alter[i] >= 1.3: continue
 		_alter[i] += dt
@@ -46,8 +46,8 @@ func tick(dt: float, kuehe: Array[Kuh], held: Vector3) -> void:
 		var h := _herz[i]
 		h.visible = a < 1.0
 		h.position += Vector3(sin(_alter[i] * 6.0 + i) * 0.35, 0.9 - 0.5 * a, 0) * dt
-		h.scale = Vector3.ONE * 1.6 * maxf(minf(a * 7.0, 1.0) * (1.0 + 0.35 * maxf(0.0, 1.0 - absf(a - 0.16) * 9.0)) * (1.0 - smoothstep(0.7, 1.0, a)), 0.01)
-		h.rotation.z = 0.25 * sin(_alter[i] * 5.0 + i)
+		h.scale = Vector3.ONE * 1.15 * maxf(minf(a * 7.0, 1.0) * (1.0 + 0.35 * maxf(0.0, 1.0 - absf(a - 0.16) * 9.0)) * (1.0 - smoothstep(0.7, 1.0, a)), 0.01)
+		h.rotation = Vector3(0, atan2(kamera.x - h.position.x, kamera.z - h.position.z), 0.25 * sin(_alter[i] * 5.0 + i))
 	_vogel.visible = kuehe.size() > 2
 	if not _vogel.visible: return
 	_sitz = mini(_sitz, kuehe.size() - 1)
@@ -75,7 +75,7 @@ func tick(dt: float, kuehe: Array[Kuh], held: Vector3) -> void:
 	if Vector2(v.x, v.z).length() > 0.0001: _vogel.rotation = Vector3(-0.35 * cos(u * PI), atan2(v.x, v.z), 0)
 	_m.set_shader_parameter("gang", 1.0)
 
-func _steig(p: Vector3) -> void:
+func steig(p: Vector3) -> void:
 	var alt := 0
 	for i in _herz.size(): if _alter[i] > _alter[alt]: alt = i
 	_alter[alt] = 0.0
