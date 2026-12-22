@@ -21,6 +21,8 @@ const THIGH := 0.288
 const SHIN := 0.27
 const ANKLE := 0.112
 
+static var star: Figure     # die eigene Figur: alle anderen schauen ihr nach
+
 var _t := randf() * 20.0
 var _phase := 0.0
 var _j := {}                # Aufhängepunkte: head, foreR, handR, handL (für Eimer, Laibe)
@@ -49,6 +51,11 @@ var _gaze := Vector2.ZERO
 var _gaze_in := 1.0
 var _fidget := 0
 var _fidget_t := -4.0
+var _seen := 0.0             # 0..1, wie sehr jemand angeschaut wird
+var _wow := 0.0              # Überraschung, wenn jemand dazukommt
+var _wink := 0.0
+var _admire := Vector2.ZERO  # Blick aufs neue Kleidungsstück
+var _admire_t := 0.0
 
 func _init() -> void:
 	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
@@ -78,6 +85,11 @@ func _rest(b: String, p: Vector3) -> void:
 	_sk.set_bone_pose_position(_id[b], q)
 
 func dress(l: Dictionary) -> void:
+	if not look.is_empty() and is_inside_tree():
+		for s: String in ["hat", "hair", "top", "legs", "shoes", "back"]:
+			if look[s] == l[s] and look["c_" + s] == l["c_" + s]: continue
+			_admire = {"hat": Vector2(0.1, -1.0), "hair": Vector2(0.2, -0.9), "back": Vector2(1.5, 0.1)}.get(s, Vector2(0.0, 1.1))
+			_admire_t = 1.3
 	look = l.duplicate()
 	if Looks.TIP.has(l.hat): _rest("tip", Looks.fit(Looks.TIP[l.hat] + Vector3(0, Looks.perch(l), 0), "tip"))
 	_mesh.mesh = Looks.dressed(l)
@@ -221,7 +233,7 @@ func _pose(dt: float) -> void:
 			a[FOOT_R].x = -a[LEG_R].x - a[SHIN_R].x
 			a[FOOT_L].x = -a[LEG_L].x - a[SHIN_L].x
 			a[TORSO] = Vector3(0.03 + b * 0.025, 0, -w * 0.09)
-			a[HEAD] = Vector3(_gaze.y * 0.25 - b * 0.02, -_gaze.x * 0.75, w * 0.05)
+			a[HEAD] = Vector3(-_gaze.y * 0.25 - b * 0.02, -_gaze.x * 0.75, w * 0.05)
 			a[ARM_R].z += b * 0.035
 			a[ARM_L].z -= b * 0.035
 			_fidgets(dt, f)
@@ -378,7 +390,7 @@ func _pose(dt: float) -> void:
 				f.merge({"open": 0.28 + b * 0.2, "wide": 0.6, "smile": -0.3, "lid": 1.0 if nod < 0.9 or nod > 0.985 else 0.45, "brow": 0.0 if nod < 0.9 else 0.02, "angry": -0.2}, true)
 			else:
 				a[TORSO] = Vector3(0.06, 0, sin(_t * 1.1) * 0.05)
-				a[HEAD] = Vector3(0.05 + _gaze.y * 0.2, -_gaze.x * 0.7, b * 0.04)
+				a[HEAD] = Vector3(0.05 - _gaze.y * 0.2, -_gaze.x * 0.7, b * 0.04)
 				a[ARM_L] = Vector3(-0.5, 0, -0.35)      # hinten abgestützt
 				a[ARM_R] = Vector3(-0.5, 0, 0.35)
 				a[FORE_L].x = 0.0
@@ -481,8 +493,10 @@ func _pose(dt: float) -> void:
 			_reach = 1.0 + 0.3 * high
 			f.merge({"open": 0.2 + 0.45 * bend, "wide": 1.15, "smile": -0.3 + high, "lid": 0.1 + 0.6 * bend * float(q > 0.3), "angry": 0.4 * bend, "brow": 0.02 * high, "eye": Vector2(0, 0.6 * bend - 0.7 * high)}, true)
 	if pose in ["idle", "run", "sleep"] and carry: _carry(f)
+	_react(f)
 	_loose(wind)
 	_looks_around(dt)
+	_notice(dt)
 	var q2 := minf(dt * 13.0, 1.0)
 	for k: String in f: _face[k] = lerp(_face[k], f[k], q2)
 
@@ -539,10 +553,10 @@ func _fidgets(dt: float, f: Dictionary) -> void:
 	_fidget_t += dt
 	if _fidget == 0:
 		if _fidget_t < 0.0 or carry: return
-		_fidget = randi_range(1, 4)
+		_fidget = randi_range(1, 5 if star == self else 4)
 		_fidget_t = 0.0
 	var a := _a
-	var u: float = _fidget_t / ([2.6, 2.2, 1.8, 2.4][_fidget - 1] as float)
+	var u: float = _fidget_t / ([2.6, 2.2, 1.8, 2.4, 2.2][_fidget - 1] as float)
 	if u >= 1.0 or carry:
 		_fidget = 0
 		_fidget_t = -randf_range(5.0, 11.0)
@@ -576,6 +590,53 @@ func _fidgets(dt: float, f: Dictionary) -> void:
 			a[HEAD] = a[HEAD].lerp(Vector3(-0.06, turn, 0), on)
 			a[TORSO].y += turn * 0.4 * on
 			f.merge({"lid": maxf(_mood[0], 0.3 * on), "eye": Vector2(-turn, 0.1)}, true)
+
+		5:                                     # dreht sich zum Spieler um, winkt kurz und zwinkert
+			var c := _to(get_viewport().get_camera_3d())
+			var turn := clampf(c.x, -1.5, 1.5) * on
+			a[HIPS].y -= turn * 0.15
+			a[TORSO].y -= turn * 0.35
+			a[HEAD] = a[HEAD].lerp(Vector3(0.08, -turn * 0.6, 0.12), on)
+			a[ARM_R] = a[ARM_R].lerp(Vector3(0.25, 0, 2.0), on)
+			a[FORE_R] = a[FORE_R].lerp(Vector3(0.3, 0, 0.35 + sin(_t * 12.0) * 0.5), on)
+			if u > 0.45 and u < 0.5: _wink = 0.35
+			f.merge({"open": 0.5 * on, "smile": 1.0, "wide": 1.15, "eye": Vector2(clampf(turn, -1.0, 1.0), -0.15), "brow": 0.015 * on}, true)
+
+## Richtung zu etwas: x = Winkel nach rechts, y = Entfernung
+func _to(n: Node3D) -> Vector2:
+	if n == null or not is_inside_tree() or not n.is_inside_tree(): return Vector2(0, 999)
+	var p := to_local(n.global_position)
+	return Vector2(atan2(p.x, -p.z), n.global_position.distance_to(global_position))
+
+## Wer rumsteht, bemerkt den Spieler: kurz staunen, dann mit den Augen folgen
+func _notice(dt: float) -> void:
+	_wow = maxf(_wow - dt, 0.0)
+	_wink = maxf(_wink - dt, 0.0)
+	_admire_t = maxf(_admire_t - dt, 0.0)
+	if star == null or not is_instance_valid(star) or star == self or not pose in ["idle", "sit", "wave", "sleep"]:
+		_seen = 0.0
+		return
+	var d := _to(star)
+	var see := d.y < 7.0 * scale.x and absf(d.x) < 2.0
+	if see and _seen <= 0.0 and pose != "sleep":
+		_wow = 0.7
+		bump(-0.6)
+	_seen = move_toward(_seen, float(see), dt * 3.0)
+	if _seen > 0.0: _gaze = _gaze.lerp(Vector2(clampf(d.x, -1.3, 1.3), 0.0), _seen)
+
+func _react(f: Dictionary) -> void:
+	if _seen > 0.0:
+		if pose == "sleep":                    # schläft gar nicht richtig
+			if _to(star).y < 3.5 * scale.x: f.merge({"smile": 0.8, "eye": _gaze}, true)
+		else:
+			_a[HEAD].y -= _gaze.x * 0.3 * _seen
+			f.eye = _gaze
+			f.smile = maxf(f.smile, 0.7 * _seen)
+			if _wow > 0.0: f.merge({"brow": 0.04, "open": 0.7, "lid": 0.0, "wide": 0.85}, true)
+	if _admire_t > 0.0 and pose in ["idle", "dance", "wave", "sit"]:
+		var k := smoothstep(0.0, 0.25, _admire_t)
+		_a[HEAD] += Vector3(-_admire.y * 0.3, -_admire.x * 0.6, 0) * k
+		f.merge({"eye": _admire, "lid": 0.0, "brow": 0.025, "smile": 1.0, "open": 0.55}, true)
 
 func _dance(f: Dictionary) -> void:
 	var a := _a
@@ -638,7 +699,10 @@ func _mimic(_dt: float) -> void:
 	var eye := Quaternion.from_euler(Vector3(-_face.eye.y * 0.3, -_face.eye.x * 0.34, 0))
 	for s in ["R", "L"]:
 		var m := 1.0 if s == "R" else -1.0
-		_sk.set_bone_pose_scale(_id["lid" + s], Vector3(1, lerpf(0.03, 1.0, lid), lerpf(0.88, 1.0, lid)))
+		var l := lid
+		if s == "L" and _wink > 0.0: l = 1.0
+		elif s == "R" and pose == "sleep" and _seen > 0.0: l = 0.35
+		_sk.set_bone_pose_scale(_id["lid" + s], Vector3(1, lerpf(0.03, 1.0, l), lerpf(0.88, 1.0, l)))
 		_sk.set_bone_pose_rotation(_id["eye" + s], eye)
 		_sk.set_bone_pose_position(_id["brow" + s], _sk.get_bone_rest(_id["brow" + s]).origin + Vector3(0, 0.02 + _face.brow * 1.12 + _mood[1 if s == "R" else 2] - lid * 0.012 - absf(_face.angry) * 0.012 * float(_face.angry > 0.0), 0))
 		_sk.set_bone_pose_rotation(_id["brow" + s], Quaternion.from_euler(Vector3(0, 0, _face.angry * m)))

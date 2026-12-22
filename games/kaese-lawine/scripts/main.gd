@@ -135,6 +135,7 @@ func _ready() -> void:
 	add_child(works)
 	hero.dress(Profile.look)
 	add_child(hero)
+	Figure.star = hero
 	add_child(hud)
 	hud.jump.connect(_press_jump)
 	hud.use.connect(interact)
