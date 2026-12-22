@@ -62,6 +62,7 @@ func run() -> bool:
 	offline()
 	fuzz()
 	await world()
+	await around()
 	await tempo()
 	return true
 
@@ -287,6 +288,25 @@ func world() -> void:
 	await process_frame
 	await process_frame
 	ok(h.visible, "danach wieder da")
+
+## Von jeder Seite an die Kuh: außen herum zum Schemel, nie durch den Bauch
+func around() -> void:
+	var h: Handwork = g.hand
+	for from: Vector3 in [Vector3(1.3, 0, 0), Vector3(1.2, 0, 1.0), Vector3(1.2, 0, -0.9), Vector3(-1.3, 0, 0.6)]:
+		fresh()
+		await go("cow")
+		var cow: Transform3D = g._cows[0].transform
+		var at: Vector3 = cow * from
+		g.walker.position = Vector3(at.x, g.walker.position.y, at.z)
+		var inside := 0
+		key(true)
+		for i in 120:
+			await physics_frame
+			var c: Vector3 = cow.affine_inverse() * g.walker.position
+			if absf(c.x) < 0.5 and c.z > -1.2 and c.z < 1.4: inside += 1
+		key(false)
+		var off: Vector3 = (g.walker.position - cow * Handwork.SEAT) * Vector3(1, 0, 1)
+		ok(inside == 0 and off.length() < 0.3 and Farm.pail > 0.0, "melken von %s: außen herum (%d Bilder im Bauch, %.2f m daneben)" % [from, inside, off.length()])
 
 ## Halten, Hämmern, Takt: 12 Sekunden rühren
 func tempo() -> void:

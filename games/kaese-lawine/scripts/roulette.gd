@@ -4,6 +4,7 @@ extends Node3D
 
 signal paid(delta: float, jackpot: bool)
 signal closed
+signal placed            # Der Einsatz liegt: jetzt speichern
 signal sound(id: String, pitch: float)
 
 const ORDER := [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26]
@@ -20,6 +21,7 @@ const PLACE := Vector3(0, 420, 650)
 
 var ui: Control
 var spinning := false
+var pad := false              # zuletzt kam die Eingabe vom Gamepad
 var result := -1
 var bet := ""
 var stake := 0.0
@@ -182,6 +184,7 @@ func _ask(a: String, b: String) -> void:
 	_btns.visible = stake > 0.0 and spins < MAX_SPINS
 	_again.visible = true
 	_panel.offset_top = -236 if _btns.visible else -150
+	if pad: _focus.call_deferred()
 	_pay.text = "Mitnehmen: %s Taler" % Economy.fmt(stake) if stake > 0.0 else "Zurück zur Alm"
 
 func place(id: String, forced := -1) -> void:
@@ -191,6 +194,8 @@ func place(id: String, forced := -1) -> void:
 	spins += 1
 	result = randi() % 37 if forced < 0 else forced
 	spinning = true
+	Farm.bet = payout(bet, result, stake) - stake      # Das Ergebnis steht fest. Wer jetzt das Fenster schließt, findet es im Spielstand
+	placed.emit()
 	_from = ball_pos
 	won = false
 	t = 0.0
@@ -212,6 +217,7 @@ func leave() -> void:
 
 func _settle() -> void:
 	spinning = false
+	Farm.bet = 0.0
 	var back := payout(bet, result, stake)
 	won = back > 0.0
 	var col := "Käse-Null" if result == 0 else ("Rot" if result in RED else "Schwarz")
@@ -253,6 +259,21 @@ func _move(dt: float) -> void:
 	var side := ball_dir.cross(Vector3.UP).normalized()
 	var roll := -t * lerpf(26.0, 0.0, smoothstep(0.3, 1.0, u)) if spinning else 0.0
 	_ball.global_transform = Transform3D(Basis(side, Vector3.UP, -ball_dir) * Basis(Vector3.RIGHT, roll).scaled(Vector3.ONE * ball_r), ball_pos)
+
+func _focus() -> void:          # nur mit Gamepad, sonst löst die Leertaste einen Einsatz aus
+	for b: Button in _btns.get_children() + [_pay]: b.focus_mode = Control.FOCUS_ALL
+	(_btns.get_child(0) if _btns.visible else _pay).grab_focus()
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton and e.pressed:
+		if not pad and visible and not spinning:      # der erste Druck wählt nur aus, setzt aber noch nichts
+			_focus()
+			if e.button_index == JOY_BUTTON_A: get_viewport().set_input_as_handled()
+		pad = true
+	elif e is InputEventMouseButton or e is InputEventScreenTouch or e is InputEventKey:
+		if pad:
+			for b: Button in _btns.get_children() + [_pay]: b.focus_mode = Control.FOCUS_NONE
+		pad = false
 
 func _process(dt: float) -> void:
 	if not visible:

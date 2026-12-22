@@ -46,6 +46,10 @@ var _pail: Node3D             # steht bei der Kuh
 var _stream: MeshInstance3D
 var _jet: MeshInstance3D      # Milch vom Euter in den Eimer
 var _stool: MeshInstance3D
+var _stool_at := Vector3.ZERO
+var _lean := Vector3(-0.8, 0, 0.6)     # Seite, zu der der Stiel zeigt
+var _blade := Vector3.ZERO
+var _shaft := Vector3.UP
 var _fire: MeshInstance3D
 var _steam: CPUParticles3D
 var _met := {}
@@ -145,11 +149,42 @@ func work(dt: float, where: String, held: bool) -> void:
 	if not busy:
 		if held and step(at) != "": _begin()
 		return
+	_line_up(dt)
 	pull += dt / TIME[_step]
 	if pull >= 1.0:
 		beats = 0
 		_finish()
 		if held and step(at) != "": _begin()
+
+const STOOL := 0.435          # Höhe des Schemels
+const SEAT := Vector3(-1.02, 0, -0.45)      # im Maß der Kuh: Sitzplatz, Eimer, Zitzen
+const UNDER := Vector3(-0.42, 0.02, -0.45)
+const TEAT := Vector3(-0.1, 0.52, -0.45)
+
+## Der Platz, an dem die Hände hinreichen. ZERO = egal, wo man steht
+func _place() -> Vector3:
+	match _step:
+		"milk": return g._cows[0].transform * SEAT
+		"stir", "pour": return pos("kettle") + _side("kettle") * 1.84
+		"push":
+			var p: Vector3 = _press_node.to_local(g.walker.position)      # quer zum Hebel, vor oder hinter der Presse
+			return _press_node.transform * Vector3(0.6 if p.x >= 0.0 else -0.6, 0, 1.75 if p.z >= 0.0 else -1.5)
+	return Vector3.ZERO
+
+func _side(where: String) -> Vector3:
+	var d: Vector3 = (g.walker.position - pos(where)) * Vector3(1, 0, 1)
+	return d.normalized() if d.length() > 0.1 else Vector3.BACK
+
+## Rückt beim Arbeiten von allein an den Griff heran
+func _line_up(dt: float) -> void:
+	var to := _place()
+	if to == Vector3.ZERO or g.walker.move.length() > 0.1: return
+	var p: Vector3 = g.walker.position
+	if _step == "milk":                    # von der falschen Seite: hinten um die Kuh herum statt hindurch
+		var c: Vector3 = g._cows[0].transform.affine_inverse() * p
+		if c.x > -0.8: to = g._cows[0].transform * (Vector3(-0.95, 0, -1.9) if c.z < -1.75 else Vector3(maxf(c.x, 0.8), 0, -1.9))
+	var flat := Vector2(p.x, p.z).move_toward(Vector2(to.x, to.z), dt * 4.5)
+	g.walker.position = Vector3(flat.x, maxf(p.y, g.track.height(-flat.y, flat.x - Track.cx(-flat.y))), flat.y)
 
 func _begin() -> void:
 	_step = step(at)
@@ -287,8 +322,9 @@ func setup(main: Node3D) -> void:
 	_pail.position = pos("cow", 0.05) + Vector3(0.55, 0, 1.25)
 	_stream = _model("guss")
 	_jet = _model("strahl")
-	_held = _bucket(g.hero._j.foreR)
-	_held.position = Vector3(0, -0.72, 0)
+	_held = _bucket(g.hero)
+	_held.scale = Vector3.ONE * 0.78
+	g.hero.hold = _held
 	for i in 5: _load.append(_wheel(g.hero._j.head, Vector3(0, 0.98 + i * 0.36, 0), 0.4))
 	_drops = CPUParticles3D.new()
 	var dm := SphereMesh.new()
@@ -405,9 +441,11 @@ func _process(dt: float) -> void:
 	hero.carry = (1 if in_hand else 0) + (2 if on and Farm.hands > 0.0 else 0)
 	if busy and at != "" and hero.speed < 0.6:
 		var to: Vector3 = pos(at) - g.walker.position
+		if _step == "milk": to = g._cows[0].transform * TEAT - g.walker.position
+		if _step == "push": to = _press_node.basis * Vector3(-_press_node.to_local(g.walker.position).x, 0, 0)
 		if at == "ramp": to = g.track.world(3.6, 3.4) - g.walker.position
 		to.y = 0.0
-		if to.length() > 0.3:
+		if to.length() > 0.15:
 			var a := lerp_angle(atan2(g.walker.face.x, g.walker.face.z), atan2(to.x, to.z), minf(dt * 8.0, 1.0))
 			g.walker.face = Vector3(sin(a), 0, cos(a))
 	# Eimer
@@ -415,6 +453,7 @@ func _process(dt: float) -> void:
 	_pail.visible = not in_hand and not Farm.has("leitung")
 	_pail.position = pos("cow", 0.05) + Vector3(0.55, 0, 1.25)
 	_pail.rotation = Vector3.ZERO
+	if busy and _step == "milk": _pail.position = g._cows[0].transform * UNDER
 	if busy and _step == "pour":               # der Eimer kippt über dem Kesselrand
 		var side: Vector3 = (g.walker.position - pos("kettle")) * Vector3(1, 0, 1)
 		side = side.normalized() if side.length() > 0.1 else Vector3.BACK
@@ -437,11 +476,11 @@ func _process(dt: float) -> void:
 	var squirt := sin(fposmod(pull * 2.0, 1.0) * PI)
 	_jet.visible = milking and squirt > 0.25 and _pail.visible
 	if _jet.visible:
-		var udder: Vector3 = g._cows[0].transform * Vector3(side, 0.5, -0.45)
+		var udder: Vector3 = g._cows[0].transform * (TEAT + Vector3(0, -0.06, side))
 		var to: Vector3 = _pail.position + Vector3.UP * 0.12 - udder
 		var flat := Vector3(to.x, 0, to.z)
 		_jet.transform = Transform3D(Basis(to, Vector3.UP * 0.8, flat.cross(Vector3.UP).normalized() * squirt), udder)
-	_stool.position = _stool.position.lerp((hero.position if milking and hero.speed < 0.6 else pos("cow") + Vector3(1.35, 0.03, 1.75)), minf(dt * 14.0, 1.0) if dt > 0.0 else 1.0)
+	_climb(dt, hero, milking)
 	# Laibe auf dem Kopf
 	_loaves(_load, Farm.hands if on else 0.0, false)
 	for i in _load.size():
@@ -452,7 +491,7 @@ func _process(dt: float) -> void:
 	_milk.visible = Farm.milk > 0.0
 	_milk.position = pos("kettle", lerpf(1.44, 1.6, lvl))
 	if busy and _step == "stir": _turn = lerp_angle(_turn, smoothstep(0.0, 1.0, pull) * TAU, minf(dt * 14.0, 1.0))
-	_paddle.rotation.y = -_turn
+	_stir_with(_side("kettle") if busy and at == "kettle" else _lean)
 	_milk.rotation.y = -_turn * 1.0 - _t * 0.15
 	var hot := 1.35 if busy and at == "kettle" else 1.0
 	_fire.scale = Vector3(1.0 + 0.05 * sin(_t * 9.0), hot * (1.0 + 0.16 * sin(_t * 13.0) + 0.1 * sin(_t * 21.0 + 1.0)), 1.0 + 0.05 * cos(_t * 8.0))
@@ -463,10 +502,9 @@ func _process(dt: float) -> void:
 	_press_node.visible = not Farm.has("presse")
 	_pallet.visible = not Farm.has("presse") or not Farm.has("band")
 	var down := sin(pull * PI) if busy and _step == "push" else 0.0
-	_lever.rotation.z = lerpf(0.55, -0.45, down)
+	_lever.rotation.z = lerpf(_lever.rotation.z, lerpf(0.05, -0.6, down) if busy and _step == "push" else 0.35, minf(dt * 16.0, 1.0) if dt > 0.0 else 1.0)
 	if busy and _step == "push":               # der Hebel schwenkt zu dem, der zieht
-		var p: Vector3 = _lever.get_parent().to_local(g.walker.position)
-		_lever.rotation.y = lerp_angle(_lever.rotation.y, atan2(-p.z, p.x), minf(dt * 9.0, 1.0))
+		_lever.rotation.y = lerp_angle(_lever.rotation.y, -PI / 2 if _press_node.to_local(g.walker.position).z >= 0.0 else PI / 2, minf(dt * 9.0, 1.0))
 	var want := 1.55 - 0.5 * (Farm.push + down) / (Farm.PUSHES + 1.0) if Farm.raw >= 1.0 else 1.7
 	_plate_y = lerpf(_plate_y, want, minf(dt * 10.0, 1.0)) if dt > 0.0 else want
 	_plate.position.y = _plate_y
@@ -484,7 +522,8 @@ func _process(dt: float) -> void:
 		_met[i] = close
 	# Schweiss
 	_drops.emitting = on and _sweat > 0.55
-	_drops.position = hero.position + Vector3.UP * (1.9 if hero.pose != "milk" else 1.6)
+	_drops.position = hero.position + Vector3.UP * (1.9 + hero.raise if hero.pose != "milk" else 1.6)
+	_hands(hero)
 	# Anzeigen
 	var show: bool = g.state == g.St.WALK and at != "" and (busy or progress(at) > 0.0 and step(at) != "")
 	_ring.visible = show
@@ -500,6 +539,59 @@ func _process(dt: float) -> void:
 		_ring_mat.set_shader_parameter("prog", progress(at, pull if busy else 0.0))
 		_ring_mat.set_shader_parameter("pull", pull)
 		_ring_mat.set_shader_parameter("beat", BEAT)
+
+## Der Schemel: zum Melken unter den Hintern, an Kessel und Presse unter die Füße
+func _climb(dt: float, hero: Figure, milking: bool) -> void:
+	var up: bool = busy and _step in ["stir", "pour", "push"]
+	var home: Vector3 = pos("cow") + Vector3(1.35, 0.03, 1.75)
+	var far: float = Vector2(hero.position.x - _stool_at.x, hero.position.z - _stool_at.z).length()
+	if (milking or up) and hero.speed < 0.6: _stool_at = hero.position
+	elif at == "cow" or far > 3.0: _stool_at = home
+	if dt <= 0.0: _stool_at = home
+	if dt <= 0.0 or _stool.position.distance_to(_stool_at) > 2.5:
+		_stool.position = _stool_at
+		_stool.scale = Vector3.ONE * (0.2 if dt > 0.0 else 1.0)      # ploppt auf
+	_stool.position = _stool.position.lerp(_stool_at, minf(dt * 14.0, 1.0))
+	_stool.scale = _stool.scale.lerp(Vector3.ONE, minf(dt * 12.0, 1.0))
+	var on_it: bool = up or far < 0.35 and _stool_at != home and hero.pose == "idle"
+	var h := STOOL if on_it else 0.0
+	if busy and _step == "push": h = maxf(h, _lever.to_global(Vector3(1.6, 0, 0)).y - hero.position.y - 1.66)      # hängt am Hebel
+	hero.raise = lerpf(hero.raise, h, minf(dt * 15.0, 1.0))
+
+## Kelle: das Blatt kreist im Kessel, der Stiel liegt über dem Rand bei dem, der rührt
+func _stir_with(side: Vector3) -> void:
+	_lean = _lean.slerp(side, 0.2).normalized() if _lean.dot(side) > -0.95 else side
+	var across := Vector3.UP.cross(_lean)
+	_blade = pos("kettle", 1.1) + _lean * (0.25 + 0.38 * cos(_turn)) + across * 0.4 * sin(_turn)
+	var fist := pos("kettle", 1.86) + _lean * (1.05 + 0.12 * cos(_turn)) + across * 0.14 * sin(_turn)
+	_shaft = (fist - _blade).normalized()
+	_blade = fist - _shaft * 1.02
+	var flat := (across - _shaft * across.dot(_shaft)).normalized()
+	var a := Vector3(0.264, 0.9645, 0).normalized()      # Richtung des Stiels im Modell
+	_paddle.basis = Basis(_shaft, flat.cross(_shaft), flat) * Basis(a, Vector3.BACK.cross(a), Vector3.BACK).transposed()
+	_paddle.position = _blade - _paddle.basis * Vector3(0.19, -0.1, 0) * 0.63
+	_paddle.scale = Vector3.ONE * 0.63
+
+## Wo die Hände hingehören: rechts, links
+func _hands(hero: Figure) -> void:
+	hero.grips = []
+	if not busy or hero.speed > 0.6: return
+	match _step:
+		"stir": hero.grips = [_blade + _shaft * 1.09, _blade + _shaft * 0.9]
+		"push":
+			hero.grips = [_lever.to_global(Vector3(1.86, 0, 0)), _lever.to_global(Vector3(1.42, 0, 0))]
+			if ((hero.grips[0] - hero.grips[1]) * hero.global_basis).x < 0.0: hero.grips.reverse()
+		"pour":
+			var axis := Vector3.UP.cross(-_side("kettle")).normalized() * 0.3
+			var mid := _pail.position + _pail.basis.y * 0.22
+			hero.grips = [mid + axis, mid - axis]
+			if (axis * hero.global_basis).x < 0.0: hero.grips.reverse()
+		"milk":
+			var pull_r := maxf(-sin(pull * TAU), 0.0) * 0.09
+			var pull_l := maxf(sin(pull * TAU), 0.0) * 0.09
+			var cow: Transform3D = g._cows[0].transform
+			hero.grips = [cow * (TEAT + Vector3(0, -pull_r, 0.1)), cow * (TEAT + Vector3(0, -pull_l, -0.1))]
+			if ((hero.grips[0] - hero.grips[1]) * hero.global_basis).x < 0.0: hero.grips.reverse()
 
 ## Anzeigen direkt vor der Kamera schrumpfen, damit sie nie das Bild füllen
 func _fit(p: Vector3) -> float: return clampf(g.cam.position.distance_to(p) / 8.0, 0.1, 1.0)

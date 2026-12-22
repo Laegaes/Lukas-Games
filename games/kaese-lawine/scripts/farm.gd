@@ -47,6 +47,7 @@ static var done := 0.0        # gepresst, wartet auf den Transport
 static var hands := 0.0       # Laibe, die man gerade trägt
 static var stock := 0.0
 static var away := 0.0        # Ladung der laufenden Fahrt. Im Spielstand zählt sie zum Lager, bis sie verkauft ist
+static var bet := 0.0          # Roulette dreht noch: Gewinn oder Verlust, der schon feststeht
 static var bank := 0.0
 static var sold := 0.0        # insgesamt, zählt zum Ziel
 static var run := 0.0         # seit dem letzten Reifen
@@ -57,6 +58,7 @@ static var played := 0.0
 static var won := false
 
 static func reset() -> void:
+	bet = 0.0
 	pail = 0.0
 	can = 0.0
 	stir = 0
@@ -257,7 +259,7 @@ static func prestige() -> int:
 
 static func data() -> Dictionary:
 	stamp = Time.get_unix_time_from_system()
-	return {"stir": stir, "push": push, "pail": pail, "can": can, "raw": raw, "done": done, "hands": hands, "milk": milk, "stock": stock + away, "bank": bank, "sold": sold, "run": run, "gold": gold, "lv": lv, "stamp": stamp, "played": played, "won": won}
+	return {"stir": stir, "push": push, "pail": pail, "can": can, "raw": raw, "done": done, "hands": hands, "milk": milk, "stock": stock + away, "bank": maxf(bank + bet, 0.0), "sold": sold, "run": run, "gold": gold, "lv": lv, "stamp": stamp, "played": played, "won": won}
 
 static func read(d: Dictionary) -> void:
 	reset()
