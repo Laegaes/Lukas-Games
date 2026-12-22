@@ -64,7 +64,7 @@ func _netz() -> void:
 ## Ein Handgriff am Euter: kurz zusammengedrückt, dann federt sie nach
 func gemolken(gold := false) -> void:
 	_drucktempo += 9.0 if gold else 6.0
-	_tempo += Vector3(-2.2, _rng.randf_range(-1.5, 1.5), _rng.randf_range(-1.5, 1.5)) * (2.0 if gold else 1.0)
+	_tempo += Vector3(-1.3, _rng.randf_range(-1.5, 1.5), _rng.randf_range(-1.5, 1.5)) * (2.0 if gold else 1.0)
 	_griffe += 1
 	_ohr = Vector2(1, 1) if gold else Vector2(_rng.randf(), _rng.randf())
 	if gold: _schreck = 0.7
@@ -163,7 +163,7 @@ func lebe(dt: float, held: Vector3, kamera: Vector3) -> bool:
 	else: _griffe = maxi(_griffe - 1, 0) if _rng.randf() < dt * 0.4 else _griffe
 	if _froh > 0.0:                              # genießt
 		zu = 1.0
-		ziel.x = -0.22
+		ziel.x = 0.02
 		ziel.z = 0.16 * sin(_uhr * 3.0)
 		wedel = 0.75 * sin(_uhr * 6.5)
 		_herzt -= dt

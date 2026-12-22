@@ -73,6 +73,7 @@ class Bot:
 	var clock := 0.0
 	var look := 0.0            # Kopfdrehung
 	var nah := true
+	var rest := 0.0
 	var wink := 0.0            # winkt dir zu
 	var sk: Skeleton3D
 	var mi: MeshInstance3D
@@ -580,7 +581,10 @@ func _process(dt: float) -> void:
 					queue.append(b)
 					b.to(M.QUEUE)
 		b.rotation.y = lerp_angle(b.rotation.y, yaw, minf(dt * 9.0, 1.0))
-		b.anim(dt, speed)
+		b.rest += dt
+		if b.nah or (Engine.get_process_frames() + b.id) % 3 == 0:      # weit weg reicht jedes dritte Bild
+			b.anim(minf(b.rest, 0.1), speed)
+			b.rest = 0.0
 		var nah := _near(b, 45.0)                       # weit weg: ohne Umriss und Schatten
 		if nah != b.nah:
 			b.nah = nah
