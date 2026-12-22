@@ -24,11 +24,11 @@ Handy (Querformat): links ziehen = laufen, rechts ziehen = umsehen, auf der Fahr
 Gamepad: Sticks, A springen, X benutzen, B rutschen, rechte Schultertaste rennen.
 
 ## Wo steht was
-Godot 4.8, alles im Code. `handwork.gd` ist die Handarbeit auf der Alm, `farm.gd` und `empire.gd` sind Wirtschaft und Gebäude, `economy.gd` die Fahrt-Zahlen, `cheese.gd` das Rollgefühl, `riders.gd` die KI-Fahrer, `sfx.gd` der Ton, `looks.gd` die Kleidung. `secrets.gd` und `profile.gd` verraten die Geheimnisse (Achtung, Spoiler).
+Godot 4.8, alles im Code. `handwork.gd` ist die Handarbeit auf der Alm, `hof.gd` der Besuch, das Bauschild und die Begrüßung nach einer Pause, `farm.gd` und `empire.gd` sind Wirtschaft und Gebäude, `economy.gd` die Fahrt-Zahlen, `cheese.gd` das Rollgefühl, `riders.gd` die KI-Fahrer, `sfx.gd` der Ton, `looks.gd` die Kleidung. `secrets.gd` und `profile.gd` verraten die Geheimnisse (Achtung, Spoiler).
 
 ```bash
 godot --headless --path . --import            # einmal vorab
-for t in farm hand fabrik welt neu runner hud ki imperium strecke ton; do godot --headless --fixed-fps 60 --path . --script res://tests/test_$t.gd; done
+for t in farm hand hof fabrik welt neu runner hud ki imperium strecke ton; do godot --headless --fixed-fps 60 --path . --script res://tests/test_$t.gd; done
 python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuft per Doppelklick
 ```
 
@@ -36,6 +36,7 @@ python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuf
 |---|---|
 | `test_farm` | Milch, Käse, Preise, Reifen, Spielstand |
 | `test_hand` | die Handarbeits-Kette, jede Maschine einzeln, nichts geht verloren |
+| `test_hof` | Besuch, Bauschild, Postkarte, Begrüßung, sanfter Einstieg |
 | `test_welt` | Figuren, Schrank, Speichern, Geheimnisse |
 | `test_neu` | Roulette, Käsomat, Aufträge, Berge, Mitspieler |
 | `test_runner` | ein Bot wirtschaftet und fährt mehrere Minuten |
@@ -45,7 +46,11 @@ python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuf
 | `test_strecke` | Strecken-Baukasten, alle Fahrt-Arten |
 | `test_ton` | Geräusche, Musikschichten, Speichern während der Fahrt |
 
-`sim_imperium.gd` spielt drei Spielertypen mit allen Handgriffen und Wegen bis zur Million durch.
+`sim_imperium.gd` spielt vier Spielertypen mit allen Handgriffen und Wegen bis zur Million durch.
+
+## Postkarte
+Die Postmaus bringt einmal ein Bild der fertigen Fabrik (`bilder/zukunft.jpg`). Nach Änderungen an der Grafik neu fotografieren:
+`xvfb-run -a godot --path . --resolution 1280x720 --rendering-driver opengl3 --script res://tools/postkarte.gd`, danach `--import`.
 
 ## Ton
 `python3 tools/make_audio.py` (braucht numpy und scipy) erzeugt alles selbst und bringt es auf einheitliche Lautheit, mit `messen` werden nur die Dateien gemessen. Die Musik auf der Alm hat fünf Schichten, die mit `Sfx.size` (0..1, Größe des Imperiums) dazukommen. Neue Musikschleifen brauchen in der `.import`-Datei `edit/loop_mode=2`.
