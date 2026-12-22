@@ -60,32 +60,59 @@ static func work() -> Array:
 		return ["cow", "Melk die Kuh%s   %s / %s Liter" % [hold, Farm.num(snappedf(Farm.pail, 0.01)), Farm.num(Farm.pail_max())], 1]
 	return ["cow", ("Melk mit, dann geht es schneller" if Farm.has("robo") else "Melk die Kuh") + "%s   %s / %s Liter" % [hold, Economy.fmt(Farm.milk), Economy.fmt(liter)], 1]
 
-## {text, at}: at ist cow, kettle, press, start, shop:<Reiter> oder ""
+## {text, at}: at ist cow, kettle, press, start, shop:<Reiter>, bau:<Reiter> oder ""
+## Der rote Faden: erster Käse, erste Fahrt, je eine Handverbesserung, sparen auf den Bauhammer, erste Maschine, verschieben, dann Maschinen, Gebäude und Halle.
 static func step() -> Dictionary:
 	if Farm.gold > 0 or Farm.won: return {"text": "", "at": ""}
 	var w := work()
 	if Farm.sold < 1.0: return {"text": "%d. %s" % [w[2], w[1]], "at": w[0]}
-	if Farm.LIST.keys().all(func(k): return Farm.level(k) == 0):
-		var first := Calc.cheapest(Farm.LIST.keys())
-		if Farm.can_buy(first): return _shop("7. Kauf dein erstes Upgrade", Farm.LIST[first].tab)
-		return _save("7. Spar auf dein erstes Upgrade: %s / %s Taler" % [Economy.fmt(Farm.bank), Economy.fmt(Farm.cost(first))], w)
+	if not Farm.has("hammer"): return _hands(w)
 	var id := Calc.next()
-	# Das erste Gebäude kommt dran, sobald es freigeschaltet und billiger als die nächste Maschine ist
+	if not Farm.AUTO.any(Farm.has):
+		if Farm.can_buy(id): return _bau("Bau deine erste Maschine: %s. Du bestimmst den Platz!" % Calc.thing(id), Farm.LIST[id].tab)
+		return _save("Spar auf deine erste Maschine, %s: %s / %s Taler" % [Calc.thing(id), Economy.fmt(Farm.bank), Economy.fmt(Farm.cost(id))], w)
+	if Feats.value("move") < 1.0 and Calc.autos() < 3: return _bau("Steht was im Weg? Drück im Baumenü auf UMBAUEN, tipp ein Ding an und verschieb es", "")
+	# Das erste Gebäude und die erste Halle kommen dran, sobald sie frei und billiger als die nächste Maschine sind
 	if Empire.lv.is_empty() and Empire.unlocked("stall") and (id == "" or Empire.cost("stall") < Farm.cost(id)):
-		if Empire.can_buy("stall"): return _shop("Bau dein erstes Gebäude: " + Empire.LIST.stall.name, "imperium")
+		if Empire.can_buy("stall"): return _bau("Bau dein erstes Gebäude: " + Empire.LIST.stall.name, "haeuser")
 		return _save("Spar auf dein erstes Gebäude: %s / %s Taler" % [Economy.fmt(Farm.bank), Economy.fmt(Empire.cost("stall"))], w)
+	if not Farm.has("linien") and Farm.open("linien") and (id == "" or Farm.cost("linien") < Farm.cost(id)):
+		if Farm.can_buy("linien"): return _bau("Bau deine erste Fabrikhalle, dann läuft alles schneller", "fabrik")
+		return _save("Spar auf deine erste Fabrikhalle: %s / %s Taler" % [Economy.fmt(Farm.bank), Economy.fmt(Farm.cost("linien"))], w)
 	if id == "": return {"text": "", "at": ""}
 	var nr := "Maschine %d/%d: " % [Calc.autos() + 1, Calc.CHAIN.size()]
-	if Farm.can_buy(id): return _shop("%sKauf %s, dann musst du nie wieder %s" % [nr, Calc.thing(id), Calc.CHAIN[Calc.index(id)].gone], Farm.LIST[id].tab)
+	if Farm.can_buy(id): return _bau("%sBau %s, dann musst du nie wieder %s" % [nr, Calc.thing(id), Calc.CHAIN[Calc.index(id)].gone], Farm.LIST[id].tab)
 	return _save("%sSpar auf %s: %s / %s Taler" % [nr, Calc.thing(id), Economy.fmt(Farm.bank), Economy.fmt(Farm.cost(id))], w)
 
+## Bis zum Bauhammer: erstes Upgrade, dann jede Handarbeit einmal, dann alle oft genug, dann der Hammer
+static func _hands(w: Array) -> Dictionary:
+	var done := Farm.NEED.keys().reduce(func(n, t): return n + mini(Farm.effort(t), Farm.NEED[t]), 0) as int
+	var lazy := Calc.lazy()
+	if lazy.is_empty():
+		if Farm.can_buy("hammer"): return _shop("Kauf den BAUHAMMER! Damit baust du Maschinen, die für dich schuften", "hammer")
+		return _save("Spar auf den Bauhammer: %s / %s Taler" % [Economy.fmt(Farm.bank), Economy.fmt(Farm.cost("hammer"))], w)
+	var id := Calc.cheapest(lazy.reduce(func(l, t): return l + Calc.of(t), []) if done == 0 else Calc.of(lazy[0]))
+	var name: String = Farm.LIST[id].name
+	var tab: String = Farm.LIST[id].tab
+	var what: String = {"melken": "beim Melken", "kaese": "beim Käsemachen", "tragen": "beim Tragen"}[tab]
+	if done == 0:
+		if Farm.can_buy(id): return _shop("7. Hol dir am Shop dein erstes Upgrade: " + name, tab)
+		return _save("7. Spar auf dein erstes Upgrade: %s / %s Taler" % [Economy.fmt(Farm.bank), Economy.fmt(Farm.cost(id))], w)
+	if Farm.effort(tab) == 0:
+		if Farm.can_buy(id): return _shop("Werd auch %s besser: %s" % [what, name], tab)
+		return _save("Werd auch %s besser: %s / %s Taler" % [what, Economy.fmt(Farm.bank), Economy.fmt(Farm.cost(id))], w)
+	var t := "Bauhammer verdienen %d/%d: %s " % [done, Farm.NEED.values().reduce(func(a, b): return a + b, 0), name]
+	if Farm.can_buy(id): return _shop(t + "kaufen", tab)
+	return _save(t + "für %s Taler" % Economy.fmt(Farm.cost(id)), w)
+
 static func _shop(t: String, tab: String) -> Dictionary: return {"text": t + ("" if touch else "\nTaste B oder Knopf SHOP"), "at": "shop:" + tab}
+static func _bau(t: String, tab: String) -> Dictionary: return {"text": t + ("" if touch else "\nTaste H oder Knopf BAUEN"), "at": "bau:" + tab}
 static func _save(t: String, w: Array) -> Dictionary:
 	var s := Calc.snack()
-	return {"text": t + "\n" + w[1] + ("\nReicht schon für: %s%s" % [s[0], "" if touch else " (Taste B)"] if s.size() else ""), "at": w[0]}
+	return {"text": t + "\n" + w[1] + ("\nReicht schon für: %s%s" % [s[0], "" if touch else " (Taste %s)" % ("B" if s[1] in Farm.TABS else "H")] if s.size() else ""), "at": w[0]}
 
-## Der Shop-Reiter, in dem es gerade etwas Sinnvolles gibt, "" = egal
+## Der Reiter in Shop oder Baumenü, in dem es gerade etwas Sinnvolles gibt, "" = egal
 static func tab() -> String:
 	var at: String = step().at
-	if at.begins_with("shop:"): return at.trim_prefix("shop:")
+	if ":" in at: return at.get_slice(":", 1)
 	return Calc.snack()[1] if Calc.snack().size() else ""

@@ -48,6 +48,7 @@ const ORDER := ["A", "T", "B", "A", "W", "T", "B", "L", "A", "O", "T", "W", "B",
 
 static var items: Array[Dictionary] = []
 static var rev := 0                                 # zählt jede Änderung
+static var lifted := -1                             # uid, das der Bauhammer gerade in der Hand hat: steht so lange nirgends
 static var _uid := 0
 static var _rings := PackedVector2Array()
 
@@ -84,8 +85,8 @@ static func point(k: String, x := 0.0, z := 0.0) -> Vector2:
 ## Punkt in der Mitte vor der Vorderkante, gap Meter davor: hier steht man, um es zu benutzen
 static func front(i: Dictionary, gap := 1.5) -> Vector3: return xf(i) * Vector3(0, 0, -size(i.k, i.get("s", "")).y * 0.5 - gap)
 
-## Steht es sichtbar da? Die Handpresse ist eingemottet, solange die Dampfpresse läuft.
-static func shown(i: Dictionary) -> bool: return i.k != "presse_hand" or not Farm.has("presse")
+## Steht es sichtbar da? Die Handpresse ist eingemottet, solange die Dampfpresse läuft, und was man gerade verschiebt, trägt man.
+static func shown(i: Dictionary) -> bool: return i.uid != lifted and (i.k != "presse_hand" or not Farm.has("presse"))
 
 # --- Platz -------------------------------------------------------------------
 
@@ -306,6 +307,7 @@ static func _match(k: String, want: int, d: Dictionary) -> void:
 
 static func reset() -> void:
 	items.clear()
+	lifted = -1
 	rev += 1
 
 static func data() -> Array: return items.map(func(i: Dictionary) -> Dictionary:

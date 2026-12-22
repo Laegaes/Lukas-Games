@@ -66,6 +66,8 @@ func run() -> bool:
 	for k: String in Quests.LIST:
 		Quests.level[k] = 40
 		if Quests.goal(k) <= 0: ok(false, "Ziel " + k)
+	Farm.reset()
+	ok(Quests.fits("hand") and not ["auto", "line", "bau", "up", "move"].any(func(k): return Quests.fits(k)), "ohne Bauhammer nur Aufträge für die Hand")
 
 	# Spielwelt: Fenster, Roulette
 	Farm.reset()
@@ -138,6 +140,15 @@ func run() -> bool:
 	ok(g.rausch_t > 0.0, "Käserausch steckt an")
 	ok(g.mate_rows()[0][1] == 1234.0, "Punkte des Freundes")
 	ok(Net.fake.any(func(x): return x.t == "p" and x.p.size() == 3), "eigene Lage wird gesendet")
+	g.state = g.St.WALK
+	g.walker.place(-3.0, 1.0)
+	Farm.lv.hammer = 1
+	g.start_build("laterne")
+	Net.fake.clear()
+	await wait(20)
+	var seen: Array = Net.fake.filter(func(x): return x.t == "p")
+	ok(seen.size() > 0 and Vector3(seen[-1].p[0], 0, seen[-1].p[2]).distance_to(g.walker.position * Vector3(1, 0, 1)) < 1.0, "beim Bauen sehen dich die anderen auf der Alm stehen")
+	g.bauen.leave()
 	p.event({"ev": "leave", "id": 1.0})
 	ok(Party.mates.is_empty() and p._n.is_empty(), "Abgang räumt auf")
 	Net.id = -1

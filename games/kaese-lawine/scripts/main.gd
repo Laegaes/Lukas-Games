@@ -27,6 +27,8 @@ var dinge := Hofdinge.new()    # Hütte, Stationen, Shop, Deko
 var bauen := Bauen.new()       # Bauhammer: hinstellen, verschieben, verkaufen
 var geschichte := Geschichte.new()   # Szenen, Post, Ziel, Käsefest
 var _new_building := ""
+var _glide := 1.0             # < 1: die Kamera fährt weich in den Baumodus oder heraus
+var _glide_from := Transform3D()
 var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
 var _bot_t := 0.0
@@ -162,6 +164,7 @@ func _ready() -> void:
 		if state == St.READY and charge > 0.2: launch(power()))
 	hud.friends.connect(open_panel.bind("friends"))
 	hud.shop.connect(open_panel.bind("shop"))
+	hud.bau.connect(open_build)
 	hud.add_child(wardrobe)
 	hud.add_child(panels)
 	_wire_extras()
@@ -199,6 +202,9 @@ func _ready() -> void:
 	add_child(bauen)
 	bauen.closed.connect(func() -> void:
 		if state != St.BAU: return
+		glide()
+		touch.clear()
+		_drag = false
 		state = St.WALK
 		hud.mode(state)
 		walker.active = true
@@ -321,10 +327,20 @@ func _spot(k: String) -> Vector3:
 	var p := Bau.point(k)
 	return track.world(p.x, p.y)
 
-## Baumodus öffnen. k = gleich dieses Ding hinstellen (Kühe gehen auch ohne Hammer), "" = umsehen
+## Bauhammer: ohne k das Baumenü, sonst gleich dieses Ding hinstellen (Kühe gehen auch ohne Hammer)
 func open_build(k := "") -> void:
+	if k == "":
+		if Farm.has("hammer"): open_panel("bau")
+	else: start_build(k)
+
+## In den Baumodus: k hinstellen, "" = umsehen und umbauen
+func start_build(k: String) -> void:
 	if state not in [St.WALK, St.MENU] or not Farm.has("hammer") and k != "kuh": return
 	if state == St.MENU: panels.close()
+	if state != St.WALK: return            # der Käsomat dreht noch
+	glide()
+	touch.clear()
+	_drag = false
 	state = St.BAU
 	hud.mode(state)
 	walker.active = false
@@ -332,6 +348,10 @@ func open_build(k := "") -> void:
 	hud.prompt("")
 	if k == "": bauen.look()
 	else: bauen.start(k)
+
+func glide() -> void:
+	_glide = 0.0
+	_glide_from = cam.global_transform
 
 func _find_near() -> void:
 	var p := walker.position
@@ -373,12 +393,16 @@ func interact() -> void:
 		if _near.has("rep"): hand.tap(_near.rep)
 		elif hand.rest <= 0.0: (_near.go as Callable).call()
 
-## Vor einem Gebäude gedrückt: eine Stufe drauf
+## Vor einem Gebäude gedrückt: ausbauen, oder hinstellen, wenn es noch nicht steht
 func build(id: String) -> void:
 	if empire.scene_t > 1.6: return            # erst zu Ende hämmern
-	if Bau.up(Bau.first(id).get("uid", -1)):
+	var i := Bau.first(id)
+	if not i.is_empty() and Bau.up(i.uid):
+		quest("up", 1)
 		empire.built(id)
 		trauma = 0.5
+	elif i.is_empty() and Bau.can_buy(id): open_build(id)
+	elif Bau.locked(id) != "": hud.talk("Baustellen-Beat", Bau.locked(id) + ". Vorschrift ist Vorschrift.")
 	else:
 		hud.talk("Baustellen-Beat", Empire.LIST[id].joke if Empire.maxed(id) else "Da fehlen noch %s Taler. Ich warte. Bezahlte Pause." % Farm.num(Empire.cost(id) - Farm.bank))
 
@@ -808,6 +832,10 @@ func _win() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	_idle = 0.0 if not e is InputEventMouseMotion else _idle
+	if state == St.BAU:
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11: Settings.toggle_full()
+		else: bauen.event(e)
+		return
 	if e is InputEventScreenTouch:
 		hud.set_touch()
 		if e.pressed: touch[e.index] = {"start": e.position, "pos": e.position}
@@ -856,6 +884,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			release = not e.pressed
 		elif e.button_index == JOY_BUTTON_X and e.pressed: interact()
 		elif e.button_index == JOY_BUTTON_Y and e.pressed: open_panel("shop")
+		elif e.button_index == JOY_BUTTON_DPAD_UP and e.pressed: open_build()
 		elif e.button_index == JOY_BUTTON_START and e.pressed: open_panel("options")
 		elif e.button_index == JOY_BUTTON_B and e.pressed: _back()
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and state in [St.READY, St.RESULT]:
@@ -876,6 +905,7 @@ func _back() -> void:
 		St.DRESS: wardrobe.close()
 		St.MENU: panels.close()
 		St.CASINO: roulette.leave()
+		St.BAU: bauen.back()
 		St.END: hud.to_alm.emit()
 
 func _press_jump() -> void:
@@ -1078,6 +1108,9 @@ func _process(dt: float) -> void:
 			m.global_transform = Transform3D(Basis(Vector3.UP, atan2(-c.dir.x, -c.dir.z)).scaled(Vector3.ONE * Looks.MAUS), c.get_global_transform_interpolated().origin + c.up * c.r)
 	track.held = lead.s if state == St.ROLL and is_instance_valid(lead) else INF
 	_camera(minf(real * 7.0, 1.0))
+	if _glide < 1.0:
+		_glide = minf(_glide + real / 0.9, 1.0)
+		cam.transform = _glide_from.interpolate_with(cam.transform, smoothstep(0.0, 1.0, _glide))
 	var sp := lead.linear_velocity.length() if is_instance_valid(lead) and state in [St.ROLL, St.RESULT] and not _thrown else 0.0
 	sfx.set_wind(sp)
 	sfx.set_roll(sp if sp > 0.0 and lead.grounded else 0.0, lead.r if is_instance_valid(lead) else 1.0)
@@ -1141,7 +1174,8 @@ func _place_hero(dt: float) -> void:
 			hero.lean = 0.0
 			hero.speed = 20.0
 			hero.pose = "ride" if roulette.spinning else ("dance" if roulette.won else ("lie" if roulette.stake <= 0.0 else "wave"))
-		St.MENU:
+		St.MENU, St.BAU:
+			hero.position = walker.position      # beim Bauen kann man beiseite gestellt werden
 			hero.pose = "idle"
 			hero.speed = 0.0
 		St.READY:
@@ -1194,7 +1228,11 @@ func _camera(k: float) -> void:
 			cam.look_at(cam.position + Vector3(0.0, -0.1, -1.0))
 			cam.fov = lerpf(cam.fov, 52.0, k)
 			return
-		St.MENU, St.BAU:
+		St.MENU:
+			return
+		St.BAU:
+			bauen.camera(cam, k)
+			track.clear_view(cam.position)
 			return
 		St.CASINO:
 			var mid := Roulette.PLACE
@@ -1279,6 +1317,7 @@ func _wire_extras() -> void:
 	panels.wiped.connect(func() -> void:
 		save_now()                    # sonst holt die zweite Kopie im Browser den alten Stand zurück
 		get_tree().reload_current_scene())
+	panels.build_asked.connect(start_build)
 	panels.building_bought.connect(func(id: String) -> void: _new_building = id)   # gebaut wird, sobald der Shop zu ist
 	panels.skin_changed.connect(func() -> void:
 		_pile_up.material_override = Skins.material(Profile.skin)
@@ -1373,8 +1412,11 @@ func open_panel(id: String) -> void:
 	match id:
 		"slot": panels.open_slot()
 		"shop":
-			if Guide.tab() != "": panels.shop_tab = Guide.tab()
+			if Guide.tab() in Farm.TABS: panels.shop_tab = Guide.tab()
 			panels.open_shop()
+		"bau":
+			if Guide.tab() in Farm.BUILD: panels.bau_tab = Guide.tab()
+			panels.open_bau()
 		"feats": panels.open_feats()
 		"options": panels.open_options()
 		"maps": panels.open_maps()

@@ -45,6 +45,7 @@ func old_saves() -> void:
 	ok(Profile.marks == 1234 and Profile.shinies == 7 and Profile.skin == "lava" and Profile.map == 1 and Profile.owned.has("hat:krone") and Profile.secrets.has("ente") and Profile.rounds == 42 and Profile.stats.milk == 321.0, "alter Stand: Marken, Kleidung, Skins, Berg")
 	ok(Quests.active.map(func(q): return [q.k, q.p]) == [["milk", 77.0], ["cow", 9.0], ["score", 12.5]], "alter Stand: Aufträge samt Fortschritt")
 	ok(["leitung", "presse", "band"].all(func(id): return Farm.has(id)), "alter Stand: Automatik läuft weiter")
+	ok(Farm.has("hammer") and ["robo", "senn", "helper", "stall", "molkerei"].all(func(k): return Bau.all(k).size() > 0) and Bau.all("kuh").size() == 4, "alter Stand: Bauhammer geschenkt, alles steht auf der Alm")
 	var d: Dictionary = JSON.parse_string(OLD)
 	d.farm.lv.senn = 0
 	Profile.read(d)
@@ -56,16 +57,22 @@ func old_saves() -> void:
 
 func round_trip() -> void:
 	Profile.read({})
-	for id in ["robo", "leitung", "senn", "presse", "band", "helper"]: Farm.lv[id] = 1
+	for id in ["hammer", "robo", "leitung", "senn", "presse", "band", "helper"]: Farm.lv[id] = 1
 	Quests.active = [{"k": "line", "goal": 1, "p": 0}, {"k": "cow", "goal": 25, "p": 9}, {"k": "sold", "goal": 30, "p": 4}]
 	var d := again()
 	Farm.reset()                                   # Spiel neu gestartet
 	Profile.read(d)
-	ok(Quests.active.map(func(q): return q.k) == ["line", "cow", "sold"], "Auftrag Fertigungsstraße übersteht das Laden")
+	ok(Quests.active.map(func(q): return q.k) == ["line", "cow", "sold"], "Auftrag Fabrikhalle übersteht das Laden")
 	d.erase("quests")
 	d.erase("quest_level")
 	Profile.read(d)
 	ok(Quests.active.size() == 3 and Quests.active.all(func(q): return q.k is String and Quests.fits(q.k)), "Stand mit Maschinen, aber ohne Aufträge: drei machbare neue")
+	d = again()
+	d.farm.lv = {}
+	d.farm.erase("bau")
+	d.quests = [{"k": "line", "goal": 1, "p": 0}, {"k": "bau", "goal": 3, "p": 0}, {"k": "move", "goal": 1, "p": 0}]
+	Profile.read(d)
+	ok(Quests.active.size() == 3 and not Quests.active.any(func(q): return q.k in ["line", "bau", "move", "auto"]), "ohne Bauhammer keine Bauaufträge")
 	Profile.read({})                               # jeder Handgriff einmal unterbrochen
 	Farm.lv.extra = 6
 	Farm.lv.kessel = 2
@@ -179,18 +186,71 @@ func stuck() -> void:
 	g.panels._gold.set_meta("sure", -5000)
 	g.panels._gold.pressed.emit()
 	ok(Farm.gold == 4, "bewusster zweiter Klick schon")
-	Farm.bank = Farm.cost("robo") * 1.5
+	g.panels.jump_to("kessel")
+	Farm.bank = Farm.cost("kessel") * 1.5
 	for c in g.panels._cards:
-		if c.id == "robo":
+		if c.id == "kessel":
 			g.panels._buy(c)
 			g.panels._buy(c)
-	ok(Farm.level("robo") == 1 and Farm.bank >= 0.0, "Doppelklick kauft nur, was bezahlt ist")
+	ok(Farm.level("kessel") == 1 and Farm.bank >= 0.0, "Doppelklick kauft nur, was bezahlt ist")
 	g.panels.close()
 
-	# Die KI fährt den millionsten Käse, während man auf der Alm steht
+	# Mitten im Verschieben gespeichert, neu geladen, verkauft oder die Zeit läuft davon: nichts verschwindet, nichts verdoppelt sich
+	Farm.lv.hammer = 1
+	Farm.bank = 20000.0
+	g.start_build("presse")
+	var at := Vector2(g.bauen.x, g.bauen.z)
+	g.bauen.act()
+	g.bauen.act()
+	ok(Farm.level("presse") == 1 and Farm.bank == 17500.0, "Doppelklick stellt nicht zwei hin")
+	g.panels._party_end()
+	g.bauen.look()
+	var id: int = Bau.first("presse").uid
+	g.bauen._pick(id)
+	g.bauen.lift()
+	g.bauen._lay(0.0, 60.0)
+	var d := again()
+	g.bauen.leave()
+	ok(d.farm.bau.filter(func(i): return i.k == "presse" and Vector2(i.x, i.z) == at).size() == 1, "Speichern beim Verschieben: Das Ding steht noch am alten Platz")
+	g.start_build("")
+	g.bauen._pick(id)
+	g.bauen.sell()
+	g.bauen._sure -= 1000
+	g.bauen.sell()
+	g.bauen.sell()
+	g.bauen._sure = Time.get_ticks_msec() - 1000
+	g.bauen.sell()
+	ok(Farm.bank == 17500.0 + 1875.0 and not Farm.has("presse") and Bau.by(id).is_empty(), "einmal verkauft, einmal bezahlt")
+	g.bauen.lift()
+	g.bauen.up()
+	g.bauen._pick(-1)
+	g.bauen.lift()
+	ok(g.bauen.what == "look" and Bau.lifted == -1, "Verkauftes lässt sich nicht mehr anfassen")
+	g.bauen.start("laterne")
+	g.bauen._lay(NAN, 1e30)
+	ok(is_finite(g.bauen.x + g.bauen.z) and Bau.place("laterne", NAN, 1.0, 0.0).is_empty() and Bau.place("laterne", 1.0, 1e30, INF).is_empty(), "unsinnige Lage: nichts gebaut")
+	g.bauen._lay(1e30, -1e30)
+	g.bauen.act()
+	ok(Bau.all("laterne").is_empty() and Farm.bank == 19375.0, "weit draußen: nichts gebaut, nichts bezahlt")
+	g.bauen.start("robo")
+	var sold_there := Farm.sold
+	Farm.stock = 5.0
+	Farm.lv.helper = 1
+	Bau.sync()
+	await wait(400)
+	ok(g.state == g.St.BAU and Farm.sold > sold_there, "beim Bauen läuft die Alm weiter")
+	g.bauen.leave()
+
+	# Die KI fährt den millionsten Käse, während man auf der Alm steht und gerade etwas in der Hand hat
+	g.start_build("")
+	g.bauen._pick(Bau.first("rampe").uid)
+	g.bauen.lift()
 	Farm.sold = Farm.GOAL
 	await wait(3)
-	ok(g.state == g.St.END and Farm.won, "Sieg auch ohne eigene Fahrt")
+	ok(g.state == g.St.BAU, "das Siegerbild wartet, bis man fertig gebaut hat")
+	g.bauen.leave()
+	await wait(3)
+	ok(g.state == g.St.END and Farm.won and g.bauen.what == "" and Bau.lifted == -1, "Sieg auch ohne eigene Fahrt")
 	current_scene = g
 	pad(JOY_BUTTON_B)
 	await wait(3)

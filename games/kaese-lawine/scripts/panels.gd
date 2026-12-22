@@ -1,6 +1,6 @@
 class_name Panels
 extends Control
-## Fenster auf der Alm: Käsomat (Skins ziehen), Bergkarte, Freunde.
+## Fenster auf der Alm: Shop (Handarbeit), Baumenü (alles zum Hinstellen), Käsomat, Bergkarte, Freunde, Erfolge, Einstellungen.
 
 signal closed
 signal bought
@@ -11,15 +11,23 @@ signal host_asked
 signal join_asked(code: String)
 signal leave_asked
 signal building_bought(id: String)
+signal build_asked(k: String)            # dieses Ding hinstellen, "" = umbauen
 signal wiped
 signal graphics
 signal counted(k: String, n: float)      # Zähler für Aufträge und Erfolge
 
 const CELL := 118.0
 const STOP := 40
+const PICS := {"melken": "kuh", "kaese": "kessel", "tragen": "tragen", "fahrt": "speed", "maschinen": "auto", "fabrik": "linien", "ki": "helper", "haeuser": "stall", "deko": "kuebel"}
+const INFO := {"melken": "Mehr Milch, weniger kalte Finger.", "kaese": "Schneller rühren, leichter pressen, teurer verkaufen.", "tragen": "Mehr Laibe auf einmal, und das im Laufschritt.", "fahrt": "Für deine eigenen Fahrten ins Tal.",
+	"maschinen": "Maschinen nehmen dir das Schuften ab. Such dir selbst aus, wo sie stehen.", "fabrik": "Jede Halle macht die ganze Fabrik schneller. Jede sieht anders aus.", "ki": "Liefern ohne dich, auch wenn das Spiel zu ist (bis 8 Stunden).",
+	"haeuser": "Gebäude verstärken alles und bleiben für immer.", "deko": "Bringt nichts. Ist aber schön."}
+const DEKO := {"laterne": "Leuchtet nachts. Tagsüber macht sie Pause.", "kuebel": "Die Kühe sagen: lecker. Also nicht zu nah hinstellen.", "zaun": "Hält niemanden auf, sieht aber sehr entschlossen aus.",
+	"weg": "Endlich trockene Füße.", "tor": "Für große Auftritte und noch größere Laibe.", "denkmal": "Ein Käse aus Stein. Bitte nicht abbeißen."}
 
 var page := ""
 var shop_tab := "melken"
+var bau_tab := "maschinen"
 var amount := 1               # Kaufmenge: 1, 10 oder 0 = Max
 var feat_tab := "feats"
 var pad := false              # Gamepad in der Hand: Knöpfe bekommen einen Rahmen
@@ -36,7 +44,8 @@ var _status: Label
 var _name: LineEdit
 var _tw: Tween
 var _cell := 0
-var _cards: Array = []        # Shop: {id, emp, b, ...}
+var _cards: Array = []        # Shop und Baumenü: {id, emp, deko, b, ...}
+var _hammer := {}             # die große Karte oben im Shop
 var _list: ScrollContainer
 var _tabs := {}
 var _chain: Array = []
@@ -53,9 +62,7 @@ func _ready() -> void:
 	visible = false
 
 func _begin(title: String, id: String, w := 940.0) -> void:
-	for c in get_children():
-		remove_child(c)
-		c.queue_free()
+	_clear()
 	page = id
 	visible = true
 	var p := PanelContainer.new()
@@ -87,6 +94,11 @@ func _begin(title: String, id: String, w := 940.0) -> void:
 	h.add_child(x)
 	_focus.call_deferred()
 
+func _clear() -> void:
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+
 ## Gamepad: erst beim ersten Knopfdruck bekommen die Knöpfe einen Rahmen
 func _input(e: InputEvent) -> void:
 	if not visible: return
@@ -117,7 +129,8 @@ func close() -> void:
 		return
 	visible = false
 	page = ""
-	_party_end()
+	if is_instance_valid(_party): _party.queue_free()
+	_party = null
 	if _name != null and is_instance_valid(_name):
 		_store_name()
 	closed.emit()
@@ -299,28 +312,61 @@ func _refresh_slot() -> void:
 # --- Shop ----------------------------------------------------------------
 
 func open_shop() -> void:
-	if shop_tab != "imperium" and not shop_tab in Farm.TABS: shop_tab = "melken"
+	if not shop_tab in Farm.TABS: shop_tab = "melken"
 	_begin("Shop", "shop", 980.0)
+	_tab_row(Farm.TABS, shop_tab, func(t: String) -> void:
+		shop_tab = t
+		open_shop())
+	_box.add_child(_hammer_card())
+	_info_row(true)
+	var v := _card_list()
+	for id: String in Calc.of(shop_tab): v.add_child(_card(id))
+	v.add_child(_gold_button())
+	_refresh_shop()
+
+## Alles, was der Bauhammer hinstellen kann
+func open_bau() -> void:
+	if not bau_tab in Farm.BUILD: bau_tab = "maschinen"
+	_begin("Bauhammer", "bau", 980.0)
+	_tab_row(Farm.BUILD, bau_tab, func(t: String) -> void:
+		bau_tab = t
+		open_bau())
+	_box.add_child(_chain_row())
+	var row := _info_row(bau_tab != "deko")
+	var b := Hud.button("UMBAUEN", 19, Vector2(150, 44), Color("2f6fb0"))
+	b.set_meta("id", "umbauen")
+	b.pressed.connect(func() -> void: build_asked.emit(""))
+	row.add_child(b)
+	var v := _card_list()
+	if bau_tab == "haeuser":
+		var later := 0
+		for id: String in Empire.LIST:
+			if not Empire.unlocked(id): later += 1
+			if later <= 3 or Empire.unlocked(id): v.add_child(_card(id))
+		if later > 3: v.add_child(Hud.text("... und %d weitere Gebäude. Noch streng geheim." % (later - 3), 17, Color("b9b4c8")))
+	else:
+		for id: String in Bau.KINDS.keys().filter(func(k): return Bau.src(k) == "deko") if bau_tab == "deko" else Calc.of(bau_tab): v.add_child(_card(id))
+	_refresh_shop()
+
+func _tab_row(all: Dictionary, now: String, go: Callable) -> void:
 	_cards.clear()
 	_tabs.clear()
 	_chain.clear()
 	_amounts.clear()
+	_hammer = {}
+	_gold = null
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
 	_box.add_child(tabs)
-	var all := Farm.TABS.duplicate()
-	all["imperium"] = "Imperium"
 	for t: String in all:
-		var b := Hud.button(all[t], 18, Vector2(0, 48), Color("d98a1e") if t == shop_tab else Color("3a3d4d"))
+		var b := Hud.button(all[t], 18, Vector2(0, 48), Color("d98a1e") if t == now else Color("3a3d4d"))
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		for st in ["normal", "hover", "pressed"]: b.get_theme_stylebox(st).content_margin_left = 32
-		var pic := Icon.make({"stall": "kuh", "kueche": "kessel", "auto": "band", "fahrt": "speed", "ki": "helper", "imperium": "fabrik"}.get(t, "star"), 24)
-		pic.position = Vector2(7, 12)
+		for st in ["normal", "hover", "pressed"]: b.get_theme_stylebox(st).content_margin_left = 36
+		var pic := Icon.make(PICS[t], 24)
+		pic.position = Vector2(8, 12)
 		b.add_child(pic)
-		b.pressed.connect(func() -> void:
-			shop_tab = t
-			open_shop())
+		b.pressed.connect(go.bind(t))
 		b.set_meta("tab", t)
 		var l := Hud.text("", 16, Color.WHITE)
 		l.add_theme_stylebox_override("normal", Hud.style(Color("d8362a"), 4))
@@ -332,16 +378,18 @@ func open_shop() -> void:
 		l.offset_bottom = 30
 		_tabs[t] = l
 		tabs.add_child(b)
-	_box.add_child(_chain_row())
+
+## Ein Satz zum Reiter, daneben die Kaufmenge
+func _info_row(many: bool) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	_box.add_child(row)
-	_info = Hud.text("", 17, Color("d8d4e4"))
+	_info = Hud.text(INFO[shop_tab if page == "shop" else bau_tab], 17, Color("d8d4e4"))
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(_info)
-	for a in [[1, "x1"], [10, "x10"], [0, "Max"]]:
+	for a in [[1, "x1"], [10, "x10"], [0, "Max"]] if many else []:
 		var b := Hud.button(a[1], 19, Vector2(68, 44), Color("3a3d4d"))
 		b.pressed.connect(func() -> void:
 			amount = a[0]
@@ -350,6 +398,9 @@ func open_shop() -> void:
 		b.set_meta("amount", a[0])
 		row.add_child(b)
 		_amounts.append(b)
+	return row
+
+func _card_list() -> VBoxContainer:
 	_list = ScrollContainer.new()
 	_list.size_flags_vertical = SIZE_EXPAND_FILL
 	_list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -359,18 +410,95 @@ func open_shop() -> void:
 	v.size_flags_horizontal = SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 7)
 	_list.add_child(v)
-	_gold = null
-	if shop_tab == "imperium":
-		var later := 0
-		for id: String in Empire.LIST:
-			if not Empire.unlocked(id): later += 1
-			if later <= 3 or Empire.unlocked(id): v.add_child(_card(id, true))
-		if later > 3: v.add_child(Hud.text("... und %d weitere Bauplätze. Noch streng geheim." % (later - 3), 17, Color("b9b4c8")))
-	else:
-		for id: String in Farm.LIST:
-			if Farm.LIST[id].tab == shop_tab: v.add_child(_card(id, false))
-		v.add_child(_gold_button())
-	_refresh_shop()
+	return v
+
+## Oben im Shop: erst drei Balken (verdienen), dann der Preis, danach der Weg ins Baumenü
+func _hammer_card() -> Button:
+	var own := Farm.has("hammer")
+	var b := Hud.button("BAUHAMMER BENUTZEN" if own else "", 24, Vector2(0, 58 if own else 108), Color("d98a1e") if own else Color("4a3a22"))
+	b.set_meta("id", "hammer")
+	_hammer = {"b": b}
+	var ic := Icon.make("hammer", 44 if own else 84)
+	ic.position = Vector2(12, 7) if own else Vector2(12, 12)
+	b.add_child(ic)
+	_hammer.icon = ic
+	if own:
+		b.pressed.connect(func() -> void:
+			sound.emit("coin", 1.2)
+			open_bau())
+		return b
+	b.pressed.connect(_buy_hammer)
+	for x in [["BAUHAMMER", 26, Color("ffd83d"), 7], ["Damit baust du Maschinen und Gebäude, wo du willst.", 16, Color("e8dcc4"), 41]]:
+		var l := Hud.text(x[0], x[1], x[2])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_child(l)
+		l.set_anchors_preset(PRESET_TOP_WIDE)
+		l.offset_left = 110
+		l.offset_right = -218
+		l.offset_top = x[3]
+	var h := HBoxContainer.new()
+	h.mouse_filter = MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", 8)
+	b.add_child(h)
+	h.set_anchors_preset(PRESET_TOP_WIDE)
+	h.offset_left = 110
+	h.offset_right = -222
+	h.offset_top = 69
+	h.offset_bottom = 97
+	_hammer.bars = {}
+	for t: String in Farm.NEED:
+		var p := ProgressBar.new()
+		p.show_percentage = false
+		p.step = 0.0
+		p.max_value = Farm.NEED[t]
+		p.custom_minimum_size.y = 26
+		p.mouse_filter = MOUSE_FILTER_IGNORE
+		p.size_flags_horizontal = SIZE_EXPAND_FILL
+		p.add_theme_stylebox_override("background", Hud.style(Color(0, 0, 0, 0.55)))
+		h.add_child(p)
+		var l := Hud.text("", 16, Color.WHITE)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		p.add_child(l)
+		l.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		_hammer.bars[t] = [p, l]
+	for x in [["cost", 24, 22], ["wait", 16, 60]]:
+		var l := Hud.text("", x[1], Color.WHITE)
+		b.add_child(l)
+		l.set_anchors_preset(PRESET_TOP_RIGHT)
+		l.offset_left = -212
+		l.offset_right = -10
+		l.offset_top = x[2]
+		_hammer[x[0]] = l
+	return b
+
+func _show_hammer() -> void:
+	if not _hammer.has("bars"): return
+	var can := Farm.can_buy("hammer")
+	for t: String in _hammer.bars:
+		var n := mini(Farm.effort(t), Farm.NEED[t])
+		var p: ProgressBar = _hammer.bars[t][0]
+		p.value = n
+		p.add_theme_stylebox_override("fill", Hud.style(Color("3f9a52") if n >= Farm.NEED[t] else Color("b8741a")))
+		_hammer.bars[t][1].text = "%s %d/%d" % [Farm.TABS[t], n, Farm.NEED[t]]
+	_hammer.cost.text = Economy.fmt(Farm.cost("hammer")) + " Taler"
+	_hammer.cost.modulate = Color("ffe26b") if can else Color(1, 1, 1, 0.65)
+	_hammer.wait.text = "KAUFEN" if can else "erst besser werden" if not Farm.earned() else Calc.wait(Farm.cost("hammer"))
+	_hammer.b.self_modulate = Color.WHITE.lerp(Color(1.7, 1.5, 1.1), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)) if can else Color.WHITE
+
+## Noch gesperrt: Ein Tipp auf die Karte zeigt, was fehlt
+func _buy_hammer() -> void:
+	if Calc.buy(false, "hammer", 1) < 1:
+		sound.emit("quak", 1.0)
+		if Calc.lazy().size() and shop_tab not in Calc.lazy():
+			shop_tab = Calc.lazy()[0]
+			open_shop()
+		return
+	Feats.count("buys", 1)
+	Quests.fill()
+	bought.emit()
+	open_shop()
+	_big_party("DER BAUHAMMER!", ["hand", "eimer"], "Alles von Hand. Aua, Rücken.", ["hammer", "auto"], "Maschinen schuften. Du zeigst nur, wo.", "Schluss mit Schuften: Jetzt baust du!", "Drück auf BAUHAMMER BENUTZEN")
+	sound.emit("etappe", 1.0)
 
 ## Die ganze Kette auf einen Blick: Hand = noch von Hand, Zahnrad = automatisch, der Engpass ist orange.
 ## Antippen springt zum passenden Upgrade.
@@ -410,16 +538,21 @@ func _chain_row() -> Control:
 		_chain.append(out)
 	return h
 
-## Öffnet den Reiter eines Upgrades, rollt hin und lässt die Karte blinken
+## Öffnet Shop oder Baumenü beim richtigen Reiter, rollt hin und lässt die Karte blinken
 func jump_to(id: String) -> void:
-	shop_tab = Farm.LIST[id].tab
-	open_shop()
-	for c in _cards:
-		if c.id != id or c.emp: continue
+	var tab: String = "haeuser" if id in Empire.LIST else Farm.LIST[id].tab if id in Farm.LIST else "deko"
+	if tab in Farm.BUILD and Farm.has("hammer"):
+		bau_tab = tab
+		open_bau()
+	else:
+		shop_tab = tab
+		open_shop()
+	for c in _cards + ([_hammer] if page == "shop" else []):
+		if c.get("id", "hammer") != id: continue
 		c.b.modulate = Color(1.9, 1.7, 1.0)
 		c.b.create_tween().tween_property(c.b, "modulate", Color.WHITE, 0.9)
 		await get_tree().process_frame
-		if is_instance_valid(c.b) and is_instance_valid(_list): _list.ensure_control_visible(c.b)
+		if is_instance_valid(c.b) and is_instance_valid(_list) and _list.is_ancestor_of(c.b): _list.ensure_control_visible(c.b)
 		return
 
 func _show_chain() -> void:
@@ -437,7 +570,9 @@ func _show_chain() -> void:
 		var col := Color("b8581a") if i == jam else Color("23482f") if has else Color("35323f")
 		for st in [["normal", col], ["hover", col.lightened(0.15)], ["pressed", col.darkened(0.2)]]: c.b.add_theme_stylebox_override(st[0], Hud.style(st[1], 6))
 
-func _card(id: String, emp: bool) -> Button:
+func _card(id: String) -> Button:
+	var emp := id in Empire.LIST
+	var deko := not emp and not id in Farm.LIST
 	var b := Hud.button("", 18, Vector2(0, 84), Color("35513a"))
 	b.mouse_filter = MOUSE_FILTER_PASS           # Wischen scrollt die Liste
 	b.set_meta("id", id)
@@ -450,7 +585,7 @@ func _card(id: String, emp: bool) -> Button:
 	var ic := Icon.make(id, 56)
 	ic.position = Vector2(14, 14)
 	b.add_child(ic)
-	var c := {"id": id, "emp": emp, "b": b, "icon": ic}
+	var c := {"id": id, "emp": emp, "deko": deko, "b": b, "icon": ic}
 	var top := HBoxContainer.new()               # Name, Stufe, Tipp
 	top.add_theme_constant_override("separation", 12)
 	var mid := HBoxContainer.new()               # jetzt > danach
@@ -497,15 +632,17 @@ func _bit(h: HBoxContainer, size: int, col: Color) -> Label:
 	return l
 
 func _buy(c: Dictionary) -> void:
-	var n := Calc.buy(c.emp, c.id, amount)
+	if Calc.puts(c.id):          # erst hinstellen, dann bezahlen
+		if Bau.can_buy(c.id): build_asked.emit(c.id)
+		else: sound.emit("quak", 1.0)
+		return
+	var n := 0 if c.deko else Calc.buy(c.emp, c.id, amount)
 	if n < 1:
 		sound.emit("quak", 1.0)
 		return
 	Feats.count("buys", n)
-	var fresh := Calc.index(c.id) if not c.emp and Farm.level(c.id) == n else -1      # neue Maschine?
-	if fresh >= 0: counted.emit("auto", 1)
-	if c.id == "linien" and not c.emp: counted.emit("line", n)
-	Quests.fill()                # was jetzt eine Maschine macht, ist kein Auftrag mehr
+	counted.emit("hand" if Calc.hand(c.id) else "up", n)
+	Quests.fill()
 	_row_buys = mini(_row_buys + 1, 12) if _row_t > 0.0 else 0
 	_row_t = 1.5
 	sound.emit("cash", 1.0 + 0.06 * _row_buys)
@@ -514,7 +651,6 @@ func _buy(c: Dictionary) -> void:
 	bought.emit()
 	if c.emp: building_bought.emit(c.id)
 	_refresh_shop()
-	if fresh >= 0: _machine_party(fresh)
 
 ## Aufblitzen, hüpfendes Bild und "+3" zum Mitfreuen
 func _cheer(c: Dictionary, n: int) -> void:
@@ -535,18 +671,34 @@ func _cheer(c: Dictionary, n: int) -> void:
 	t.parallel().tween_property(l, "modulate:a", 0.0, 0.25).set_delay(0.4)
 	t.tween_callback(l.queue_free)
 	var now := Calc.lvl(c.emp, c.id)
-	if now / 10 > (now - n) / 10 or (c.emp and now == n):       # jede 10. Stufe und jedes neue Gebäude wird gefeiert
+	if now / 10 > (now - n) / 10 :       # jede 10. Stufe wird gefeiert
 		_confetti(Color("ffd23a"))
 		sound.emit("fanfare", 1.0)
 
-## Großer Jubel nach jeder neuen Maschine, mit Vorher und Nachher. Antippen oder warten schließt ihn.
+## Jubel ohne offenes Fenster: nach dem Hinstellen einer neuen Maschine
+func party(i: int) -> void:
+	if not visible:
+		_clear()
+		page = "party"
+		visible = true
+	_machine_party(i)
+
 func _machine_party(i: int) -> void:
-	_party_end()
 	var c: Dictionary = Calc.CHAIN[i]
 	var all := Calc.autos() == Calc.CHAIN.size()
+	var tip := Calc.next()
+	_big_party(c.cheer, [c.icon, "hand"], c.old, [c.id, "auto"], c.new, "ALLES LÄUFT VON ALLEIN! Füße hoch, Chef." if all else "Automatisiert %d/%d" % [Calc.autos(), Calc.CHAIN.size()],
+		"Jetzt nur noch: größer, schneller, mehr Käse" if all else "Als Nächstes: %s" % Farm.LIST[tip].name)
+	if all: sound.emit("etappe", 1.0)
+
+func partying() -> bool: return is_instance_valid(_party) and not _party.is_queued_for_deletion()
+
+## Großer Jubel mit Vorher und Nachher. Antippen oder warten schließt ihn.
+func _big_party(cheer: String, pic0: Array, old: String, pic1: Array, new: String, line: String, sub: String) -> void:
+	if is_instance_valid(_party): _party.queue_free()
 	_party = Button.new()
 	_party.focus_mode = FOCUS_NONE
-	for st in ["normal", "hover", "pressed"]: _party.add_theme_stylebox_override(st, Hud.style(Color(0.03, 0.02, 0.06, 0.82)))
+	for st in ["normal", "hover", "pressed"]: _party.add_theme_stylebox_override(st, Hud.style(Color(0.03, 0.02, 0.06, 0.9)))
 	add_child(_party)
 	_party.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_party.pressed.connect(func() -> void:
@@ -560,7 +712,7 @@ func _machine_party(i: int) -> void:
 	v.mouse_filter = MOUSE_FILTER_IGNORE
 	v.add_theme_constant_override("separation", 16)
 	mid.add_child(v)
-	var t := Hud.text(c.cheer, 60, Color("ffd83d"))
+	var t := Hud.text(cheer, 60, Color("ffd83d"))
 	t.add_theme_color_override("font_outline_color", Color("5a2a08"))
 	t.add_theme_constant_override("outline_size", 18)
 	v.add_child(t)
@@ -569,7 +721,7 @@ func _machine_party(i: int) -> void:
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 18)
 	v.add_child(h)
-	for x in [["VORHER", [c.icon, "hand"], c.old, Color("4a2a2a"), Color("ffb0a0")], [], ["NACHHER", [c.id, "auto"], c.new, Color("1f4a2e"), Color("a8ffc0")]]:
+	for x in [["VORHER", pic0, old, Color("4a2a2a"), Color("ffb0a0")], [], ["NACHHER", pic1, new, Color("1f4a2e"), Color("a8ffc0")]]:
 		if x.is_empty():
 			var arrow := Icon.make("down", 56)
 			arrow.rotation = -PI / 2
@@ -599,11 +751,10 @@ func _machine_party(i: int) -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.y = 56
 		w.add_child(l)
-	v.add_child(Hud.text("ALLES LÄUFT VON ALLEIN! Füße hoch, Chef." if all else "Automatisiert %d/%d" % [Calc.autos(), Calc.CHAIN.size()], 30, Color("7dffb0")))
-	var tip := Calc.next()
-	v.add_child(Hud.text("Jetzt nur noch: größer, schneller, mehr Käse" if all else "Als Nächstes: %s" % Farm.LIST[tip].name, 19, Color("d8d4e4")))
+	v.add_child(Hud.text(line, 30, Color("7dffb0")))
+	v.add_child(Hud.text(sub, 19, Color("d8d4e4")))
 	_confetti(Color("ffd23a"))
-	sound.emit("etappe" if all else "fanfare", 1.0)
+	sound.emit("fanfare", 1.0)
 	sound.emit("juhu", 1.0)
 	await get_tree().process_frame               # erst jetzt steht die Größe fest
 	if not is_instance_valid(v) or not v.is_inside_tree(): return
@@ -614,6 +765,9 @@ func _machine_party(i: int) -> void:
 func _party_end() -> void:
 	if is_instance_valid(_party): _party.queue_free()
 	_party = null
+	if page == "party":
+		page = ""
+		visible = false
 
 func _gold_button() -> Button:
 	var p := Hud.button("", 17, Vector2(0, 56), Color("b0801a"))
@@ -623,7 +777,7 @@ func _gold_button() -> Button:
 	p.pressed.connect(func() -> void:
 		if not p.has_meta("sure"):
 			p.set_meta("sure", Time.get_ticks_msec())
-			p.text = "Wirklich? Taler, Lager und Upgrades gehen auf null, Gebäude bleiben. Nochmal klicken."
+			p.text = "Wirklich? Taler, Lager, Upgrades und Maschinen gehen auf null. Gebäude und Bauhammer bleiben. Nochmal klicken."
 			return
 		if Time.get_ticks_msec() - int(p.get_meta("sure")) < 600: return      # ein Doppelklick ist noch keine Antwort
 		sound.emit("fanfare", 1.0)
@@ -635,8 +789,6 @@ func _gold_button() -> Button:
 	return p
 
 func _refresh_shop() -> void:
-	_info.text = {"stall": "Mehr Milch. Mit Robotern melkt sich die Kuh von allein.", "kueche": "Mehr und teurerer Käse. Mäuse rühren von allein.", "auto": "Maschinen, die dir das Schuften abnehmen. Einmal kaufen, nie wieder schleppen.", "fahrt": "Für deine eigenen Fahrten ins Tal.", "ki": "Liefern ohne dich, auch wenn das Spiel zu ist (bis 8 Stunden).",
-		"imperium": "Gebäude verstärken alles und bleiben für immer."}.get(shop_tab, "")
 	for b: Button in _amounts:
 		for st in ["normal", "hover"]: b.add_theme_stylebox_override(st, Hud.style(Color("d98a1e") if b.get_meta("amount") == amount else Color("3a3d4d"), 8))
 	if _gold != null and not _gold.has_meta("sure"):
@@ -649,7 +801,7 @@ func _process(dt: float) -> void:
 	if is_instance_valid(_party):
 		_party_t -= dt
 		if _party_t <= 0.0: _party_end()
-	if page != "shop": return
+	if not page in ["shop", "bau"]: return
 	var inc := Calc.income()
 	_have.text = "%s Taler   +%s/s   " % [Economy.fmt(Farm.bank), Farm.num(inc)] if inc > 0.0 else "%s Taler   " % Economy.fmt(Farm.bank)
 	for t: String in _tabs:
@@ -657,39 +809,53 @@ func _process(dt: float) -> void:
 		_tabs[t].visible = n > 0
 		_tabs[t].text = str(n)
 	_show_chain()
+	_show_hammer()
 	var tip := Calc.tip()
 	for c in _cards: _show_card(c, tip)
 
 func _show_card(c: Dictionary, tip: String) -> void:
 	var emp: bool = c.emp
 	var id: String = c.id
+	var puts := Calc.puts(id)
+	if c.deko:
+		var n := Bau.all(id).size()
+		c.b.disabled = not Bau.can_buy(id)
+		c.name.text = Bau.title(id)
+		c.lvl.text = "" if n == 0 else "steht schon" if Bau.slots(id) == 1 else "%d gebaut" % n
+		c.now.text = DEKO[id]
+		c.cost.text = "MAX" if Bau.maxed(id) else Economy.fmt(Bau.price(id)) + " Taler"
+		c.wait.text = "mehr passt nicht" if Bau.maxed(id) else "HINSTELLEN" if Bau.can_buy(id) else Calc.wait(Bau.price(id))
+		c.cost.modulate = Color("ffe26b") if Bau.can_buy(id) else Color(1, 1, 1, 0.65)
+		return
 	var o := Calc.offer(emp, id, amount)
 	var n := Calc.lvl(emp, id)
-	var open := Calc.open(emp, id)
+	var why := Bau.locked(id) if emp or id in Bau.KINDS else Farm.why(id)
+	var open := why == ""
 	var can: bool = open and o[0] > 0 and Farm.bank >= o[1]
 	var d: Dictionary = Empire.LIST[id] if emp else Farm.LIST[id]
 	c.b.disabled = not can
 	c.icon.dim = not open
-	c.name.text = d.name
-	c.lvl.text = "" if not open else "noch nicht gebaut" if emp and n == 0 else "" if Calc.once(emp, id) else "noch von Hand" if n == 0 and not emp and Calc.index(id) >= 0 else "Stufe %d" % n
-	c.tip.text = "TIPP" if id == tip and not emp else ""
+	c.name.text = "%s: %s" % [d.name, Bau.title(id, Bau.next_form())] if id == "linien" and puts else d.name
+	c.lvl.text = "" if not open or Calc.once(emp, id) else "noch nicht gebaut" if n == 0 and (emp or id == "linien") else "noch von Hand" if n == 0 and Calc.index(id) >= 0 else "%d gebaut" % n if id == "linien" else "Stufe %d" % n
+	c.tip.text = "TIPP" if id == tip and open else ""
+	var secret := emp and not open
 	var e := Calc.effect(emp, id, o[0])
-	c.now.text = e[0] if open else "Geheimer Bauplatz"
-	c.sign.text = ">" if open and e[1] != "" else ""
-	c.next.text = e[1] if open else ""
-	if not open:
+	c.now.text = "Geheimer Bauplan" if secret else e[0]
+	c.sign.text = ">" if e[1] != "" and not secret else ""
+	c.next.text = e[1] if not secret else ""
+	if secret:
 		c.cost.text = "ab %s Käse" % Economy.fmt(d.unlock)
 		c.wait.text = "noch %s verkaufen" % Economy.fmt(ceilf(d.unlock - Farm.sold))
 	elif o[0] < 1 and Calc.once(emp, id):
-		c.cost.text = "GEKAUFT"
+		c.cost.text = "GEBAUT"
 		c.wait.text = "läuft von allein"
 	elif o[0] < 1:
 		c.cost.text = "MAX"
 		c.wait.text = "voll ausgebaut"
 	else:
 		c.cost.text = Economy.fmt(o[1]) + " Taler"
-		c.wait.text = ("KAUFEN" if o[0] == 1 else "KAUFEN  +%d" % o[0]) if can else Calc.wait(o[1])
-	c.cost.modulate = Color("8dff9a") if c.cost.text == "GEKAUFT" else Color("ffe26b") if can else Color(1, 1, 1, 0.65)
+		c.wait.text = why if not open else Calc.wait(o[1]) if not can else "HINSTELLEN" if puts else ("AUSBAUEN" if emp or id in Bau.KINDS else "KAUFEN") + ("  +%d" % o[0] if o[0] > 1 else "")
+	c.cost.modulate = Color("8dff9a") if c.cost.text == "GEBAUT" else Color("ffe26b") if can else Color(1, 1, 1, 0.65)
 
 # --- Erfolge und Statistik -------------------------------------------------
 
