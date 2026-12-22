@@ -14,6 +14,7 @@ const STATUE_Z := 53.0
 const AWAY := Transform3D(Basis(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001)), Vector3(0, -50, 0))
 
 var track: Track
+var _met := ""                 # Haus, vor dem der Spieler gerade steht
 var walker: Walker              # optional: wird von der Lok weggeschubst
 var _nodes := {}                # id -> {root, moves}
 var _state := {}                # id -> -2 unsichtbar, -1 Schemen, 0 Bauplatz, sonst Stufe
@@ -225,12 +226,27 @@ func built(id: String) -> void:
 		sound.emit("fanfare" if Buildings.tier(Empire.level(id)) > before else "coin"))
 
 func _pop(id: String) -> void:
-	var r: Node3D = _nodes[id].root
-	r.scale = Vector3(1.12, 0.05, 1.12)
-	var tw := r.create_tween().set_parallel()
-	tw.tween_property(r, "scale:y", 1.0, 1.1).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(r, "scale:x", 1.0, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(r, "scale:z", 1.0, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_jelly(_nodes[id].root, 0.95, 1.2, 9.0)
+
+## Wackelpudding: amp zusammengestaucht, schiesst über und pendelt aus. Wird es niedriger, wird es breiter.
+func _jelly(r: Node3D, amp: float, time: float, damp: float) -> void:
+	var tw := r.create_tween()
+	tw.tween_method(func(u: float) -> void:
+		var s := maxf(1.0 - amp * exp(-damp * u) * cos(u * 21.0), 0.05)
+		var w := clampf(1.0 / sqrt(s), 0.88, 1.2)
+		r.scale = Vector3(w, s, w), 0.0, 1.0, time)
+	tw.tween_callback(func() -> void: r.scale = Vector3.ONE)
+
+## Kommt der Spieler an die Tür, knickst das Haus kurz
+func _greet() -> void:
+	if walker == null or not walker.active: return
+	var near := ""
+	for id: String in _doors:
+		var f := front(id, 0.6)
+		var d := Vector2(track.world(-f.y, f.x).x - walker.position.x, track.world(-f.y, f.x).z - walker.position.z).length()
+		if d < (7.0 if id != _met else 14.0): near = id
+	if near != _met and near != "" and _nodes.has(near): _jelly(_nodes[near].root, 0.07, 1.0, 4.5)
+	_met = near
 
 func _ring(mid: Vector3, sz: Vector2, n: int) -> void:
 	for i in n:
@@ -295,8 +311,7 @@ func _streets() -> void:
 			for sx: float in [-1.0, 1.0]:
 				var p := Vector2(sx * 5.0, 23.0 + i * 11.0)
 				if absf(p.y - 71.0) < 3.0: continue              # Gleis frei halten
-				k.cy(p.x, 0, p.y, 0.55, 0.75, 0.7, Buildings.WOOD, Vector3.ZERO, 10)
-				for j in 5: k.s(p.x + cos(j * 1.26) * 0.4, 0.95, p.y + sin(j * 1.26) * 0.4, 0.3, [Color("ff6f9a"), Color("ffe04a"), Color("ffffff")][(i + j) % 3], Vector3.ONE, 6)
+				k.at("kuebel", p.x, 0, p.y, Vector3.ONE, i * 50.0, [Color("ff6f9a"), Color("ffe04a"), Color("fff6e8")][i % 3])
 	_mi(_street, k.done())
 	if boxes.size(): _body(_street, boxes)
 	if _doors.is_empty(): return
@@ -378,6 +393,7 @@ func _process(dt: float) -> void:
 	if _check <= 0.0:                                          # neu freigeschaltet oder zurückgesetzt?
 		_check = 1.0
 		if not _busy and _wanted() != _state: refresh()
+	if not _busy: _greet()
 	for id: String in _nodes:
 		for m: Dictionary in _nodes[id].moves: _animate(m, _nodes[id].root, dt)
 	for id: String in _smoke:
@@ -416,7 +432,10 @@ func _animate(m: Dictionary, root: Node3D, dt: float) -> void:
 		"bob":
 			m.node.position.y = m.pos.y + sin(_t * m.speed) * m.amp
 			m.node.rotation.z = sin(_t * m.speed * 0.7) * m.get("tilt", 0.05)
-		"stamp": m.node.position.y = m.pos.y + m.amp * absf(sin(_t * m.speed))
+		"stamp":                                             # Aufprall bei u = 0, zittert nach, hebt sich, holt aus, saust runter
+			var u := fmod(_t * m.speed / PI, 1.0)
+			var h := smoothstep(0.12, 0.5, u) + 0.12 * sin(clampf((u - 0.6) / 0.32, 0.0, 1.0) * PI)
+			m.node.position.y = m.pos.y + m.amp * 0.92 * (h * (1.0 - smoothstep(0.9, 1.0, u)) + 0.07 * absf(sin(u * 50.0)) * exp(-u * 20.0))
 		"stir": m.node.basis = Basis.from_euler(Vector3(cos(_t * m.speed) * m.amp * 0.5, sin(_t * m.speed) * m.amp, 0))
 		"orbit": m.node.basis = Basis.from_euler(m.tilt * PI / 180.0) * Basis(Vector3.UP, _t * m.speed)
 		"scroll":

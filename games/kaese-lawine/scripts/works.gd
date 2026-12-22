@@ -549,6 +549,12 @@ func _belt(k: K, pts: Array, g: int, o := {}) -> int:
 		for i: int in cnt[j]:
 			k.loafs.append([Transform3D(bs, a - bs.z * step * i + bs.y * 0.23), slot + i, step, g, o.get("look", 1)])
 		slot += cnt[j]
+		if minf(a.y, e.y) > 4.5:                                # Lichterkette unter den hohen Bändern
+			for i in int(len_ / 2.0):
+				f = k.now()
+				var p := a.lerp(e, (i + 0.5) / int(len_ / 2.0))
+				k.b(p.x, p.y - 0.38, p.z, 0.2, 0.2, 0.2, Color(1.0, 0.86, 0.45, 0.5))
+				k.skin(f, 5, 0, i * 0.25)
 		if j < pts.size() - 2 and not o.has("round"): k.cy(e.x, e.y - 0.24, e.z, w * 0.56, w * 0.56, 0.235, FRAME.lightened(0.1), Vector3.ZERO, 12)
 		if o.get("legs", true): _legs(k, a, e, w, col)
 		if minf(a.y, e.y) < 1.5 and not o.has("round"):       # am Boden: Kollision, und wer draufsteht, fährt mit
@@ -572,10 +578,9 @@ func _legs(k: K, a: Vector3, e: Vector3, w: float, col: Color) -> void:
 			var h := p.y - 0.2
 			var th := 0.14 if h < 2.0 else 0.28
 			for sg: float in [-1.0, 1.0]: k.b(p.x + side.x * sg, 0, p.z + side.z * sg, th, h, th, STEEL.darkened(0.25) if h < 2.0 else CREAM)
-
 			if h > 2.0:
 				var tr := Transform3D(Basis.looking_at(side), Vector3(p.x, 0, p.z))
-				for q in int(h / 2.4): k.add(Buildings.prim("box"), tr * Transform3D(Basis.from_scale(Vector3(0.16, 0.24, w * 0.84)), Vector3(0, 1.9 + q * 2.4, 0)), col)
+				for q in int(h / 2.4): k.add(Buildings.prim("box"), tr * Transform3D(Basis(Vector3.RIGHT, -0.75 if q % 2 else 0.75) * Basis.from_scale(Vector3(0.14, 0.2, w * 1.15)), Vector3(0, 1.9 + q * 2.4, 0)), col)
 				k.at("stuetze", p.x, 0, p.z, Vector3(w + 0.5, 1.0, w + 0.5))
 				if h > 5.0: k.boxes.append([p.x, 0.0, p.z, w + 0.1, 3.0, w + 0.1])
 			break
@@ -602,6 +607,7 @@ func _lift(k: K, x: float, z: float, y1: float, g: int, col := BLUE, raw := fals
 		k.at("korb", x, 0.35, z)
 		k.cy(x, 0.47, z, 0.5, 0.5, 0.4, Buildings.WHITE if raw else Buildings.RIND, Vector3.ZERO, 10)
 		k.cy(x, 0.86, z, 0.43, 0.43, 0.04, CREAM if raw else Buildings.CHEESE, Vector3.ZERO, 10)
+		if raw and i == 0: k.mouse(x, 0.9, z, 0.0, Color("7cc4ec"), 0.5)      # blinder Passagier
 		k.move(f, 6, GAP * 0.8, Vector3(y1, 0, i * y1 / n), g)
 	k.boxes.append([x, 0.0, z, 1.8, y1, 1.8])
 
@@ -746,7 +752,7 @@ func _presse(k: K) -> void:
 	k.at("presse_fuss", p.x, 0, p.z)
 	var f := k.now()
 	k.at("presse_kopf", p.x, 3.32, p.z)                                      # holt Luft, bevor sie stampft
-	k.move(f, 10, 0.07, Vector3(p.x, 2.75, p.z), RAW)
+	k.move(f, 10, 0.12, Vector3(p.x, 2.75, p.z), RAW)
 	for i in 4:                                                              # Dampfstoss genau beim Schlag
 		f = k.now()
 		k.at("wolke", p.x - 0.98, 5.9, p.z + 0.25, Vector3.ONE * (0.62 + 0.1 * (i % 2)), i * 70.0)
@@ -795,6 +801,9 @@ func _wachs(k: K, x: float, z: float, g := NET) -> void:             # Bürstens
 		var f := k.now()
 		k.at("walze", cx, 1.95, z)
 		k.move(f, 4, 0.5, Vector3(cx, 1.95, z), g)
+	var e := k.now()
+	k.at("ente", x + 1.45, 3.05, z, Vector3.ONE * 0.15, 200.0)                  # wartet, dass jemand Wasser einlässt
+	k.move(e, 7, 0.22, Vector3(x + 1.45, 3.05, z), g)
 
 func _packer(k: K, x: float, z: float, col: Color, g := NET) -> void:       # vorne Laib rein, hinten Geschenk raus
 	var f := k.now()
@@ -805,6 +814,10 @@ func _packer(k: K, x: float, z: float, col: Color, g := NET) -> void:       # vo
 		f = k.now()
 		k.at("zahnrad_klein", gx, 1.35, z - 1.32, Vector3(0.42, 0.42, 0.6), 0.0, RAIL if i else STEEL)
 		k.move(f, 4, 0.5 if i else -0.5, Vector3(gx, 1.35, z - 1.32), g)
+	for i in 5:                                                                 # nach jedem Bissen ein Konfetti-Rülpser
+		f = k.now()
+		k.s(x - 0.3, 4.1, z + (i - 2) * 0.1, 0.13, [RED, BLUE, RAIL, Color("58b868"), Buildings.PINK][i], Vector3(1, 0.5, 1), 6)
+		k.move(f, 11, i * 0.05, Vector3(x - 0.3, 3.9, z + (i - 2) * 0.1), g)
 	k.lamp(x + 1.3, 3.75, z, g)
 
 func _trichter(k: K, x: float, z: float, g := NET) -> void:           # hier kommt der Bruch an
