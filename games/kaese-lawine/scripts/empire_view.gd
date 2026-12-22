@@ -232,7 +232,7 @@ func _pop(id: String) -> void:
 func _jelly(r: Node3D, amp: float, time: float, damp: float) -> void:
 	var tw := r.create_tween()
 	tw.tween_method(func(u: float) -> void:
-		var s := maxf(1.0 - amp * exp(-damp * u) * cos(u * 21.0), 0.05)
+		var s := maxf(1.0 - amp * exp(-damp * u) * (cos(u * 21.0) if amp > 0.5 else sin(u * 21.0)), 0.05)      # kleine Knickse fangen weich an
 		var w := clampf(1.0 / sqrt(s), 0.88, 1.2)
 		r.scale = Vector3(w, s, w), 0.0, 1.0, time)
 	tw.tween_callback(func() -> void: r.scale = Vector3.ONE)
@@ -245,7 +245,7 @@ func _greet() -> void:
 		var f := front(id, 0.6)
 		var d := Vector2(track.world(-f.y, f.x).x - walker.position.x, track.world(-f.y, f.x).z - walker.position.z).length()
 		if d < (7.0 if id != _met else 14.0): near = id
-	if near != _met and near != "" and _nodes.has(near): _jelly(_nodes[near].root, 0.07, 1.0, 4.5)
+	if near != _met and near != "" and _nodes.has(near): _jelly(_nodes[near].root, 0.09, 1.0, 4.5)
 	_met = near
 
 func _ring(mid: Vector3, sz: Vector2, n: int) -> void:

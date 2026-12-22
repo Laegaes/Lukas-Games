@@ -92,6 +92,19 @@ func run() -> bool:
 	ev._bump = 0.0
 	ev._process(0.02)
 	ok(g.walker.velocity.y > 5.0, "Bahn frei! Der Zug schubst dich von den Gleisen")
+	# Vor der Tür knickst das Haus und steht danach wieder gerade
+	var door: Vector2 = EmpireView.front("molkerei", 0.6)
+	g.walker.place(-door.y, door.x)
+	ev._met = ""
+	ev._greet()
+	var low := 1.0
+	var till := Time.get_ticks_msec() + 500
+	while Time.get_ticks_msec() < till:
+		await process_frame
+		low = minf(low, ev._nodes.molkerei.root.scale.y)
+	ok(ev._met == "molkerei" and low < 0.99, "Haus knickst vor dem Spieler (%s %.2f)" % [ev._met, low])
+	await create_timer(1.2).timeout
+	ok(ev._nodes.molkerei.root.scale.is_equal_approx(Vector3.ONE), "danach steht es wieder gerade")
 	g._to_alm()
 	Farm.stock = 50.0
 	g.start_round()
