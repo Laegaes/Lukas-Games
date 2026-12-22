@@ -45,7 +45,7 @@ func run() -> bool:
 	await wait(150)
 	ok(Empire.level("stall") == 1 and ev._state.stall == 1 and heard.count("klopf") == 3 and "fanfare" in heard, "gebaut mit Hammer und Fanfare: %s" % [heard])
 	ok(ev._nodes.stall.root.scale.is_equal_approx(Vector3.ONE), "Gebäude steht wieder gerade")
-	ok(ev._mice.multimesh.visible_instance_count > 0, "Mäuse arbeiten")
+	ok(ev._mice.multimesh.visible_instance_count + ev._mice_far.multimesh.visible_instance_count > 0, "Mäuse arbeiten")
 	# durch die Vorderwand laufen geht nicht
 	var c: Vector2 = Empire.LIST.stall.pos
 	g.walker.place(-c.y + 10.0, c.x)

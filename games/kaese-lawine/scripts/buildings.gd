@@ -36,6 +36,18 @@ class Kit:
 	var c := PackedColorArray()
 	var i := PackedInt32Array()
 	var tri := PackedVector3Array()          # Ecknummern der Bauteile als Dreiergruppen: so verschiebt sie Godot selbst, ohne Schleife im Skript
+	var mid := PackedVector3Array()          # dasselbe für mittlere Entfernung: Kleinkram fehlt, Bauteile sind gröber
+	var far := PackedVector3Array()          # und für weit weg
+
+	var coarse := false                      # true: schon aus der Nähe die gröbere Fassung, für Kleines in Massen
+
+	## Dreiecke eines Bauteils anhängen, mit Fernstufen. m[4], m[5] = gröbere Dreiecke, m[6] = Mass des Teils
+	func _tris(base: int, m: Array, b_: Basis) -> void:
+		var o := Transform3D(Basis.IDENTITY, Vector3(base, base, base))
+		tri.append_array(o * (m[4 if coarse else 2] as PackedVector3Array))
+		var size := (b_ * (m[6] as Vector3)).length()
+		if size > 0.25: mid.append_array(o * (m[4] as PackedVector3Array))
+		if size > 0.65: far.append_array(o * (m[5] as PackedVector3Array))
 
 	func add(m: Array, t: Transform3D, col: Color) -> void:
 		var base := v.size()
@@ -45,7 +57,7 @@ class Kit:
 		cc.resize(m[0].size())
 		cc.fill(col)
 		c.append_array(cc)
-		tri.append_array(Transform3D(Basis.IDENTITY, Vector3(base, base, base)) * (m[2] as PackedVector3Array))
+		_tris(base, m, t.basis)
 
 	func join(s: Kit, t: Transform3D) -> void:
 		var base := v.size()
@@ -53,11 +65,21 @@ class Kit:
 		n.append_array(Transform3D(t.basis, Vector3.ZERO) * s.n)
 		c.append_array(s.c)
 		for k in s.i: i.append(base + k)
-		tri.append_array(Transform3D(Basis.IDENTITY, Vector3(base, base, base)) * s.tri)
+		var o := Transform3D(Basis.IDENTITY, Vector3(base, base, base))
+		tri.append_array(o * s.tri)
+		mid.append_array(o * s.mid)
+		far.append_array(o * s.far)
 
-	func index() -> PackedInt32Array:
-		var out := PackedInt32Array(Array(tri.to_byte_array().to_float32_array()))
+	func index(from: PackedVector3Array = tri) -> PackedInt32Array:
+		var out := PackedInt32Array(Array(from.to_byte_array().to_float32_array()))
 		out.append_array(i)
+		return out
+
+	## Fernstufen: Schlüssel = Fehler in Metern, den man erst unter einem Bildpunkt nicht mehr sieht
+	func lods() -> Dictionary:
+		var out := {}
+		if mid.size() + i.size() / 3 > 0 and mid.size() < tri.size() * 0.9: out[0.04] = index(mid)
+		if far.size() + i.size() / 3 > 0 and far.size() < mid.size() * 0.9: out[0.12] = index(far)
 		return out
 
 	func b(x: float, y: float, z: float, w: float, h: float, d: float, col: Color, rot := Vector3.ZERO) -> void:
@@ -82,12 +104,15 @@ class Kit:
 
 	## Bauteil aus Blender (models/bau.glb, models/maschinen.glb). t1..t3 ersetzen die Platzhalterfarben
 	func part(id: String, t: Transform3D, t1 := Color.WHITE, t2 := Color.WHITE, t3 := Color.WHITE) -> void:
+		var was := coarse
+		if id in ["kegeldach", "fenster_blumen", "fenster_laden"]: coarse = true
 		var m := Buildings.teil(id)
 		var base := v.size()
 		v.append_array(t * (m[0] as PackedVector3Array))
 		n.append_array(Transform3D(t.basis.inverse().transposed(), Vector3.ZERO) * (m[1] as PackedVector3Array))
 		c.append_array(Buildings.colors(id, t1, t2, t3))
-		tri.append_array(Transform3D(Basis.IDENTITY, Vector3(base, base, base)) * (m[2] as PackedVector3Array))
+		_tris(base, m, t.basis)
+		coarse = was
 
 	func at(id: String, x: float, y: float, z: float, sc := Vector3.ONE, yaw := 0.0, t1 := Color.WHITE, t2 := Color.WHITE, t3 := Color.WHITE) -> void:
 		part(id, Meshes.xf(Vector3(x, y, z), Vector3(0, yaw, 0), sc), t1, t2, t3)
@@ -197,7 +222,7 @@ class Kit:
 		a[Mesh.ARRAY_COLOR] = c
 		a[Mesh.ARRAY_INDEX] = index()
 		var m := ArrayMesh.new()
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods())
 		m.surface_set_material(0, Buildings.mat())
 		return m
 
@@ -215,7 +240,7 @@ static func prim(kind: String, a := 0.0, e := 0.0, seg := 16) -> Array:
 				(m as TorusMesh).rings = 24
 				(m as TorusMesh).ring_segments = 6
 		var ar := m.get_mesh_arrays()
-		_prim[key] = [ar[Mesh.ARRAY_VERTEX], ar[Mesh.ARRAY_NORMAL], _tri(ar[Mesh.ARRAY_INDEX])]
+		_prim[key] = _teilmass([ar[Mesh.ARRAY_VERTEX], ar[Mesh.ARRAY_NORMAL], _tri(ar[Mesh.ARRAY_INDEX])])
 	return _prim[key]
 
 ## Nachbar auf einer groben Leiter, damit wenige Netze reichen
@@ -291,7 +316,7 @@ static func _rounded(e: Vector3, ys: Array, dark: Array) -> Array:
 			for j in hi:
 				tri.call(g.call(0, q, j, r), g.call(2, r, j, q), g.call(0, q, j + 1, r))
 				tri.call(g.call(2, r, j, q), g.call(2, r, j + 1, q), g.call(0, q, j + 1, r))
-	return [v, n, _tri(ix), f]
+	return _teilmass([v, n, _tri(ix), f], true)
 
 ## Zylinder/Kegelstumpf mit runden Kanten: grösster Radius 1, Höhe 1. br, bh = Fase im Verhältnis zu Radius und Höhe
 static func round_cyl(a: float, e: float, seg: int, br: float, bh: float) -> Array:
@@ -314,13 +339,29 @@ static func round_cyl(a: float, e: float, seg: int, br: float, bh: float) -> Arr
 			var o := r * seg + (q + 1) % seg
 			ix.append_array([p, o, p + seg, o, o + seg, p + seg])
 	for q in range(1, seg - 1): ix.append_array([0, q + 1, q, seg * 3, seg * 3 + q, seg * 3 + q + 1])
-	_prim[key] = [v, n, _tri(ix)]
+	_prim[key] = _teilmass([v, n, _tri(ix)])
+	_prim[key][5] = _tri(ix.slice(seg * 6, seg * 12))                 # von weitem reicht der Mantel
+	_prim[key][5].append_array(_tri(ix.slice(seg * 18)))
 	return _prim[key]
 
 static func _tri(ix: PackedInt32Array) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	for k in range(0, ix.size(), 3): out.append(Vector3(ix[k], ix[k + 1], ix[k + 2]))
 	return out
+
+## Ergänzt ein Bauteil um Fernstufen und Mass. flat: von weitem nur die ebenen Flächen ohne Fasen
+static func _teilmass(m: Array, flat := false) -> Array:
+	if m.size() < 4: m.append(null)
+	var out: PackedVector3Array = m[2]
+	if flat:
+		out = PackedVector3Array()
+		for q: Vector3 in m[2]:
+			if (m[1][int(q.x)] as Vector3) == m[1][int(q.y)] and (m[1][int(q.x)] as Vector3) == m[1][int(q.z)]: out.append(q)
+	m.append_array([m[2], out])
+	var box := AABB(m[0][0], Vector3.ZERO)
+	for p: Vector3 in m[0]: box = box.expand(p)
+	m.append(box.size)
+	return m
 
 static var _teile := {}
 
@@ -332,7 +373,15 @@ static func teil(id: String) -> Array:
 			var root: Node = (load("res://models/%s.glb" % file) as PackedScene).instantiate()
 			for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 				var a := mi.mesh.surface_get_arrays(0)
-				_teile[String(mi.name)] = [a[Mesh.ARRAY_VERTEX], a[Mesh.ARRAY_NORMAL], _tri(a[Mesh.ARRAY_INDEX]), a[Mesh.ARRAY_COLOR]]
+				var m := _teilmass([a[Mesh.ARRAY_VERTEX], a[Mesh.ARRAY_NORMAL], _tri(a[Mesh.ARRAY_INDEX]), a[Mesh.ARRAY_COLOR]])
+				for l: Dictionary in RenderingServer.mesh_get_surface(mi.mesh.get_rid(), 0).get("lods", []):     # gröbere Stufen aus dem Import
+					var raw: PackedByteArray = l.index_data
+					var ix := PackedInt32Array()
+					for q in raw.size() / 2: ix.append(raw.decode_u16(q * 2))
+					var cnt := ix.size() / 3
+					if cnt > m[2].size() * 0.3: m[4] = _tri(ix)
+					if cnt > m[2].size() * 0.1: m[5] = _tri(ix)
+				_teile[String(mi.name)] = m
 			root.free()
 	return _teile[id]
 
@@ -1272,6 +1321,7 @@ static func plot(id: String, sketch: bool) -> ArrayMesh:       # abgesteckter Ba
 
 static func lamp() -> ArrayMesh:
 	var k := Kit.new()
+	k.coarse = true
 	k.at("laterne", 0, 0, 0)
 	return k.done()
 

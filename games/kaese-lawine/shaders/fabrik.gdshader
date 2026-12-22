@@ -104,6 +104,6 @@ void fragment() {
 	SPECULAR = 0.1;
 	vec3 up = VIEW_MATRIX[1].xyz;
 	IRRADIANCE = vec4(umgebung(NORMAL, up), 1.0);
-	EMISSION = c * (lit * 0.85 + 0.10) + (c * 0.8 + 0.06) * rand_licht(NORMAL, VIEW, up);
+	EMISSION = c * (lit * 0.85 + 0.2) + (c * 0.8 + 0.06) * rand_licht(NORMAL, VIEW, up);
 }
 void light() { DIFFUSE_LIGHT += stufen(dot(NORMAL, LIGHT), ATTENUATION) * LIGHT_COLOR; }

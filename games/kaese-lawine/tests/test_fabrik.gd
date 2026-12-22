@@ -53,7 +53,7 @@ func run() -> bool:
 	root.add_child(g)
 	await wait(10)
 	var w: Works = g.works
-	ok(w._mods.is_empty() and w._loaves.multimesh.instance_count == 0, "am Anfang steht keine Maschine")
+	ok(w._mods.is_empty() and w._loaves.multimesh.instance_count + w._loaves2.multimesh.instance_count == 0, "am Anfang steht keine Maschine")
 	var heard := []
 	w.sound.connect(func(id: String) -> void: heard.append(id))
 	for id: String in ["robo", "leitung", "senn", "presse", "band"]:
@@ -84,7 +84,7 @@ func run() -> bool:
 			if mi is MeshInstance3D: tri += (mi.mesh as ArrayMesh).surface_get_array_index_len(0) / 3
 		if tri <= last: grows = false
 		last = tri
-	ok(grows, "jede der 20 Stufen baut sichtbar dazu (am Ende %d Dreiecke, %d Laibe und Kisten)" % [last, w._loaves.multimesh.instance_count + w._crates.multimesh.instance_count])
+	ok(grows, "jede der 20 Stufen baut sichtbar dazu (am Ende %d Dreiecke, %d Laibe und Kisten)" % [last, w._loaves.multimesh.instance_count + w._crates.multimesh.instance_count + w._loaves2.multimesh.instance_count + w._crates2.multimesh.instance_count])
 	ok(worst < 400.0, "längster Umbau %d ms" % worst)
 	await wait(5)
 

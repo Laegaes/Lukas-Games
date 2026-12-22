@@ -24,7 +24,8 @@ var _check := 0.0
 var _busy := false              # Bau-Szene läuft
 var _street: Node3D
 var _street_key := ""
-var _mice: MultiMeshInstance3D
+var _mice: MultiMeshInstance3D            # Mäuse nah an der Kamera
+var _mice_far: MultiMeshInstance3D        # und die übrigen, mit weniger Dreiecken
 var _crew: Array = []
 var _doors: Array = []          # ids fertiger Gebäude
 var _puff: MultiMeshInstance3D
@@ -46,6 +47,7 @@ func setup(t: Track) -> void:
 	_street = Node3D.new()
 	add_child(_street)
 	_mice = _multi(self, Buildings.worker(), CREW, true, false)
+	_mice_far = _multi(self, _coarse(Buildings.worker()), CREW, true, false)
 	_puff = _multi(self, Buildings.puff(), PUFFS, true, false)
 	for i in PUFFS:
 		_puffs.append({"p": Vector3.ZERO, "v": Vector3.ZERO, "age": 1.0, "life": 0.0, "size": 1.0, "fall": false})
@@ -283,7 +285,7 @@ func _streets() -> void:
 	var w := 7.0 if _doors.size() else 4.0
 	k.b(0, 0, (9.0 + far) * 0.5, w, 0.05, far - 9.0, road)
 	for i in int((far - 9.0) / 1.5):                           # Pflaster wie Käselöcher
-		for j in 3: k.cy(sin(i * 4.7 + j * 2.1) * w * 0.42, 0.0, 9.6 + i * 1.5 + j * 0.4, 0.42 + 0.12 * ((i + j) % 3), 0.42, 0.09, stone, Vector3.ZERO, 8)
+		for j in 3: k.cy(sin(i * 4.7 + j * 2.1) * w * 0.42, 0.0, 9.6 + i * 1.5 + j * 0.4, 0.42 + 0.12 * ((i + j) % 3), 0.42, 0.09, stone, Vector3.ZERO, 7)
 	for sx: float in [-1.0, 1.0]: k.b(sx * (w * 0.5 + 0.15), 0, (9.0 + far) * 0.5, 0.35, 0.16, far - 9.0, Buildings.CREAM)
 	var y := 0.06
 	for id: String in on:                                       # Querstraße zu jedem Platz
@@ -292,7 +294,9 @@ func _streets() -> void:
 		var end: float = f.x + sx * 3.0
 		k.b((end + sx * w * 0.5) * 0.5, 0, f.y, absf(end) - w * 0.5, y, 2.6, road)
 		y += 0.004                                                # keine flimmernden Überlappungen
-		for i in int(absf(f.x) / 2.2): k.cy(sx * (w * 0.5 + 1.0 + i * 2.2), 0, f.y + sin(i * 2.7) * 0.8, 0.45, 0.42, y + 0.05, stone, Vector3.ZERO, 8)
+		for i in int(absf(f.x) / 2.2): k.cy(sx * (w * 0.5 + 1.0 + i * 2.2), y, f.y + sin(i * 2.7) * 0.8, 0.45, 0.42, 0.05, stone, Vector3.ZERO, 7)
+	if k.v.size(): _mi(_street, k.done()).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # Pflaster wirft keinen Schatten
+	k = Buildings.Kit.new()
 	var boxes := []
 	if _doors.is_empty():
 		var at := Vector3(-9.5, 0, 11.9)                         # Tafel mit Dach, von Hof und Straße aus lesbar
@@ -316,8 +320,9 @@ func _streets() -> void:
 			for sx: float in [-1.0, 1.0]:
 				var p := Vector2(sx * 5.0, 23.0 + i * 11.0)
 				if absf(p.y - 71.0) < 3.0: continue              # Gleis frei halten
+				k.coarse = true
 				k.at("kuebel", p.x, 0, p.y, Vector3.ONE, i * 50.0, [Color("ff6f9a"), Color("ffe04a"), Color("fff6e8")][i % 3])
-	_mi(_street, k.done())
+	if k.v.size(): _mi(_street, k.done())
 	if boxes.size(): _body(_street, boxes)
 	if _doors.is_empty(): return
 	var at: Array[Vector3] = []
@@ -335,12 +340,13 @@ func _streets() -> void:
 func _hire() -> void:
 	var n := mini(3 + int(total() * 0.7), CREW) if _doors.size() else 0
 	_mice.multimesh.visible_instance_count = n
+	_mice_far.multimesh.visible_instance_count = 0
 	if _crew.size() > n: _crew.resize(n)
 	while _crew.size() < n:
 		var c := {}
 		_send(c)
 		c.d = _rng.randf() * c.len
-		_mice.multimesh.set_instance_color(_crew.size(), [Color.WHITE, Color("ffe0c8"), Color("d8e0ff")][_crew.size() % 3])
+		c.col = [Color.WHITE, Color("ffe0c8"), Color("d8e0ff")][_crew.size() % 3]
 		_crew.append(c)
 
 ## Weg: Tür -> Querstraße -> Hauptstraße -> Querstraße -> Tür. Sonst zum Käselager an der Hütte.
@@ -363,8 +369,26 @@ func _send(c: Dictionary) -> void:
 	c.yaw = 0.0
 	c.k = _rng.randf_range(0.85, 1.15)
 
+## Dasselbe Netz mit etwa einem Viertel der Dreiecke
+static func _coarse(m: ArrayMesh) -> ArrayMesh:
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(0))
+	im.generate_lods(60.0, 60.0, [])
+	var a := m.surface_get_arrays(0)
+	var all: int = a[Mesh.ARRAY_INDEX].size()
+	for j in im.get_surface_lod_count(0):
+		var ix := im.get_surface_lod_indices(0, j)
+		if ix.size() > all * 0.17: a[Mesh.ARRAY_INDEX] = ix
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	out.surface_set_material(0, m.surface_get_material(0))
+	return out
+
 func _walk_mice(dt: float) -> void:
-	var mm := _mice.multimesh
+	var cam := get_viewport().get_camera_3d()
+	var eye := cam.global_position if cam else Vector3.ZERO
+	var near := 0
+	var far := 0
 	for i in _crew.size():
 		var c: Dictionary = _crew[i]
 		c.d += c.v * dt
@@ -381,7 +405,15 @@ func _walk_mice(dt: float) -> void:
 		var p := a.lerp(e, clampf((c.d - c.off) / maxf(seg, 0.01), 0.0, 1.0))
 		if seg > 0.05: c.yaw = lerp_angle(c.yaw, atan2(a.x - e.x, a.z - e.z), minf(dt * 9.0, 1.0))
 		p.y = 0.08                                             # Hüpfen und Beine: tier.gdshader
-		mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0, c.yaw, 0)).scaled(Vector3.ONE * c.k), p))
+		var close := eye.distance_squared_to(p) < 484.0          # näher als 22 m
+		var mm := (_mice if close else _mice_far).multimesh
+		var slot := near if close else far
+		if close: near += 1
+		else: far += 1
+		mm.set_instance_transform(slot, Transform3D(Basis.from_euler(Vector3(0, c.yaw, 0)).scaled(Vector3.ONE * c.k), p))
+		mm.set_instance_color(slot, c.col)
+	_mice.multimesh.visible_instance_count = near
+	_mice_far.multimesh.visible_instance_count = far
 
 # --- Bewegung ---------------------------------------------------------------------
 

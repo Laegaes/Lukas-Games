@@ -58,6 +58,9 @@ var _mat_robo: ShaderMaterial
 var _loaf_mat: ShaderMaterial
 var _loaves: MultiMeshInstance3D
 var _crates: MultiMeshInstance3D
+var _loaves2: MultiMeshInstance3D      # dasselbe für den hinteren Teil des Geländes
+var _crates2: MultiMeshInstance3D
+const MIDDLE := 44.0                   # z, ab dem hinten anfängt
 var _dust: CPUParticles3D
 var _signs := {}               # Wartende Mäuse: Name -> Label3D
 var _ph := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
@@ -86,6 +89,7 @@ class K:
 	var loafs: Array = []          # [Lage, Platz, Lücke, Gruppe, Aussehen]
 	var boxes: Array = []          # [x, y, z, w, h, d, (Richtung, Gruppe)]
 	var signs: Array = []
+	var own: K                     # langes Zubringerband als eigenes Netz, damit die Halle selbst von weitem grob sein darf
 
 	func _pad() -> void:
 		var d := v.size() - uv.size()
@@ -165,7 +169,7 @@ class K:
 		a[Mesh.ARRAY_TEX_UV2] = uv2
 		a[Mesh.ARRAY_CUSTOM0] = cu.to_byte_array().to_float32_array()
 		var out := ArrayMesh.new()
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods(), Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		out.surface_set_material(0, m)
 		return out
 
@@ -180,12 +184,10 @@ func setup(t: Track) -> void:
 	_mat.shader = load("res://shaders/fabrik.gdshader")
 	_loaf_mat = ShaderMaterial.new()
 	_loaf_mat.shader = load("res://shaders/laib.gdshader")
-	var l := Buildings.Kit.new()
-	l.at("bandlaib", 0, 0, 0)
-	_loaves = _multi(l)
-	var c := Buildings.Kit.new()
-	c.at("bandkiste", 0, 0, 0)
-	_crates = _multi(c)
+	_loaves = _multi("bandlaib", -30.0, MIDDLE)
+	_loaves2 = _multi("bandlaib", MIDDLE, 180.0)
+	_crates = _multi("bandkiste", -30.0, MIDDLE)
+	_crates2 = _multi("bandkiste", MIDDLE, 180.0)
 	_dust = CPUParticles3D.new()
 	_dust.mesh = Buildings.puff()
 	_dust.emitting = false
@@ -219,14 +221,21 @@ func setup(t: Track) -> void:
 	refresh()
 	_first = false
 
-func _multi(k: Buildings.Kit) -> MultiMeshInstance3D:
+func _multi(id: String, z0: float, z1: float) -> MultiMeshInstance3D:
+	var k := Buildings.Kit.new()
+	k.at(id, 0, 0, 0)
+	var near := k.tri.size()
+	k.at(id + "_fern", 0, 0, 0)              # im selben Netz: von weitem gilt nur dieses Stück
+	k.mid = k.tri.slice(near)
+	k.far = k.mid
+	k.tri.resize(near)
 	var m := k.done()
 	m.surface_set_material(0, _loaf_mat)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = m
-	mm.custom_aabb = AABB(Vector3(-90, -5, -30), Vector3(180, 40, 210))
+	mm.custom_aabb = AABB(Vector3(-90, -5, z0), Vector3(180, 40, z1 - z0))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -341,6 +350,13 @@ func _make(id: String, key: String) -> void:
 			"docks": _docks(k)
 		var mi := MeshInstance3D.new()
 		mi.mesh = k.mesh(_mat)
+		if k.own:
+			var more := MeshInstance3D.new()
+			more.mesh = k.own.mesh(_mat)
+			mi.add_child(more)
+			k.loafs.append_array(k.own.loafs)
+			k.boxes.append_array(k.own.boxes)
+			k.signs.append_array(k.own.signs)
 		node = mi
 	add_child(node)
 	for s: Dictionary in k.signs: _label(s, node)
@@ -383,18 +399,19 @@ func _bodies(p: Node3D, boxes: Array, id: String) -> void:
 
 ## Alle Laibe aller Module in die zwei MultiMeshes schreiben
 func _fill() -> void:
-	for crate: bool in [false, true]:
+	for part: Array in [[_loaves, false, false], [_loaves2, false, true], [_crates, true, false], [_crates2, true, true]]:
 		var buf := PackedFloat32Array()
 		var cnt := 0
 		for id: String in _mods:
 			for l: Array in _mods[id].loafs:
-				if (l[4] == 2) != crate: continue
 				var t: Transform3D = l[0]
+				if (l[4] == 2) != part[1] or (t.origin.z >= MIDDLE) != part[2]: continue
 				var b := t.basis
 				buf.append_array([b.x.x, b.y.x, b.z.x, t.origin.x, b.x.y, b.y.y, b.z.y, t.origin.y, b.x.z, b.y.z, b.z.z, t.origin.z, l[1], l[2], l[3], l[4]])
 				cnt += 1
-		var mm := (_crates if crate else _loaves).multimesh
+		var mm: MultiMesh = part[0].multimesh
 		mm.instance_count = cnt
+		part[0].visible = cnt > 0
 		if cnt: mm.buffer = buf
 
 func _pop(id: String) -> void:
@@ -779,8 +796,10 @@ func _wachs(k: K, x: float, z: float, g := NET) -> void:             # Bürstens
 		k.at("walze", cx, 1.95, z)
 		k.move(f, 4, 0.5, Vector3(cx, 1.95, z), g)
 	var e := k.now()
+	k.coarse = true
 	k.at("ente", x + 1.45, 3.05, z, Vector3.ONE * 0.15, 200.0)                  # wartet, dass jemand Wasser einlässt
 	k.move(e, 7, 0.22, Vector3(x + 1.45, 3.05, z), g)
+	k.coarse = false
 
 func _packer(k: K, x: float, z: float, col: Color, g := NET) -> void:       # vorne Laib rein, hinten Geschenk raus
 	var f := k.now()
@@ -965,8 +984,9 @@ func _west(k: K) -> void:
 		if i < 2: _arm(k, -61.5, z + 2.6, 1.0, Color("f09030"))
 	_belt(k, [Vector3(-59.2, LOW, 16.5), Vector3(-59.2, LOW, 32.4)], NET, {"look": 2})
 	_lift(k, -59.2, 33.7, HIGH, NET, RED)
-	_belt(k, [Vector3(-58.3, HIGH, 33.7), Vector3(-TX, HIGH, 33.7)], NET, {"end": 0, "col": Color("5ac8d8")})
-	_weiche(k, -TX, 33.7)
+	k.own = K.new()
+	_belt(k.own, [Vector3(-58.3, HIGH, 33.7), Vector3(-TX, HIGH, 33.7)], NET, {"end": 0, "col": Color("5ac8d8")})
+	_weiche(k.own, -TX, 33.7)
 	_schlot(k, -76.6, 30.4, 15.0)
 	_schlot(k, -73.6, 30.4, 12.0)
 	_sign(k, "HALLE WEST", -67.5, 8.1, 14.4, 1.7)
@@ -980,8 +1000,9 @@ func _ost(k: K) -> void:
 	_belt(k, [Vector3(68.2, LOW, 20.5), Vector3(68.2, LOW, 34.7)], NET, {"look": 2})
 	_belt(k, [Vector3(68.2, LOW, 51.5), Vector3(68.2, LOW, 37.3)], NET, {"look": 2})
 	_lift(k, 67.6, 36.0, HIGH, NET, RED)
-	_belt(k, [Vector3(66.7, HIGH, 36.0), Vector3(TX, HIGH, 36.0)], NET, {"end": 0, "col": Color("c890ff")})
-	_weiche(k, TX, 36.0)
+	k.own = K.new()
+	_belt(k.own, [Vector3(66.7, HIGH, 36.0), Vector3(TX, HIGH, 36.0)], NET, {"end": 0, "col": Color("c890ff")})
+	_weiche(k.own, TX, 36.0)
 	for i in 3: _schlot(k, 84.6, 32.2 + i * 7.4, 12.0 + i * 2.5)
 	_sign(k, "HALLE OST", 76.0, 8.1, 17.8, 1.7)
 

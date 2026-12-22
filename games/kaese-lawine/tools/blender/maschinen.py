@@ -108,8 +108,10 @@ def band():
     # Dampfpfeife und Wolke
     w = blob([ball((0, 0, 0), .62, None), ball((.45, .1, .12), .42, None), ball((-.42, -.12, .1), .45, None), ball((.05, .2, .42), .42, None)], "ffffff", .16, 2, 130); part("wolke", w, k=0)
     # Kiste mit Schleife, Laib fürs Band (Farbe macht der Shader)
-    s = lathe([(0, -.21), (.5, -.21), (.58, -.13), (.58, .13), (.5, .21), (0, .21)], "ffffff", seg=14); part("bandlaib", s, k=0)
-    k = [bx((0, 0, .15), (1.0, 1.0, .72), "ffffff", .08), [bx((s * .16, 0, .57), (.26, .14, .14), "ffffff", 0, (0, -s * 30, 0)) for s in (-1, 1)]]; part("bandkiste", k, k=0)
+    # Beide liegen zu Hunderten auf den Bändern: unten offen, so wenig Dreiecke wie möglich
+    s = lathe([(.55, -.21), (.58, .12), (.5, .21), (0, .21)], "ffffff", seg=11); part("bandlaib", s, k=0)
+    part("bandlaib_fern", lathe([(.56, -.21), (.56, .21), (0, .21)], "ffffff", seg=7), k=0); part("bandkiste_fern", box((0, 0, .15), (1, 1, .72), "ffffff", (0, 0, 0), 0), k=0)
+    k = [bx((0, 0, .15), (1.0, 1.0, .72), "ffffff", .06), [box((s * .16, 0, .57), (.26, .14, .14), "ffffff", (0, -s * 30, 0), 0) for s in (-1, 1)]]; part("bandkiste", k, k=0)
     # Stützenfuss
     part("stuetze", bx(G(0, .14, 0), (1, 1, .28), "8f867a", .06), floor=True, k=.3)
 
