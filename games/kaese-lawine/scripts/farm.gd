@@ -28,7 +28,7 @@ const LIST := {
 	"speed": {"tab": "fahrt", "name": "Mehr Schwung", "cost": 90.0, "grow": 3.4, "max": 8},
 	"rind": {"tab": "fahrt", "name": "Harte Rinde", "cost": 70.0, "grow": 3.2, "max": 8},
 	"hammer": {"tab": "hammer", "name": "Bauhammer", "cost": 800.0, "grow": 1.0, "max": 1},
-	"leitung": {"tab": "maschinen", "name": "Milchtank mit Pumpe", "cost": 1200.0, "grow": 1.0, "max": 1},
+	"leitung": {"tab": "maschinen", "name": "Milchtank mit Pumpe", "cost": 900.0, "grow": 1.0, "max": 1},
 	"presse": {"tab": "maschinen", "name": "Dampfpresse", "cost": 2500.0, "grow": 1.0, "max": 1},
 	"robo": {"tab": "maschinen", "name": "Melkroboter", "cost": 5000.0, "grow": 4.2, "max": 40},
 	"band": {"tab": "maschinen", "name": "Förderband", "cost": 9000.0, "grow": 1.0, "max": 1},
