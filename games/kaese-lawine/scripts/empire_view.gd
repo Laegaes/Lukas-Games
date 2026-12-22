@@ -88,6 +88,7 @@ func refresh() -> void:
 			_nodes[id] = _raise(id, i.n)
 			add_child(_nodes[id].root)
 		_pose(id, i)
+		_nodes[id].root.visible = i.uid != Bau.lifted
 		var nm: String = Empire.LIST[id].name
 		var txt := "%s bewundern   (voll ausgebaut)" % nm if Empire.maxed(id) else "%s ausbauen, Stufe %d   (%s Taler)" % [nm, i.n + 1, Farm.num(Empire.cost(id))]
 		_spots.append({"pos": _nodes[id].door, "r": 6.0, "text": txt, "go": func() -> void: build_asked.emit(id)})

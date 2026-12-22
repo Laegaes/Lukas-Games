@@ -327,6 +327,12 @@ func refresh() -> void:
 		if not _first and w[2] == null:
 			_news[id] = 1
 			_pop(id)
+	for i in Bau.items:                       # was der Bauhammer hochhebt, ist samt seinen Laiben so lange weg
+		var m: Dictionary = _mods.get(_name(i), {})
+		if not i.k in ARTEN or m.is_empty() or m.node.visible == (i.uid != Bau.lifted): continue
+		m.node.visible = i.uid != Bau.lifted
+		m.buf = _puffer(m) if m.node.visible else [PackedFloat32Array(), PackedFloat32Array()]
+		hit = true
 	_mat.set_shader_parameter("gold", 1.0 if Farm.level("linien") >= 20 else 0.0)
 	_schild("milch", "senn", Vector3(0, 4.9, 0))
 	_schild("stau", "band", Vector3(0, 3.0, -2.4))

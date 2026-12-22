@@ -284,7 +284,7 @@ func _sockel(n: Node3D, sz: Vector2, tief: float) -> void:
 func _viele() -> void:
 	var lagen := {}
 	for i in Bau.items:
-		if not i.k in VIELE or not visible and weicht(i): continue
+		if not i.k in VIELE or i.uid == Bau.lifted or not visible and weicht(i): continue
 		lagen.get_or_add(i.k if i.k != "kuebel" else "kuebel%d" % (i.uid % TOEPFE.size()), []).append(_lage(i))
 	_orte = lagen
 	for k: String in _mm: _mm[k].visible = lagen.has(k)
@@ -303,7 +303,7 @@ func _viele() -> void:
 func _fahrt() -> void:
 	if g == null: return
 	for i in Bau.items:
-		if _an.has(i.uid): _an[i.uid].node.visible = visible or not weicht(i)
+		if _an.has(i.uid): _an[i.uid].node.visible = i.uid != Bau.lifted and (visible or not weicht(i))
 	if VIELE.any(func(k: String) -> bool: return not Bau.first(k).is_empty()): _viele()
 	g.secrets.folge(visible)
 

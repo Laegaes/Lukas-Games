@@ -101,11 +101,11 @@ func play() -> bool:
 		if Empire.LIST.keys().all(func(x: String) -> bool: return Empire.level(x) > 0) and Farm.LIST.keys().all(func(x: String) -> bool: return Farm.has(x)): break
 	print("  Zeitraffer %.1f h, %s Käse, Gebäude %d/%d, Käufe %s" % [hours, Economy.fmt(Farm.sold), next.size(), Empire.LIST.size(), Farm.lv])
 	ok(Farm.LIST.keys().all(func(x: String) -> bool: return Farm.has(x)), "jedes Upgrade mindestens einmal gekauft")
-	ok(Empire.LIST.keys().all(func(x: String) -> bool: return Empire.level(x) > 0), "jedes Gebäude steht")
+	ok(Empire.LIST.keys().all(func(x: String) -> bool: return Empire.level(x) > 0), "jedes Gebäude steht, es fehlt %s" % [Empire.LIST.keys().filter(func(x: String) -> bool: return Empire.level(x) == 0)])
 	for i in 240: await physics_frame
 	restart()
 	for i in 240: await physics_frame
-	ok(g.works._mods.size() > 6 and g.empire._doors.size() == Empire.LIST.size(), "nach dem Laden steht die volle Fabrik (%d Maschinen, %d Gebäude)" % [g.works._mods.size(), g.empire._doors.size()])
+	ok(g.works._mods.size() > 6 and g.empire._nodes.size() == Empire.LIST.size(), "nach dem Laden steht die volle Fabrik (%d Maschinen, %d Gebäude)" % [g.works._mods.size(), g.empire._nodes.size()])
 	ok(bad == 0, "nie ein negativer oder unendlicher Vorrat (%d)" % bad)
 	ok(lost == "", "%d Mal gespeichert und neu geladen, nichts verloren %s" % [loads, lost.left(600)])
 	g.queue_free()
