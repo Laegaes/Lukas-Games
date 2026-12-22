@@ -16,14 +16,13 @@ var wardrobe := Wardrobe.new()
 var panels := Panels.new()
 var roulette := Roulette.new()
 var party := Party.new()
+var riders := Riders.new()     # die KI-Fahrer
 var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
 var _hold := 0.0
 var _bot_t := 0.0
-var _ai_in := 1.0
 var _cows: Array[MeshInstance3D] = []
 var _pile_up: Array[MeshInstance3D] = []
-var _robot: ArrayMesh
 var _kettle_wob := 0.0
 var lead: Cheese
 var cheeses: Array[Cheese] = []
@@ -143,7 +142,8 @@ func _ready() -> void:
 	_effects()
 	_mouse_mesh = Looks.mouse()
 	mesh = Meshes.cheese(Economy.SORTS[0])
-	_robot = Meshes.robot()
+	riders.setup(self)
+	add_child(riders)
 	_farm_props()
 	_start_walk()
 	_place_hero(1.0)
@@ -402,8 +402,6 @@ func _spawn(role: String, s: float, lat: float) -> Cheese:
 	c.finished.connect(_on_finish)
 	c.crumbled.connect(_on_crumble)
 	add_child(c)
-	if role == "helper":          # Lehrlinge sind Mäuse
-		_give_mouse(c, _robot)
 	c.reset_physics_interpolation()
 	cheeses.append(c)
 	return c
@@ -894,7 +892,7 @@ func _process(dt: float) -> void:
 			f.global_position = c.get_global_transform_interpolated().origin + c.up * c.r * 0.97
 			f.global_rotation = Vector3(0, atan2(-c.dir.x, -c.dir.z), 0)
 			f.speed = c.linear_velocity.length()
-		if c.role == "helper":
+		if c.role == "helper" and c.has_node("Maus"):
 			var m: Node3D = c.get_node("Maus")
 			m.global_transform = Transform3D(Basis(Vector3.UP, atan2(-c.dir.x, -c.dir.z)).scaled(Vector3.ONE * (1.0 + absf(sin(_t * 14.0)) * 0.1)), c.get_global_transform_interpolated().origin + c.up * c.r)
 	_camera(minf(real * 7.0, 1.0))
@@ -1267,16 +1265,6 @@ func _farm_life(dt: float) -> void:
 		Profile.marks += 50
 		sfx.play("fanfare", -2.0)
 		_step += 1
-	_ai_in -= dt
-	if _ai_in <= 0.0 and Farm.level("helper") > 0 and state in [St.WALK, St.READY, St.ROLL, St.MENU]:
-		_ai_in = maxf(9.0 / Farm.level("helper"), 2.5)
-		if cheeses.filter(func(c): return c.role == "helper").size() < 6:
-			var c := _spawn("helper", 16.0, randf_range(5.0, 10.0) * (1 if randf() < 0.5 else -1))
-			c.ghost = in_round()               # klaut dir unterwegs nichts weg
-			c.turbo = 1.0
-			c.offset = randf_range(-4.0, 4.0)
-			c.top *= minf(1.0 + 0.04 * Farm.level("kitempo"), 1.5)
-			c.linear_velocity = Vector3(0, 0, -12)
 
 func _roll_shiny() -> void:             # etwa jeder 8. Laib glitzert, spätestens der 10.
 	Profile.since_shiny += 1
