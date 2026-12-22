@@ -1,0 +1,492 @@
+class_name Handwork
+extends Node3D
+## Die Handarbeit auf der Alm: melken, Eimer schleppen, rühren, pressen, Laibe tragen. Gerechnet wird in Farm, hier ist das Anfassen.
+## Ein Zug läuft immer zu Ende. Gedrückt halten reiht Zug an Zug, wer im grünen Bereich neu drückt, spart den Rest des Zugs.
+
+signal worked(step: String, n: float)     # jeder fertige Handgriff, n = Liter oder Käse, die dabei weitergehen
+
+const SPOTS := {"cow": Vector2(1.0, -7.0), "kettle": Vector2(0.5, 5.0), "press": Vector2(-9.0, -3.0), "ramp": Vector2(0.0, 0.0)}   # s, quer
+const REACH := {"cow": 4.2, "kettle": 3.0, "press": 3.0, "ramp": 3.4}
+const TIME := {"milk": 1.1, "pour": 0.9, "stir": 0.8, "push": 1.0, "grab": 0.6, "drop": 0.5}      # Sekunden pro Handgriff
+const BEAT := 0.7             # ab hier ist der Zug im grünen Bereich
+const UP := {"cow": 2.7, "kettle": 2.75, "press": 3.0, "ramp": 2.5}       # Höhe der Anzeige
+const CREAM := Color("fff6dc")
+const QUIPS := {
+	"milk": ["Links, rechts, links ... war das jetzt der Schwanz?", "Die Kuh schaut auf die Uhr.", "Muskelkater in den Fingern. Dass es das gibt!", "Muh heißt bestimmt: schneller."],
+	"pour": ["Nur drei Tropfen im Schuh. Neuer Rekord!", "Schwapp! Das gehört so."],
+	"stir": ["Mein Arm dreht sich nachts weiter.", "Zehn Runden. Der Käse hat Drehwurm, ich auch.", "Riecht nach Füßen. Also perfekt."],
+	"push": ["Uff! Das machen doch sonst Maschinen, oder?", "Hau ... ruck! Hau ... Rücken!", "Ich presse, also bin ich."],
+	"grab": ["Auf den Kopf damit, die Arme streiken.", "Der wiegt mehr als meine Oma. Sagt Oma auch."],
+	"drop": ["Plumps. Käse gelandet.", "So. Und das jetzt noch eine Million Mal."]}
+
+var g: Node3D                 # die Hauptszene
+var busy := false
+var at := ""                  # Station, an der man gerade steht
+var pull := 0.0               # Fortschritt des laufenden Zugs, 0..1
+var beats := 0                # Züge im Takt hintereinander
+var rest := 0.0               # kurz nach dem Ablegen: nicht aus Versehen losfahren
+var _step := ""
+var _early := false
+var _sweat := 0.0
+var _talk_in := 12.0
+var _hint_in := 0.0
+var _bot_in := 0.0
+var _turn := 0.0
+var _plate_y := 0.0
+var _t := 0.0
+var _paddle: MeshInstance3D
+var _milk: MeshInstance3D
+var _lever: Node3D
+var _plate: Node3D
+var _raw: Array[MeshInstance3D] = []
+var _done: Array[MeshInstance3D] = []
+var _pail: Node3D             # steht bei der Kuh
+var _stream: MeshInstance3D
+var _held: Node3D             # hängt an der Hand
+var _load: Array[MeshInstance3D] = []
+var _drops: CPUParticles3D
+var _ring: MeshInstance3D
+var _ring_mat := ShaderMaterial.new()
+var _ring_text: Label3D
+var _signs := {}
+
+# --- Regeln, ohne Bild: auch für Bot und Simulation --------------------------
+
+## Der nächste Handgriff an einer Station, "" = hier gibt es gerade nichts zu tun
+static func step(where: String) -> String:
+	match where:
+		"cow": return "" if not Farm.has("leitung") and Farm.pail >= Farm.pail_max() else "milk"
+		"kettle": return "pour" if Farm.pail > 0.0 else "stir" if Farm.milk >= Farm.MILK else ""
+		"press": return "push" if Farm.raw >= 1.0 else "grab" if Farm.done >= 1.0 and Farm.hands < Farm.hands_max() else ""
+		"ramp": return "drop" if Farm.hands > 0.0 else ""
+	return ""
+
+## Die Station, an der die Kette gerade hängt
+static func todo() -> String:
+	if Farm.hands > 0.0: return "ramp"
+	if Farm.raw >= 1.0 or Farm.done >= 1.0: return "press"
+	if Farm.pail >= Farm.pail_max() or Farm.pail > 0.0 and Farm.milk + Farm.pail >= Farm.MILK * Farm.batch(): return "kettle"
+	return "kettle" if Farm.milk >= Farm.MILK * Farm.batch() else "cow"
+
+## Was eine Station ganz von allein macht ("" = Handarbeit)
+static func auto(where: String) -> String:
+	match where:
+		"cow":
+			if Farm.has("robo"): return "Läuft von allein" if Farm.has("leitung") else "Der Roboter melkt.\nEimer voll abholen!"
+			if Farm.has("leitung"): return "Milch läuft von allein\nin den Kessel"
+		"kettle": if Farm.has("senn"): return "Läuft von allein" if Farm.has("leitung") else "Der Senn rührt von allein.\nEr braucht nur Milch!"
+		"press": if Farm.has("presse"): return "Läuft von allein" if Farm.has("band") else "Presst von allein.\nLaibe abholen!"
+		"ramp": if Farm.has("band"): return "Das Förderband trägt\nvon allein"
+	return ""
+
+static func slow() -> float:
+	return maxf((1.0 - 0.4 * minf(Farm.pail / Farm.pail_max(), 1.0)) * (0.6 if Farm.hands > 0.0 else 1.0), 0.45)
+
+## Text an der Taste
+static func text(where: String) -> String:
+	var st := step(where)
+	match where:
+		"cow":
+			if st == "": return "Eimer voll! Ab zum Kessel"
+			if Farm.has("robo"): return "Läuft von allein   (mithelfen: gedrückt halten)" if Farm.has("leitung") else "Eimer an der Roboterkanne füllen   (%s Liter bereit)" % Farm.num(Farm.can)
+			return "Kuh melken   (gedrückt halten)"
+		"kettle":
+			if st == "pour": return "Eimer in den Kessel kippen"
+			if st == "": return "Zu wenig Milch   (%s von %d Litern)" % [Farm.num(floorf(Farm.milk * 10.0) / 10.0), int(Farm.MILK)]
+			return "Läuft von allein   (mithelfen: gedrückt halten)" if Farm.has("senn") else "Käse rühren   (gedrückt halten)"
+		"press":
+			if st == "push": return "Käse pressen   (gedrückt halten)"
+			if st == "grab": return "Laib auf den Kopf nehmen" if Farm.hands_max() < 2.0 else "Laibe auf den Kopf nehmen   (bis zu %s)" % Farm.num(Farm.hands_max())
+			if Farm.hands > 0.0: return "Kopf voll! Ab zur Rampe"
+			return "Läuft von allein" if auto("press") == "Läuft von allein" else "Nichts zu pressen. Erst im Kessel rühren"
+		"ramp": return "Laib ablegen" if Farm.hands < 2.0 else "%s Laibe ablegen" % Farm.num(Farm.hands)
+	return ""
+
+## So weit ist die ganze Arbeit an der Station, 0..1
+static func progress(where: String, part := 0.0) -> float:
+	match step(where):
+		"milk": return fposmod(part, 1.0) if Farm.has("leitung") else clampf((Farm.pail + part * Farm.squirt()) / Farm.pail_max(), 0.0, 1.0)
+		"stir": return (Farm.stir + part) / Farm.STIRS
+		"push": return (Farm.push + part) / Farm.PUSHES
+	return part
+
+# --- Arbeiten --------------------------------------------------------------
+
+## Stationen für die Taste E
+func spots() -> Array:
+	var out: Array = []
+	for id: String in SPOTS:
+		if id == "ramp" and Farm.hands <= 0.0: continue
+		out.append({"pos": pos(id), "r": REACH[id], "text": text(id), "go": act.bind(id), "rep": id})
+	return out
+
+func pos(id: String, up := 0.0) -> Vector3: return g.track.world(SPOTS[id].x, SPOTS[id].y, up)
+
+## Taste gedrückt: Zug anfangen, oder im grünen Bereich den nächsten anhängen
+func tap(where: String) -> void:
+	at = where
+	if step(where) == "":
+		_stuck()
+	elif not busy: _begin()
+	elif pull >= BEAT and not _early:
+		beats += 1
+		if beats % 5 == 0: g.pop("IM TAKT x%d" % beats, pos(at, 3.4), Color("7dff8a"), 0.8)
+		_finish()
+		if step(at) != "": _begin()
+	else:
+		_early = true         # zu früh: kein Nachteil, nur kein Bonus
+		beats = 0
+
+## Läuft in jedem Physikbild. where = Station in Reichweite oder ""
+func work(dt: float, where: String, held: bool) -> void:
+	rest -= dt
+	_hint_in -= dt
+	_talk_in -= dt
+	if where != at or (busy and step(at) != _step): _stop()
+	at = where
+	if at == "": return
+	if not busy:
+		if held and step(at) != "": _begin()
+		return
+	pull += dt / TIME[_step]
+	if pull >= 1.0:
+		beats = 0
+		_finish()
+		if held and step(at) != "": _begin()
+
+func _begin() -> void:
+	_step = step(at)
+	busy = true
+	pull = 0.0
+	_early = false
+
+func _stop() -> void:
+	busy = false
+	pull = 0.0
+
+func _finish() -> void:
+	busy = false
+	pull = 0.0
+	act(at)
+
+func _stuck() -> void:
+	if _hint_in > 0.0: return
+	_hint_in = 3.0
+	match at:
+		"cow": g.hud.talk("Eimer", "Voll bis zum Rand! Bring mich zum Kessel, aber schwapp nicht so.")
+		"kettle": g.hud.talk("Kessel", "Zu wenig Milch! Ein Käse braucht %d Liter. Ab zur Kuh." % int(Farm.MILK))
+		"press":
+			if Farm.hands > 0.0: g.hud.talk("Dein Kopf", "Mehr passt nicht drauf! Erst an der Rampe ablegen.")
+			else: g.hud.talk("Presse", "Läuft von allein. Du darfst zuschauen und wichtig nicken." if Farm.has("presse") else "Leer! Ich presse nur Rohkäse, und der kommt aus dem Kessel.")
+
+## Genau ein Handgriff, sofort. Gibt zurück, was dabei weiterging (-1 = ging nicht)
+func act(where: String) -> float:
+	var st := step(where)
+	if st == "": return -1.0
+	var p := pos(where, 1.6)
+	var n := 0.0
+	match st:
+		"milk":
+			var crit := randf() < 0.06
+			var full := Farm.pail
+			n = Farm.squeeze(crit)
+			g.quest("milk", 1)
+			g.sfx.play("milch", 2.0, 1.4 if crit else 1.0)
+			if randf() < 0.05: g.sfx.play("moo", -2.0, randf_range(0.9, 1.2))
+			var cow: Node3D = g._cows[0]
+			g.pop(("GOLDSTRAHL! +%s L" if crit else "+%s L") % Farm.num(n), cow.position + Vector3(randf_range(-1, 1), 2.6, 1), Color("ffd83d") if crit else Color.WHITE, 1.0 if crit else 0.6)
+			g.burst(_pail.position + Vector3.UP * 0.5, Color("ffd83d") if crit else Color.WHITE, 14 if crit else 5)
+			cow.scale = Vector3(1.12, 0.86, 1.12)
+			cow.create_tween().tween_property(cow, "scale", Vector3.ONE, 0.18)
+			if full < Farm.pail and step("cow") == "":
+				g.pop("EIMER VOLL!", cow.position + Vector3.UP * 3.4, Color("9fe8ff"), 1.0)
+				g.sfx.play("gate", -4.0)
+		"pour":
+			n = Farm.pour()
+			g.quest("pour", 1)
+			g.sfx.play("blubb", 2.0, 0.8)
+			g.sfx.play("whoosh", -8.0, 0.8)
+			g.burst(p + Vector3.UP * 0.2, Color.WHITE, 8)
+			g.pop("+%s L" % Farm.num(n), p + Vector3.UP, Color.WHITE, 0.9)
+		"stir":
+			n = maxf(Farm.cook(), 0.0)
+			g.quest("cook", 1)
+			g.sfx.play("blubb", 0.0, 0.9 + 0.04 * Farm.stir)
+			if n > 0.0:
+				g.pop("+%s Rohkäse" % Farm.num(n), p + Vector3.UP, CREAM, 1.0)
+				g.burst(p + Vector3.UP * 0.4, Color("fff2b8"), 16)
+				g.sfx.play("gate", -4.0)
+		"push":
+			n = maxf(Farm.press(), 0.0)
+			g.quest("press", 1)
+			g.sfx.play("klopf", 0.0, 0.7 + 0.05 * Farm.push)
+			g.burst(p - Vector3.UP * 0.5, Color("d8f0ff"), 4)
+			if n > 0.0:
+				g.pop("+%s Käse!" % Farm.num(n), p + Vector3.UP, Color("ffe26b"), 1.1)
+				g.burst(p, Color("ffd25a"), 18)
+				g.sfx.play("thud")
+				g.sfx.play("gate", -4.0, 1.2)
+		"grab":
+			n = Farm.grab()
+			g.sfx.play("aua", -10.0, 0.6)       # Ächz
+		"drop":
+			n = Farm.drop()
+			g.quest("carry", n)
+			rest = 0.9
+			g.sfx.play("thud", 0.0, 1.1)
+			g.sfx.play("coin", -6.0)
+			g.pop("+%s im Lager" % Farm.num(n), p + Vector3.UP, Color("ffe26b"), 1.0)
+	_sweat = minf(_sweat + TIME[st] * 0.09, 1.4)
+	if _sweat > 1.0 and randf() < 0.05: g.sfx.play("aua", -12.0, 0.55)
+	if _talk_in <= 0.0 and not g.bot and randf() < 0.08:
+		_talk_in = 30.0
+		g.hud.talk("Du", QUIPS[st].pick_random())
+	worked.emit(st, n)
+	return n
+
+## Testspieler: jeder Handgriff der Kette der Reihe nach, viermal pro Sekunde, ohne Laufwege
+func bot(dt: float) -> void:
+	_bot_in -= dt
+	if _bot_in <= 0.0:
+		_bot_in = 0.25
+		act(todo())
+
+# --- Bild ------------------------------------------------------------------
+
+func setup(main: Node3D) -> void:
+	g = main
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+	var brown := Color("8a5a34")
+	for m: MeshInstance3D in g.track.stations:      # Kessel ohne die feste Kelle, die dreht sich jetzt
+		if m.position.distance_to(pos("kettle")) < 1.0: m.mesh = Meshes.merge(_kettle())
+	_milk = _part([[Meshes.cyl(0.95, 0.95, 0.06, 20), Transform3D.IDENTITY, CREAM]])
+	_paddle = _part([[Meshes.cyl(0.07, 0.07, 1.9, 8), Meshes.xf(Vector3(0.42, 0.75, 0), Vector3(0, 0, -14)), brown], [Meshes.box(0.34, 0.5, 0.1), Meshes.at(0.2, -0.15, 0), Color("a8743c")], [Meshes.ball(0.12, 8), Meshes.at(0.65, 1.7, 0), Color("c8323e")]])
+	_paddle.position = pos("kettle", 1.35)
+	var press := Node3D.new()
+	add_child(press)
+	press.position = pos("press")
+	press.rotation.y = 2.5           # schaut zum Kessel, von dort kommt man
+	_part(_press(), press)
+	_plate = Node3D.new()
+	press.add_child(_plate)
+	_part([[Meshes.cyl(0.62, 0.62, 0.18, 18), Meshes.at(0, 0, 0), Color("a8743c")], [Meshes.cyl(0.11, 0.11, 1.5, 10), Meshes.at(0, 0.8, 0), Color("aab4c4")]], _plate)
+	_lever = Node3D.new()
+	_lever.position = Vector3(0, 2.62, 0.2)
+	press.add_child(_lever)
+	_part([[Meshes.cyl(0.08, 0.08, 2.0, 8), Meshes.xf(Vector3(1.0, 0, 0), Vector3(0, 0, 90)), brown], [Meshes.ball(0.17, 10), Meshes.at(2.0, 0, 0), Color("c8323e")], [Meshes.cyl(0.2, 0.2, 0.4, 10), Meshes.xf(Vector3.ZERO, Vector3(90, 0, 0)), Color("6a7484")]], _lever)
+	for i in 6: _raw.append(_wheel(press, Vector3(-1.45 - (i / 3) * 0.95, 0.3 + (i % 3) * 0.4, 0.1), 0.42))
+	for i in 9: _done.append(_wheel(press, Vector3(1.5 + (i / 3) * 0.95, 0.3 + (i % 3) * 0.4, 0.5), 0.45))
+	_pail = _bucket(self)
+	_pail.position = pos("cow", 0.05) + Vector3(0.55, 0, 1.25)
+	_stream = _part([[Meshes.cyl(0.13, 0.08, 0.95, 8), Transform3D.IDENTITY, Color.WHITE]])
+	_held = _bucket(g.hero._j.foreR)
+	_held.position = Vector3(0, -0.72, 0)
+	for i in 5: _load.append(_wheel(g.hero._j.head, Vector3(0, 0.72 + i * 0.36, 0), 0.4))
+	_drops = CPUParticles3D.new()
+	var dm := SphereMesh.new()
+	dm.radius = 0.045
+	dm.height = 0.13
+	dm.radial_segments = 6
+	dm.rings = 3
+	var wet := StandardMaterial3D.new()
+	wet.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wet.albedo_color = Color("6ec8ff")
+	dm.material = wet
+	_drops.mesh = dm
+	_drops.amount = 10
+	_drops.lifetime = 0.7
+	_drops.direction = Vector3.UP
+	_drops.spread = 60
+	_drops.initial_velocity_min = 1.4
+	_drops.initial_velocity_max = 2.4
+	_drops.gravity = Vector3(0, -7, 0)
+	_drops.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_drops.emission_sphere_radius = 0.25
+	_drops.emitting = false
+	add_child(_drops)
+	var sh := Shader.new()
+	sh.code = RING
+	_ring_mat.shader = sh
+	_ring_mat.render_priority = 11
+	var q := QuadMesh.new()
+	q.size = Vector2(1.25, 1.25)
+	q.material = _ring_mat
+	_ring = MeshInstance3D.new()
+	_ring.mesh = q
+	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_ring)
+	_ring_text = _label(0.0075)
+	for id: String in SPOTS:
+		_signs[id] = _label(0.0085)
+		_signs[id].position = pos(id, UP[id] + 0.95)
+		_signs[id].modulate = Color("9dff9a")
+		_signs[id].no_depth_test = false
+	_process(0.0)
+
+func _part(parts: Array, to: Node3D = self) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = Meshes.merge(parts)
+	to.add_child(m)
+	return m
+
+func _wheel(to: Node3D, p: Vector3, r: float) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.transform = Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * r), p)
+	m.visible = false
+	to.add_child(m)
+	return m
+
+func _label(size: float) -> Label3D:
+	var l := Label3D.new()
+	l.font_size = 64
+	l.pixel_size = size
+	l.outline_size = 18
+	l.outline_modulate = Color(0.15, 0.1, 0.05)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.render_priority = 12
+	l.outline_render_priority = 11
+	add_child(l)
+	return l
+
+func _bucket(to: Node3D) -> Node3D:
+	var n := Node3D.new()
+	to.add_child(n)
+	_part([[Meshes.cyl(0.2, 0.27, 0.42, 14), Meshes.at(0, 0.21, 0), Color("b8c2cc")], [Meshes.torus(0.25, 0.3), Meshes.at(0, 0.42, 0), Color("8792a0")], [Meshes.torus(0.24, 0.27), Meshes.xf(Vector3(0, 0.46, 0), Vector3(90, 0, 0)), Color("6a7484")]], n)
+	_part([[Meshes.cyl(0.24, 0.24, 0.03, 14), Transform3D.IDENTITY, Color.WHITE]], n).name = "Milch"
+	return n
+
+func _kettle() -> Array:
+	var p := [[Meshes.cyl(0.7, 1.05, 1.1, 20), Meshes.at(0, 1.05, 0), Color("d8803a")], [Meshes.torus(0.95, 1.12), Meshes.at(0, 1.6, 0), Color("ffb060")], [Meshes.cyl(0.9, 0.9, 0.04, 20), Meshes.at(0, 1.42, 0), Color("6a3a1a")]]
+	for i in 5:
+		p.append([Meshes.cyl(0.14, 0.0, 0.5, 6), Meshes.at(cos(i * 1.257) * 0.4, 0.3, sin(i * 1.257) * 0.4), Color(1.0, 0.55, 0.15, 0.5)])
+		p.append([Meshes.ball(0.22, 6), Meshes.at(cos(i * 1.257 + 0.6) * 0.9, 0.12, sin(i * 1.257 + 0.6) * 0.9), Color("8b8f98")])
+	return p
+
+func _press() -> Array:
+	var wood := Color("a8743c")
+	var dark := Color("7a4f2c")
+	var p := [[Meshes.box(2.2, 0.35, 1.5), Meshes.at(0, 0.35, 0), wood], [Meshes.cyl(0.72, 0.72, 0.14, 20), Meshes.at(0, 0.6, 0), Color("cfd6de")], [Meshes.box(0.34, 0.12, 0.5), Meshes.at(0, 0.56, 0.85), Color("cfd6de")],
+		[Meshes.box(2.3, 0.34, 0.42), Meshes.at(0, 2.3, 0), dark], [Meshes.cyl(0.24, 0.24, 0.5, 12), Meshes.at(0, 2.35, 0), Color("6a7484")],
+		[Meshes.box(2.2, 0.12, 1.1), Meshes.at(-1.95, 0.08, 0.1), wood], [Meshes.box(3.1, 0.12, 1.1), Meshes.at(2.45, 0.08, 0.5), wood], [Meshes.cyl(0.26, 0.3, 0.35, 12), Meshes.at(0, 0.18, 1.1), Color("b8c2cc")]]
+	for x in [-0.95, 0.95]:
+		p.append([Meshes.box(0.26, 2.3, 0.3), Meshes.at(x, 1.2, 0), dark])
+		p.append([Meshes.box(0.34, 0.2, 1.7), Meshes.at(x, 0.1, 0), dark])
+	return p
+
+## Haltung der Figur bei der Arbeit, "" = normale Bewegung
+func pose() -> String:
+	if not busy: return ""
+	return {"milk": "milk", "stir": "stir", "push": "lever", "pour": "pour"}.get(_step, "lift")
+
+func _process(dt: float) -> void:
+	var on: bool = g.state == g.St.WALK or g.state == g.St.MENU
+	visible = not g.in_round()
+	g.walker.slow = slow()
+	_t += dt
+	_sweat = maxf(_sweat - dt * 0.05, 0.0)
+	var hero: Figure = g.hero
+	hero.work = pull
+	var in_hand: bool = on and Farm.pail > 0.0 and not (busy and at in ["cow", "kettle"])
+	hero.carry = (1 if in_hand else 0) + (2 if on and Farm.hands > 0.0 else 0)
+	if busy and at != "" and hero.speed < 0.6:
+		var to: Vector3 = pos(at) - g.walker.position
+		if at == "ramp": to = g.track.world(3.6, 3.4) - g.walker.position
+		to.y = 0.0
+		if to.length() > 0.3: g.walker.face = g.walker.face.slerp(to.normalized(), minf(dt * 8.0, 1.0)).normalized() if g.walker.face.dot(to.normalized()) > -0.98 else to.normalized()
+	# Eimer
+	var fill := clampf((Farm.pail + (pull * minf(Farm.squirt(), Farm.pail_max() - Farm.pail) if busy and _step == "milk" else 0.0)) / Farm.pail_max(), 0.0, 1.0)
+	_pail.visible = not in_hand and not Farm.has("leitung")
+	_pail.position = pos("cow", 0.05) + Vector3(0.55, 0, 1.25)
+	_pail.rotation = Vector3.ZERO
+	if busy and _step == "pour":               # der Eimer kippt über dem Kesselrand
+		var side: Vector3 = (g.walker.position - pos("kettle")) * Vector3(1, 0, 1)
+		side = side.normalized() if side.length() > 0.1 else Vector3.BACK
+		_pail.position = pos("kettle", 1.75 + 0.25 * sin(pull * PI)) + side * 1.05
+		_pail.basis = Basis(Vector3.UP.cross(-side).normalized(), smoothstep(0.1, 0.7, pull) * 2.0)
+		fill *= 1.0 - smoothstep(0.3, 1.0, pull)
+		if pull > 0.35:                        # Milchstrahl
+			_stream.position = (_pail.position + pos("kettle", 1.6)) * 0.5
+	_stream.visible = busy and _step == "pour" and pull > 0.35
+	_held.visible = in_hand
+	for b: Node3D in [_pail, _held]:
+		var m: Node3D = b.get_node("Milch")
+		m.visible = fill > 0.0
+		m.position.y = 0.05 + 0.34 * fill
+		m.scale = Vector3(0.75 + 0.25 * fill, 1, 0.75 + 0.25 * fill)
+	# Laibe auf dem Kopf
+	_loaves(_load, Farm.hands if on else 0.0, false)
+	for i in _load.size(): _load[i].position.x = sin(_t * 5.0 + i * 0.6) * 0.025 * (i + 1) * minf(hero.speed * 0.4 + 0.3, 1.4)
+	# Kessel
+	var lvl := clampf(Farm.milk / (Farm.MILK * maxf(Farm.batch(), 2.0)), 0.0, 1.0)
+	_milk.visible = Farm.milk > 0.0
+	_milk.position = pos("kettle", lerpf(1.44, 1.6, lvl))
+	if busy and _step == "stir": _turn = lerp_angle(_turn, smoothstep(0.0, 1.0, pull) * TAU, minf(dt * 14.0, 1.0))
+	elif Farm.has("senn") and Farm.milk >= Farm.MILK: _turn += dt * 5.0
+	_paddle.rotation.y = -_turn
+	# Presse
+	var down := sin(pull * PI) if busy and _step == "push" else (absf(sin(_t * 3.0)) if Farm.has("presse") and Farm.cook_rate() > 0.0 else 0.0)
+	_lever.rotation.z = lerpf(0.6, -0.55, down)
+	var want := 1.55 - 0.5 * (Farm.push + down) / (Farm.PUSHES + 1.0) if Farm.raw >= 1.0 or Farm.has("presse") else 1.7
+	_plate_y = lerpf(_plate_y, want, minf(dt * 10.0, 1.0)) if dt > 0.0 else want
+	_plate.position.y = _plate_y
+	_loaves(_raw, Farm.raw, true)
+	_loaves(_done, Farm.done, false)
+	if not _raw.is_empty() and _raw[0].visible and not Farm.has("presse"):      # der erste liegt unter der Platte
+		_raw[0].position = Vector3(0, 0.67 + (_plate_y - 0.85) * 0.5, 0)
+		_raw[0].scale = Vector3(0.6 * clampf((_plate_y - 0.72) / 0.8, 0.35, 1.2), 0.6, 0.6)
+	# Schweiss
+	_drops.emitting = on and _sweat > 0.55
+	_drops.position = hero.position + Vector3.UP * (1.9 if hero.pose != "milk" else 1.35)
+	# Anzeigen
+	var show: bool = g.state == g.St.WALK and at != "" and (busy or progress(at) > 0.0 and step(at) != "")
+	_ring.visible = show
+	_ring_text.visible = show
+	if show:
+		_ring.position = pos(at, UP[at])
+		_ring_text.position = _ring.position - Vector3.UP * 0.8
+		_ring_text.text = {"milk": "%s / %s Liter" % [Farm.num(snappedf(Farm.pail, 0.1)), Farm.num(snappedf(Farm.pail_max(), 0.1))] if not Farm.has("leitung") else "ab in den Kessel",
+			"stir": "Umdrehung %d / %d" % [Farm.stir, Farm.STIRS], "push": "Pressen %d / %d" % [Farm.push, Farm.PUSHES], "pour": "Schütten ...", "grab": "Hau ruck ...", "drop": "Uff ..."}.get(step(at), "")
+		_ring_mat.set_shader_parameter("prog", progress(at, pull if busy else 0.0))
+		_ring_mat.set_shader_parameter("pull", pull)
+		_ring_mat.set_shader_parameter("beat", BEAT)
+	for id: String in _signs:
+		var l: Label3D = _signs[id]
+		l.text = auto(id)
+		l.visible = l.text != "" and g.state == g.St.WALK and g.walker.position.distance_to(pos(id)) < 15.0
+
+func _loaves(list: Array[MeshInstance3D], n: float, raw: bool) -> void:
+	for i in list.size():
+		list[i].visible = n >= i + 1.0
+		if list[i].visible:
+			list[i].mesh = g.mesh if not raw else _raw_mesh()
+
+var _rm: ArrayMesh
+func _raw_mesh() -> ArrayMesh:
+	if _rm == null: _rm = Meshes.cheese({"col": CREAM, "rind": Color("efe2c0")})
+	return _rm
+
+const RING := "shader_type spatial;
+render_mode unshaded, depth_test_disabled, shadows_disabled, cull_disabled, fog_disabled;
+uniform float prog = 0.0;
+uniform float pull = 0.0;
+uniform float beat = 0.7;
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+}
+float band(float d, float a, float b) { return smoothstep(a - 0.02, a, d) * (1.0 - smoothstep(b, b + 0.02, d)); }
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float d = length(p);
+	float a = fract(atan(p.x, -p.y) / 6.2831853 + 1.0);
+	vec4 c = vec4(0.10, 0.07, 0.05, 0.72 * (1.0 - smoothstep(0.95, 0.98, d)));
+	float o = band(d, 0.70, 0.90);
+	vec3 oc = a < prog ? vec3(1.0, 0.72, 0.10) : vec3(0.30, 0.24, 0.20);
+	c = mix(c, vec4(oc, 1.0), o);
+	float i = 1.0 - smoothstep(0.56, 0.58, d);
+	vec3 ic = a > beat ? vec3(0.10, 0.45, 0.14) : vec3(0.16, 0.13, 0.12);
+	if (a < pull) ic = a > beat ? vec3(0.35, 1.0, 0.40) : vec3(0.95, 0.93, 0.86);
+	c = mix(c, vec4(ic, 1.0), i);
+	ALBEDO = pow(c.rgb, vec3(2.2));
+	ALPHA = c.a;
+}"

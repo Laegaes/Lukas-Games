@@ -3,9 +3,11 @@ extends Node3D
 ## Gelenkfigur mit Bewegung per Code. Blickrichtung -Z, Füße bei y = 0.
 
 var look: Dictionary
-var pose := "idle"          # idle run air push ride fly lie slide dance sleep wave sit
+var pose := "idle"          # idle run air push ride fly lie slide dance sleep wave sit, bei der Arbeit: milk stir lever pour lift
 var speed := 0.0            # m/s, steuert Schrittfrequenz
 var lean := 0.0
+var work := 0.0             # Fortschritt des Handgriffs, 0..1
+var carry := 0              # 1 = Eimer in der rechten Hand, 2 = Laibe auf dem Kopf
 var wobble := 0.0
 var _t := 0.0
 var _phase := 0.0
@@ -144,6 +146,64 @@ func _process(dt: float) -> void:
 			a.head = Vector3(-0.45 + sin(_t * 1.5) * 0.08, 0, 0.2) if pose == "sleep" else Vector3.ZERO
 			y = 0.24
 			mouth = 0.3 + (sin(_t * 1.5) + 1.0) * 0.25
+		"milk":        # auf dem Schemel, Hände ziehen abwechselnd
+			var w := sin(work * TAU)
+			a.legL = Vector3(1.45, 0, -0.35)
+			a.legR = Vector3(1.45, 0, 0.35)
+			a.shinL.x = -1.45
+			a.shinR.x = -1.45
+			a.torso.x = -0.25
+			a.head = Vector3(0.1, sin(_t * 0.7) * 0.15, 0)
+			a.armL = Vector3(1.0 + w * 0.35, 0, 0.12)
+			a.armR = Vector3(1.0 - w * 0.35, 0, -0.12)
+			a.foreL.x = 0.45 - w * 0.3
+			a.foreR.x = 0.45 + w * 0.3
+			y = 0.5
+		"stir":        # rührt mit dem ganzen Körper
+			var w := work * TAU
+			a.torso = Vector3(-0.22 - cos(w) * 0.14, sin(w) * 0.3, sin(w) * 0.12)
+			a.armL = Vector3(1.85 + cos(w) * 0.25, 0, 0.3 + sin(w) * 0.25)
+			a.armR = Vector3(1.85 + cos(w) * 0.25, 0, -0.3 + sin(w) * 0.25)
+			a.legL.z = -0.18
+			a.legR.z = 0.18
+			mouth = 0.3 + absf(sin(w)) * 0.3
+		"lever":       # hängt sich an den Hebel: hoch, dann mit Schwung in die Knie
+			var w := sin(work * PI)
+			a.torso.x = lerpf(0.12, -0.75, w)
+			a.head.x = lerpf(0.25, 0.3, w)
+			a.armL = Vector3(lerpf(2.7, 1.5, w), 0, 0.12)
+			a.armR = Vector3(lerpf(2.7, 1.5, w), 0, -0.12)
+			a.legL = Vector3(0.7 * w, 0, -0.15)
+			a.legR = Vector3(0.7 * w, 0, 0.15)
+			a.shinL.x = -0.9 * w
+			a.shinR.x = -0.9 * w
+			y -= 0.12 * w
+			mouth = 0.4 + w
+		"pour":        # Eimer hochwuchten und kippen
+			var w := smoothstep(0.0, 0.4, work)
+			a.torso.x = 0.12 - 0.3 * work
+			a.armL = Vector3(2.0 * w, 0, 0.15)
+			a.armR = Vector3(2.0 * w, 0, -0.15)
+			mouth = 0.7
+		"lift":        # bücken und hochstemmen
+			var w := sin(work * PI)
+			a.torso.x = -0.9 * w
+			a.armL.x = 1.2 + w * 0.4
+			a.armR.x = 1.2 + w * 0.4
+			mouth = 0.4 + w * 0.6
+	if pose in ["idle", "run", "sleep"]:
+		if carry & 1:
+			a.armR = Vector3(0.05, 0, 0.3)
+			a.foreR.x = 0.05
+			a.torso.z += 0.13
+		if carry & 2:
+			a.armL = Vector3(0, 0, -2.75)
+			a.foreL = Vector3(0, 0, 0.35)
+			if not carry & 1:
+				a.armR = Vector3(0, 0, 2.75)
+				a.foreR = Vector3(0, 0, -0.35)
+			a.head = Vector3.ZERO
+			mouth = 0.6
 	var k2 := minf(dt * 16.0, 1.0)
 	for j: String in a:
 		var n: Node3D = _j[j]

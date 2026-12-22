@@ -1,14 +1,10 @@
 # godot --headless --path . --script res://tests/sim_imperium.gd
-# Wie sim_balance.gd, aber mit den Gebäuden aus Empire und den vorgeschlagenen Farm-Kosten.
+# Spielt vom ersten Melken bis zur Million durch, mit den echten Regeln aus Farm, Empire und Handwork: jeder Handgriff kostet
+# seine Zeit, jeder Weg wird gelaufen (mit vollem Eimer langsamer), Maschinen nehmen Arbeit ab.
 # Prüft Bauplätze, Spielstand und Tempo. Ende mit Fehlercode 1, wenn ein Ziel verfehlt wird.
 extends SceneTree
 
-## Vorgeschlagenes Wachstum für Farm.LIST. Steht es dort schon so, ändert sich hier nichts.
-const GROW := {"kuh": 2.8, "rasse": 6.7, "eimer": 4.0, "robo": 4.2, "kessel": 6.5, "senn": 7.0, "sort": 12.0, "rezept": 4.5,
-	"extra": 6.5, "helper": 7.3, "kitempo": 8.6, "kihirn": 8.0}
 var bad := 0
-var built_in := {}            # Arten, die Farm schon selbst mit Empire.mult verrechnet
-
 func ok(cond: bool, what: String) -> void:
 	if cond: return
 	bad += 1
@@ -18,8 +14,7 @@ func _initialize() -> void:
 	Profile.write = false
 	_plots()
 	_logic()
-	_probe()
-	for presses in [2.5, 5.0]: _play(presses)
+	for p in PLAYERS: _play(p)
 	print("FEHLER: %d" % bad if bad else "Alles in Ordnung")
 	quit(1 if bad else 0)
 
@@ -60,96 +55,126 @@ func _logic() -> void:
 	Empire.read({"lv": {"stall": 1e300}})
 	ok(Empire.level("stall") == Empire.MAX, "zu hohe Stufe nicht begrenzt")
 
-## Verrechnet Farm den Faktor schon selbst? Dann hier nicht doppelt.
-func _probe() -> void:
-	Farm.reset()
-	for id: String in Farm.LIST: Farm.lv[id] = 5
-	var before := _values()
-	for id: String in Empire.LIST: Empire.lv[id] = Empire.MAX
-	var after := _values()
-	for kind: String in before: built_in[kind] = after[kind] > before[kind] * 1.01
-	Empire.reset()
+## name, Zeit pro Handgriff (1 = gedrückt halten, 0.7 = immer perfekt im Takt), Laufen m/s, Reaktion pro Station (s), Lesen beim ersten Mal (s), Käse vor der ersten Fahrt
+const PLAYERS := [
+	{"name": "Gemütlich", "pull": 1.0, "run": 6.5, "react": 1.0, "read": 6.0, "first": 5.0},
+	{"name": "Folgt dem Pfeil", "pull": 0.95, "run": 6.5, "react": 1.0, "read": 5.0, "first": 1.0},
+	{"name": "Flink", "pull": 0.8, "run": 9.0, "react": 0.6, "read": 3.0, "first": 5.0}]
+const MACHINES := ["robo", "leitung", "senn", "presse", "band", "helper"]
+const LOOT := 1.45            # gemessen: der Fahr-Bot holt 56 Käsepreise mit 5 Laiben, 247 mit 40
 
-func _values() -> Dictionary:
-	return {"milk": Farm.squirt(), "cook": Farm.batch(), "price": Farm.price(), "load": Farm.load_max(), "ship": Farm.ship_rate() / Farm.load_max()}
+var t := 0.0
+var at := "ramp"
+var seen := {}
+var pulls := 0
 
-func hand(kind: String) -> float: return 1.0 if built_in[kind] else Empire.mult(kind)
-func batch() -> float: return floorf(Farm.batch() * hand("cook"))
-func load_max() -> float: return floorf(Farm.load_max() * hand("load"))
-func farm_cost(id: String) -> float: return roundf(Farm.LIST[id].cost * pow(GROW.get(id, Farm.LIST[id].grow), Farm.level(id)))
+func spend(dt: float) -> void:
+	t += dt
+	while dt > 0.0:
+		Farm.tick(minf(dt, 1.0))
+		dt -= 1.0
 
-func tick(dt: float) -> void:            # wie Farm.tick, mit Gebäuden
-	Farm.milk += Farm.milk_rate() * hand("milk") * dt
-	var c := minf(Farm.cook_rate() * hand("cook") * dt, Farm.milk / Farm.MILK)
-	Farm.milk -= c * Farm.MILK
-	Farm.stock += c
-	var n := minf(Farm.ship_rate() * hand("load") * hand("ship") * dt, Farm.stock)
-	Farm.stock -= n
-	Farm.sell(n, n * Farm.price() * hand("price") * Farm.ki_share())
+## Ein Handgriff an der Station, an der die Kette hängt, mit Weg dorthin
+func act(p: Dictionary) -> void:
+	var to := Handwork.todo()
+	if to != at:
+		var way := maxf(Handwork.SPOTS[at].distance_to(Handwork.SPOTS[to]) - 3.0, 0.0)      # man muss nur in Reichweite
+		spend(way / (p.run * Handwork.slow()) + p.react + (0.0 if seen.has(to) else p.read))
+		seen[to] = true
+		at = to
+	var st := Handwork.step(to)
+	if st == "": return spend(1.0)
+	spend(Handwork.TIME[st] * p.pull)
+	match st:
+		"milk":
+			pulls += 1
+			Farm.squeeze(pulls % 17 == 0)
+		"pour": Farm.pour()
+		"stir": Farm.cook()
+		"push": Farm.press()
+		"grab": Farm.grab()
+		"drop": Farm.drop()
 
-func _play(presses: float) -> void:
+func _play(p: Dictionary) -> void:
 	Farm.reset()
 	Farm.sold = 0.0
 	Farm.gold = 0
 	Empire.reset()
-	var t := 0.0
+	t = 0.0
+	at = "ramp"
+	seen = {}
+	pulls = 0
 	var eco := Economy.new()
 	var step := 0
 	var out := ""
 	var houses := ""
 	var early := 0
-	var buys := 0
 	var last_buy := 0.0
-	var gap := 0.0
+	var gaps: Array = []
 	var gap_at := 0.0
+	var worst := 0.0
+	var first := {}
+	var rides := 0
+	var log_early := ""
 	while Farm.sold < Farm.GOAL and t < 3600.0 * 30.0:
-		var work := 0.0                       # erst melken und rühren, bis die Ladung voll ist, höchstens 45 s
-		while work < 45.0 and Farm.stock < load_max():
-			work += 1.0
-			for i in int(presses * 2.0):
-				if Farm.milk >= Farm.MILK * batch():
-					Farm.milk -= Farm.MILK * batch()
-					Farm.stock += batch()
-				elif i % 2 == 0: Farm.milk += Farm.squirt() * hand("milk")
-			tick(1.0)
-		var n := minf(load_max(), floorf(Farm.stock))
-		Farm.stock -= n
-		var ride := 600.0 / eco.top_speed() + 9.0
-		for i in int(ride): tick(1.0)
-		Farm.sell(n, (eco.sale(n, 0.7, 1) * 1.6 + 60.0 * eco.smash(3.0, 10, n)) * hand("price"))
-		t += work + ride
-		if t - last_buy > gap:
-			gap = t - last_buy
-			gap_at = t
+		if not first.has("5 Käse") and Farm.sold >= 5.0: first["5 Käse"] = t
+		var from := t                         # arbeiten, bis die Ladung voll ist oder die Geduld zu Ende
+		while Farm.stock < Farm.load_max() and (Farm.stock < 1.0 or Farm.stock < p.first and rides == 0 or rides > 0 and t - from < (90.0 if not Farm.has("band") else 45.0)):
+			act(p)
+			if Farm.stock >= 1.0 and not first.has("Käse"): first["Käse"] = t
+		if at != "ramp": spend(Handwork.SPOTS[at].distance_to(Handwork.SPOTS.ramp) / p.run)
+		at = "ramp"
+		if rides == 0: first["Fahrt"] = t
+		rides += 1
+		var n := Farm.take_load()
+		spend(600.0 / eco.top_speed() + 9.0)
+		Farm.sell(n, eco.sale(n, 0.7, 1) * 1.6 + LOOT * 60.0 * eco.smash(3.0, 10, n))
+		var some := false
 		while true:                           # immer das Billigste, egal ob Upgrade oder Gebäude
 			var best := ""
 			var low := Farm.bank
 			for id: String in Farm.LIST:
-				if not Farm.maxed(id) and farm_cost(id) <= low:
+				if Farm.can_buy(id) and Farm.cost(id) <= low:
 					best = id
-					low = farm_cost(id)
+					low = Farm.cost(id)
 			for id: String in Empire.LIST:
 				if Empire.can_buy(id) and Empire.cost(id) <= low:
 					best = id
 					low = Empire.cost(id)
 			if best == "": break
+			some = true
 			if best in Empire.LIST:
 				if Empire.level(best) == 0:
 					houses += "  %s %d" % [best, roundi(t / 60.0)]
-					if t <= 600.0: early += 1
+					if t <= 900.0: early += 1
 				Empire.buy(best)
 			else:
-				Farm.bank -= low
-				Farm.lv[best] += 1
-			buys += 1
+				Farm.buy(best)
+				if best in MACHINES and Farm.level(best) == 1: first[best] = t
+			gaps.append(t)
+			if t < 1500.0: log_early += " %s@%.1f" % [best, t / 60.0]
+		if some:
+			if t - last_buy > worst and last_buy > 0.0:
+				worst = t - last_buy
+				gap_at = t
 			last_buy = t
 		while step < Farm.STEPS.size() and Farm.sold >= Farm.STEPS[step][1]:
 			out += "  %s %d" % [Economy.fmt(Farm.STEPS[step][1]), roundi(t / 60.0)]
 			step += 1
 	var levels := 0
 	for id: String in Empire.LIST: levels += Empire.level(id)
-	print("%.1f Griffe/s: %.2f h bis zur Million, %d Käufe, davon %d von %d Gebäudestufen, längste Pause %d s (bei Minute %d)" % [presses, t / 3600.0, buys, levels, Empire.LIST.size() * Empire.MAX, int(gap), int(gap_at / 60.0)])
-	print("  Etappen (min):%s\n  Erstes Mal gebaut (min):%s\n  Stufen: %s\n  Farm: %s" % [out, houses, Empire.lv, Farm.lv])
-	ok(t >= 5.0 * 3600.0 and t <= 7.0 * 3600.0, "Spielzeit nicht zwischen 5 und 7 Stunden")
-	ok(early >= 2, "weniger als zwei Gebäude in 10 Minuten")
-	ok(gap <= 240.0, "länger als 4 Minuten ohne Kauf")
+	var ms := first.keys().map(func(k): return "%s %.1f" % [k, first[k] / 60.0])
+	print("%s: %.2f h bis zur Million, %d Fahrten, %d Käufe, davon %d von %d Gebäudestufen, längste Pause %d s (bei Minute %d)" % [p.name, t / 3600.0, rides, gaps.size(), levels, Empire.LIST.size() * Empire.MAX, int(worst), int(gap_at / 60.0)])
+	print("  Zum ersten Mal (min): %s\n  Etappen (min):%s\n  Gebaut (min):%s\n  Stufen: %s\n  Farm: %s\n  Einkauf am Anfang:%s" % [", ".join(ms), out, houses, Empire.lv, Farm.lv, log_early])
+	var per := []                             # Käufe pro 10 Minuten in der ersten Stunde, danach pro Stunde
+	for i in 6: per.append(gaps.filter(func(x): return x >= i * 600.0 and x < i * 600.0 + 600.0).size())
+	for i in range(1, 7): per.append("h%d:%d" % [i + 1, gaps.filter(func(x): return x >= i * 3600.0 and x < i * 3600.0 + 3600.0).size()])
+	print("  Käufe je 10 min, dann je Stunde: %s" % [per])
+	ok(t >= 4.5 * 3600.0 and t <= 7.5 * 3600.0, "Spielzeit weit weg von 5 bis 7 Stunden")
+	ok(first["Käse"] >= 40.0 and first["Käse"] <= 100.0, "erster Käse nach %d s" % first["Käse"])
+	if p.first > 1.0: ok(first["Fahrt"] >= 150.0 and first["Fahrt"] <= 270.0, "fünf Käse nach %d s" % first["Fahrt"])
+	var made := MACHINES.map(func(id): return first.get(id, 1e9))
+	ok(made.min() >= 6.5 * 60.0 and made.min() <= 11.0 * 60.0, "erste Maschine nach %.1f min" % (made.min() / 60.0))
+	ok(made.max() >= 38.0 * 60.0 and made.max() <= 62.0 * 60.0, "alles automatisch nach %.1f min" % (made.max() / 60.0))
+	ok(early >= 1, "kein Gebäude in 15 Minuten")
+	ok(worst <= 250.0, "länger als 4 Minuten ohne Kauf")

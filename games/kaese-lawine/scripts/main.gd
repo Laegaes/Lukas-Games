@@ -20,14 +20,13 @@ var riders := Riders.new()     # die KI-Fahrer
 var guide := Guide.new()
 var _feat_in := 1.0
 var empire := EmpireView.new()
+var hand := Handwork.new()     # Melken, Schleppen, Rühren, Pressen
 var _new_building := ""
 var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
-var _hold := 0.0
 var _bot_t := 0.0
 var _cows: Array[MeshInstance3D] = []
 var _pile_up: Array[MeshInstance3D] = []
-var _kettle_wob := 0.0
 var lead: Cheese
 var cheeses: Array[Cheese] = []
 var mesh: ArrayMesh
@@ -168,6 +167,8 @@ func _ready() -> void:
 	riders.setup(self)
 	add_child(riders)
 	_farm_props()
+	hand.setup(self)
+	add_child(hand)
 	_start_walk()
 	_place_hero(1.0)
 	_camera(1.0)
@@ -299,12 +300,11 @@ func _find_near() -> void:
 	_near = {}
 	_cow = null
 	var all: Array = [
-		{"pos": track.world(1.0, -7.0), "r": 4.2, "text": "Kuh melken   (gedrückt halten)", "go": milk_cow, "rep": true},
-		{"pos": track.world(0.5, 5.0), "r": 3.0, "text": "Käse rühren   (%s von %d Litern)" % [Economy.fmt(Farm.milk), int(Farm.MILK)] if Farm.milk < Farm.MILK else "Käse rühren   (gedrückt halten)", "go": cook, "rep": true},
-		{"pos": track.world(0.0, 0.0), "r": 3.4, "text": "Lieferfahrt mit %s Käse starten!" % Economy.fmt(minf(floorf(Farm.stock), Farm.load_max())) if Farm.stock >= 1.0 else "Käse anschieben", "go": start_round},
 		{"pos": track.world(7.0, -7.5), "r": 3.0, "text": "Kleiderschrank öffnen", "go": open_wardrobe},
 		{"pos": track.world(8.5, 6.0), "r": 3.0, "text": "Käsomat: Skin ziehen (%d Shiny)" % Profile.shinies, "go": open_panel.bind("slot")},
-		{"pos": track.world(7.5, 11.0), "r": 3.0, "text": "Bergkarte: Berg wählen", "go": open_panel.bind("maps")}] + secrets.spots + empire.spots()
+		{"pos": track.world(7.5, 11.0), "r": 3.0, "text": "Bergkarte: Berg wählen", "go": open_panel.bind("maps")}] + hand.spots() + secrets.spots + empire.spots()
+	if Farm.hands <= 0.0:                  # erst ablegen, dann fahren
+		all.append({"pos": track.world(0.0, 0.0), "r": 3.4, "text": "Lieferfahrt mit %s Käse starten!" % Economy.fmt(minf(floorf(Farm.stock), Farm.load_max())) if Farm.stock >= 1.0 else "Käse anschieben", "go": start_round})
 	var best := 1.0
 	for sp in all:
 		var d: float = p.distance_to(sp.pos) / sp.r
@@ -328,7 +328,8 @@ func interact() -> void:
 	if state == St.WALK and not _near.is_empty():
 		_idle = 0.0
 		hud.title(false)
-		(_near.go as Callable).call()
+		if _near.has("rep"): hand.tap(_near.rep)
+		elif hand.rest <= 0.0: (_near.go as Callable).call()
 
 ## Am Bauschild des Imperiums gedrückt
 func build(id: String) -> void:
@@ -362,7 +363,7 @@ func start_round() -> void:
 	if state != St.WALK:
 		return
 	if Farm.stock < 1.0:
-		hud.talk("Käse", "Das ist nur der Ausstellungskäse. Du brauchst eigenen: erst die Kuh melken, dann im Kessel rühren.")
+		hud.talk("Käse", "Das ist nur der Ausstellungskäse. Du brauchst eigenen: melken, rühren, pressen und hierher tragen.")
 		sfx.play("quak")
 		return
 	cargo = Farm.take_load()
@@ -859,12 +860,8 @@ func _physics_process(dt: float) -> void:
 			sfx.play("schritt", -7.0)
 		_find_near()
 		if bot: _bot_farm(dt)
-		_hold -= dt
-		if _near.has("rep") and (Input.is_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_X) or hud.use_held()):
-			_idle = 0.0
-			if _hold <= 0.0:
-				_hold = 0.2
-				(_near.go as Callable).call()
+		hand.work(dt, _near.get("rep", ""), Input.is_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_X) or hud.use_held())
+		if hand.busy: _idle = 0.0
 		_idle += dt
 		if _idle > 25.0 and _idle - dt <= 25.0:
 			sfx.play("schnarch", 2.0)
@@ -962,13 +959,9 @@ func _throw(dt: float) -> void:
 	hero.pose = "fly"
 	_spin -= dt * 9.0
 
-func _bot_farm(dt: float) -> void:        # Testspieler: melkt, rührt, kauft das Billigste, fährt
+func _bot_farm(dt: float) -> void:        # Testspieler: arbeitet die Kette ab, kauft das Billigste, fährt
 	_bot_t += dt
-	_hold -= dt
-	if _hold <= 0.0:
-		_hold = 0.25
-		if Farm.milk >= Farm.MILK * Farm.batch(): Farm.cook()
-		else: Farm.squeeze()
+	hand.bot(dt)
 	while true:
 		var best := ""
 		for id: String in Farm.LIST:
@@ -1007,6 +1000,7 @@ func _process(dt: float) -> void:
 		_trail.position = lead.get_global_transform_interpolated().origin + Vector3(0, -lead.r * 0.6, 0.5)
 	if state != St.WALK: guide.visible = false
 	hud.tick(self, sp)
+	if hand.busy: guide.visible = false      # dort steht dann der Fortschrittsring
 	if state == St.ROLL: Feats.count("tempo", sp * 3.6)
 	_feat_in -= real
 	if _feat_in <= 0.0 and not bot: _check_feats()
@@ -1038,6 +1032,7 @@ func _place_hero(dt: float) -> void:
 			elif not walker.is_on_floor() and walker.velocity.y > -30.0 and absf(walker.velocity.y) > 2.5: hero.pose = "air"
 			elif walker.slide and sp > 1.0: hero.pose = "slide"
 			elif sp > 0.5: hero.pose = "run"
+			elif hand.pose() != "": hero.pose = hand.pose()
 			elif _idle > 25.0: hero.pose = "sleep"
 			else: hero.pose = "dance" if secrets.disco_t > 0.0 else "idle"
 		St.DRESS:
@@ -1479,27 +1474,8 @@ func _farm_props() -> void:
 		add_child(m)
 		_pile_up.append(m)
 
-func milk_cow() -> void:
-	var crit := randf() < 0.06
-	var v := Farm.squeeze(crit)
-	quest("milk", 1)
-	sfx.play("milch", 2.0, 1.4 if crit else 1.0)
-	if randf() < 0.07: sfx.play("moo", -2.0, randf_range(0.9, 1.2))
-	pop(("GOLDSTRAHL! +%s L" if crit else "+%s L") % Farm.num(v), _cows[0].position + Vector3(randf_range(-1, 1), 2.6, 1), Color("ffd83d") if crit else Color.WHITE, 1.0 if crit else 0.6)
-	burst(_cows[0].position + Vector3(0, 0.6, 0.8), Color("ffd83d") if crit else Color.WHITE, 14 if crit else 5)
-	_cows[0].scale = Vector3(1.12, 0.86, 1.12)
-	_cows[0].create_tween().tween_property(_cows[0], "scale", Vector3.ONE, 0.18)
-
-func cook() -> void:
-	var n := Farm.cook()
-	if n < 1.0:
-		hud.talk("Kessel", "Zu wenig Milch! Ein Käse braucht %d Liter. Ab zur Kuh." % int(Farm.MILK))
-		return
-	quest("cook", 1)
-	sfx.play("blubb", 2.0)
-	var p := track.world(0.5, 5.0, 2.4)
-	pop("+%s Käse" % Farm.num(n), p + Vector3(randf_range(-0.6, 0.6), 0.6, 0), Color("ffe26b"), 0.8)
-	burst(p, Color("fff2b8"), 8)
+func milk_cow() -> void: hand.act("cow")
+func cook() -> void: hand.act("kettle")
 
 func _farm_life(dt: float) -> void:
 	Farm.tick(dt)

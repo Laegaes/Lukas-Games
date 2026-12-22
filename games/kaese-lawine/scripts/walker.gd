@@ -6,6 +6,7 @@ var track: Track
 var move := Vector2.ZERO      # Welt-Richtung (x, z)
 var sprint := false
 var slide := false
+var slow := 1.0               # voller Eimer oder Laib auf dem Kopf
 var active := false
 var face := Vector3.FORWARD
 var lifted := 0.0             # > 0: wird gerade vom Ufo angesaugt
@@ -51,7 +52,7 @@ func _physics_process(dt: float) -> void:
 		flat += dir * 9.0 * dt
 		flat -= flat * 0.45 * dt
 	elif not slide:
-		var want := dir * (11.5 if sprint else 6.5)
+		var want := dir * (11.5 if sprint else 6.5) * slow
 		flat = flat.move_toward(want, (55.0 if is_on_floor() else 18.0) * dt)
 	velocity.x = flat.x
 	velocity.z = flat.z

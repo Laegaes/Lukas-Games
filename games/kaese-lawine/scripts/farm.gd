@@ -13,12 +13,12 @@ const LIST := {
 	"kuh": {"tab": "stall", "name": "Noch eine Kuh", "cost": 25.0, "grow": 2.8, "max": 60},
 	"rasse": {"tab": "stall", "name": "Bessere Kühe", "cost": 400.0, "grow": 6.7, "max": 30},
 	"eimer": {"tab": "stall", "name": "Größerer Eimer", "cost": 40.0, "grow": 4.0, "max": 40},
-	"robo": {"tab": "stall", "name": "Melkroboter", "cost": 600.0, "grow": 4.2, "max": 40},
+	"robo": {"tab": "stall", "name": "Melkroboter", "cost": 1000.0, "grow": 4.2, "max": 40},
 	"kessel": {"tab": "kueche", "name": "Größerer Kessel", "cost": 45.0, "grow": 6.5, "max": 40},
-	"senn": {"tab": "kueche", "name": "Mäuse-Senn", "cost": 900.0, "grow": 7.0, "max": 40},
-	"leitung": {"tab": "auto", "name": "Milchleitung", "cost": 150.0, "grow": 1.0, "max": 1},
-	"presse": {"tab": "auto", "name": "Dampfpresse", "cost": 400.0, "grow": 1.0, "max": 1},
-	"band": {"tab": "auto", "name": "Förderband", "cost": 900.0, "grow": 1.0, "max": 1},
+	"senn": {"tab": "kueche", "name": "Mäuse-Senn", "cost": 3800.0, "grow": 6.5, "max": 40},
+	"leitung": {"tab": "auto", "name": "Milchleitung", "cost": 80.0, "grow": 1.0, "max": 1},
+	"presse": {"tab": "auto", "name": "Dampfpresse", "cost": 420.0, "grow": 1.0, "max": 1},
+	"band": {"tab": "auto", "name": "Förderband", "cost": 2200.0, "grow": 1.0, "max": 1},
 	"linien": {"tab": "auto", "name": "Noch eine Fertigungsstraße", "cost": 12000.0, "grow": 6.0, "max": 20},
 	"sort": {"tab": "kueche", "name": "Teurere Käsesorte", "cost": 250.0, "grow": 12.0, "max": 25},
 	"rezept": {"tab": "kueche", "name": "Geheimrezept", "cost": 90.0, "grow": 4.5, "max": 50},
@@ -26,7 +26,7 @@ const LIST := {
 	"size": {"tab": "fahrt", "name": "Dickerer Laib", "cost": 80.0, "grow": 3.4, "max": 10},
 	"speed": {"tab": "fahrt", "name": "Mehr Schwung", "cost": 90.0, "grow": 3.4, "max": 8},
 	"rind": {"tab": "fahrt", "name": "Harte Rinde", "cost": 70.0, "grow": 3.2, "max": 8},
-	"helper": {"tab": "ki", "name": "KI-Fahrer", "cost": 1500.0, "grow": 7.3, "max": 40},
+	"helper": {"tab": "ki", "name": "KI-Fahrer", "cost": 7000.0, "grow": 7.0, "max": 40},
 	"kitempo": {"tab": "ki", "name": "KI-Rennmotor", "cost": 4000.0, "grow": 8.6, "max": 25},
 	"kihirn": {"tab": "ki", "name": "KI-Fahrschule", "cost": 2500.0, "grow": 8.0, "max": 10},
 }
@@ -137,10 +137,12 @@ static func squeeze(crit := false) -> float:
 	if has("leitung"):
 		milk += v
 		return v
-	v = minf(v + can, pail_max() - pail)
-	can = maxf(can - maxf(v - squirt(), 0.0), 0.0)
-	pail += v
-	return v
+	var got := minf(v, pail_max() - pail)
+	var more := minf(can, pail_max() - pail - got)      # der Rest kommt aus der Kanne des Roboters
+	can -= more
+	pail += got + more
+	if pail_max() - pail < 1e-6: pail = pail_max()      # sonst fehlt am Ende ein Rundungstropfen zum ganzen Käse
+	return got + more
 
 ## Eimer in den Kessel leeren
 static func pour() -> float:

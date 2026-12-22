@@ -10,7 +10,7 @@ Es gibt keine Uhr: Gefahren wird, wann du willst, und der Betrieb läuft auch we
 |---|---|---|
 | Alm | WASD oder Pfeile | laufen (Umschalt: rennen, C: Bauchrutscher, Leertaste: springen) |
 | Alm | Maus ziehen, Mausrad | umsehen, Abstand |
-| Alm | E oder Enter | benutzen; an Kuh und Kessel gedrückt halten |
+| Alm | E oder Enter | benutzen; an Kuh, Kessel und Presse gedrückt halten (im grünen Bereich neu drücken geht schneller) |
 | Alm | B, K, F, J | Shop, Kleiderschrank, Freunde, Erfolge |
 | Alm | R | zurück zur Hütte |
 | Fahrt | Leertaste oder Klick | anschieben, wenn der Zeiger im Grünen steht |
@@ -24,17 +24,18 @@ Handy (Querformat): links ziehen = laufen, rechts ziehen = umsehen, auf der Fahr
 Gamepad: Sticks, A springen, X benutzen, B rutschen, rechte Schultertaste rennen.
 
 ## Wo steht was
-Godot 4.8, alles im Code. `farm.gd` und `empire.gd` sind Wirtschaft und Gebäude, `economy.gd` die Fahrt-Zahlen, `cheese.gd` das Rollgefühl, `riders.gd` die KI-Fahrer, `sfx.gd` der Ton, `looks.gd` die Kleidung. `secrets.gd` und `profile.gd` verraten die Geheimnisse (Achtung, Spoiler).
+Godot 4.8, alles im Code. `handwork.gd` ist die Handarbeit auf der Alm, `farm.gd` und `empire.gd` sind Wirtschaft und Gebäude, `economy.gd` die Fahrt-Zahlen, `cheese.gd` das Rollgefühl, `riders.gd` die KI-Fahrer, `sfx.gd` der Ton, `looks.gd` die Kleidung. `secrets.gd` und `profile.gd` verraten die Geheimnisse (Achtung, Spoiler).
 
 ```bash
 godot --headless --path . --import            # einmal vorab
-for t in farm welt neu runner hud ki imperium strecke ton; do godot --headless --fixed-fps 60 --path . --script res://tests/test_$t.gd; done
+for t in farm hand welt neu runner hud ki imperium strecke ton; do godot --headless --fixed-fps 60 --path . --script res://tests/test_$t.gd; done
 python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuft per Doppelklick
 ```
 
 | Test | Prüft |
 |---|---|
 | `test_farm` | Milch, Käse, Preise, Reifen, Spielstand |
+| `test_hand` | die Handarbeits-Kette, jede Maschine einzeln, nichts geht verloren |
 | `test_welt` | Figuren, Schrank, Speichern, Geheimnisse |
 | `test_neu` | Roulette, Käsomat, Aufträge, Berge, Mitspieler |
 | `test_runner` | ein Bot wirtschaftet und fährt mehrere Minuten |
@@ -44,7 +45,7 @@ python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuf
 | `test_strecke` | Strecken-Baukasten, alle Fahrt-Arten |
 | `test_ton` | Geräusche, Musikschichten, Speichern während der Fahrt |
 
-`sim_balance.gd` und `sim_imperium.gd` rechnen das Tempo bis zur Million durch.
+`sim_imperium.gd` spielt drei Spielertypen mit allen Handgriffen und Wegen bis zur Million durch.
 
 ## Ton
 `python3 tools/make_audio.py` (braucht numpy und scipy) erzeugt alles selbst und bringt es auf einheitliche Lautheit, mit `messen` werden nur die Dateien gemessen. Die Musik auf der Alm hat fünf Schichten, die mit `Sfx.size` (0..1, Größe des Imperiums) dazukommen. Neue Musikschleifen brauchen in der `.import`-Datei `edit/loop_mode=2`.
