@@ -5,6 +5,8 @@ extends Node3D
 
 const FINISH := 610.0
 const HALF := 16.0
+const BACK := 175.0            # so weit reicht das Plateau hinter dem Start (s = -BACK)
+const WIDE := 88.0             # halbe Breite des Plateaus
 const SMASH := {"fence": 1.0, "hay": 2.0, "can": 3.0, "cow": 6.0, "tree": 4.0, "rock": 9.0, "coin": 2.0}
 const RAD := {"fence": 1.6, "hay": 1.0, "can": 0.6, "cow": 1.1, "tree": 0.5, "rock": 1.3, "coin": 1.3}
 
@@ -55,6 +57,10 @@ static func cx(s: float) -> float:
 static func dcx(s: float) -> float:
 	return (cx(s + 1.0) - cx(s - 1.0)) * 0.5
 
+## Halbe Breite der ebenen Fläche: oben das weite Plateau, am Start läuft es trichterförmig zur Piste zu
+static func half(s: float) -> float:
+	return HALF + (WIDE - HALF) * (1.0 - smoothstep(-14.0, 6.0, s))
+
 func height(s: float, lat: float) -> float:
 	var c := clampf(s, 0.0, 758.0)
 	var i := int(c)
@@ -65,28 +71,32 @@ func height(s: float, lat: float) -> float:
 			y += 2.6 * smoothstep(-16.0, 0.0, u)
 		elif u > 0.0 and u < 3.0:
 			y += 2.6 * (1.0 - u / 3.0)
-	var d := absf(lat) - HALF
+	var d := absf(lat) - half(s)
 	if d > 0.0:
 		y += 0.055 * d * d if d < 9.0 else 4.455 + 0.99 * (d - 9.0)
 		y += _noise.get_noise_2d(lat, s) * minf(d, 14.0) * 0.5
-	if s < -6.0:
-		y += (-6.0 - s) * 1.1
+	if s < -BACK:
+		y += (-BACK - s) * 1.1
 	return y
 
 func world(s: float, lat: float, up := 0.0) -> Vector3:
 	return Vector3(cx(s) + lat, height(s, lat) + up, -s)
 
 func _terrain() -> void:
+	_ground(0.0, 288, 44)                                   # Piste
+	_ground(-(BACK + 25.0), int((BACK + 25.0) / 2.5), 100)  # Plateau
+
+func _ground(from: float, rows: int, cols: int) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cols := 44
-	var rows := 300
 	for r in rows + 1:
-		var s := -30.0 + r * 2.5
+		var s := from + r * 2.5
 		for c in cols + 1:
 			var lat := (c - cols / 2.0) * 2.3
-			var d := absf(lat)
-			var g := Maps.col("g1") if (r / 3) % 2 == 0 else Maps.col("g2")
+			var d := absf(lat) - half(s) + HALF
+			var g := Maps.col("g1") if posmod(floori(s / 7.5), 2) == 0 else Maps.col("g2")
+			if s < 0.0: g = Maps.col("g1").lerp(Maps.col("g2"), 0.5 + _noise.get_noise_2d(lat, s))
+			if s < -BACK: d += -BACK - s
 			if d > HALF - 1.0:
 				g = Maps.col("side").lerp(Maps.col("rock"), smoothstep(24.0, 38.0, d))
 				g = g.lerp(Maps.col("peak"), smoothstep(40.0, 47.0, d + _noise.get_noise_2d(s * 2.0, lat) * 6.0))
@@ -222,8 +232,8 @@ func _decor(seed_value: int) -> void:
 	mm.mesh = tm
 	mm.instance_count = 420
 	for i in 420:
-		var s := rng.randf_range(-15.0, 700.0)
-		var lat := rng.randf_range(26.0, 46.0) * (1.0 if i % 2 else -1.0)
+		var s := rng.randf_range(8.0, 700.0) if i > 90 else rng.randf_range(-BACK, -16.0)
+		var lat := (rng.randf_range(26.0, 46.0) if s > 0.0 else rng.randf_range(WIDE + 2.0, WIDE + 20.0)) * (1.0 if i % 2 else -1.0)
 		var k := rng.randf_range(0.8, 1.7)
 		for p: Vector2 in CLEAR:       # Platz für Geheimnisse lassen
 			if Vector2(s, lat).distance_to(p) < p_clear: lat = signf(lat) * rng.randf_range(38.0, 46.0)

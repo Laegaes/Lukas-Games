@@ -68,8 +68,8 @@ func _physics_process(dt: float) -> void:
 				position.x = o.pos.x + d.x
 				position.z = o.pos.z + d.y
 	s = -position.z
-	var cs := clampf(s, -27.0, 700.0)
-	var cl := clampf(position.x - Track.cx(s), -40.0, 40.0)
+	var cs := clampf(s, -Track.BACK + 1.0, 700.0)
+	var cl := clampf(position.x - Track.cx(s), -Track.half(s) - 24.0, Track.half(s) + 24.0) if s > -14.0 else clampf(position.x, -Track.WIDE, Track.WIDE)
 	if cs != s or cl != position.x - Track.cx(s):
 		position.z = -cs
 		position.x = Track.cx(cs) + cl
