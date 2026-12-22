@@ -246,7 +246,7 @@ func setup(main: Node3D) -> void:
 	g = main
 	track = g.track
 	for b in track.find_children("*", "StaticBody3D", false, false): b.collision_layer |= 2     # Laibe der KI berühren nur den Boden
-	for i in 4:
+	for i in 2:
 		var l := Label3D.new()
 		l.font_size = 56
 		l.outline_size = 16
@@ -256,7 +256,7 @@ func setup(main: Node3D) -> void:
 		l.outline_modulate = Color(0.13, 0.1, 0.08)
 		l.visible = false
 		add_child(l)
-		if i < 3: _names.append(l)
+		if i < 1: _names.append(l)
 		else: _bubble = l
 	_bubble.font_size = 64
 	_bubble.pixel_size = 0.0085

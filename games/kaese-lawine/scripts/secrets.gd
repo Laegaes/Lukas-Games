@@ -35,8 +35,8 @@ func setup(t: Track, s: Sfx, w: Walker) -> void:
 	_klo()
 	_fountain()
 	_mafia_mice()
-	_sign(-23.0, 1.5, "HIER GEHT ES\nNICHT WEITER")
-	_spot(-23.0, 1.5, 3.2, "Schild lesen", func() -> void:
+	_sign(-170.0, 1.5, "HIER GEHT ES\nNICHT WEITER")
+	_spot(-170.0, 1.5, 3.2, "Schild lesen", func() -> void:
 		say.emit("Schild", "Hinter diesem Berg kommt nichts. Der Entwickler hatte Hunger und ist Käse holen gegangen.")
 		found.emit("schild"))
 	_sign(30.0, -18.5, "ACHTUNG!\nFREILAUFENDER\nKÄSE")
@@ -95,7 +95,9 @@ func _sign(s: float, lat: float, text: String) -> void:
 	l.modulate = Color("3a2412")
 	l.outline_size = 0
 	l.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
-	l.position = track.world(s, lat, 2.2) + Vector3(0, 0, 0.1)
+	var back := s < -100.0        # am hinteren Rand kommt man von vorne
+	l.position = track.world(s, lat, 2.2) + Vector3(0, 0, -0.12 if back else 0.1)
+	l.rotation.y = PI if back else 0.0
 	add_child(l)
 
 func _resi() -> void:

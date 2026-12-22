@@ -90,7 +90,7 @@ func run() -> bool:
 	ok(Profile.has_char(6) and Profile.has("top", "held"), "Figur kaufen bringt ihr Outfit")
 
 	# Geheimnisse
-	await use(-23.0, 1.5)
+	await use(-170.0, 1.5)
 	await use(20.0, 18.0, 4)
 	await use(10.0, 14.0)
 	await use(-1.5, -17.5, 3)
