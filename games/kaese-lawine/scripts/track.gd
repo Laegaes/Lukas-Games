@@ -7,11 +7,22 @@ const FINISH := 610.0
 const HALF := 16.0
 const BACK := 175.0            # so weit reicht das Plateau hinter dem Start (s = -BACK)
 const WIDE := 88.0             # halbe Breite des Plateaus
-const SMASH := {"fence": 1.0, "hay": 2.0, "can": 3.0, "cow": 6.0, "tree": 4.0, "rock": 9.0, "coin": 2.0}
-const RAD := {"fence": 1.6, "hay": 1.0, "can": 0.6, "cow": 1.1, "tree": 0.5, "rock": 1.3, "coin": 1.3}
+const SMASH := {"fence": 1.0, "hay": 2.0, "can": 3.0, "cow": 6.0, "tree": 4.0, "rock": 9.0, "coin": 2.0,
+	"stand": 7.0, "kiste": 2.0, "fahne": 1.5, "kegel": 3.0, "schaf": 4.0, "traktor": 15.0, "zapfen": 5.0, "pinguin": 4.0, "meteor": 9.0, "alien": 4.0, "saeule": 9.0, "ring": 12.0}
+const RAD := {"fence": 1.6, "hay": 1.0, "can": 0.6, "cow": 1.1, "tree": 0.5, "rock": 1.3, "coin": 1.3,
+	"stand": 1.6, "kiste": 0.7, "fahne": 0.4, "kegel": 0.5, "schaf": 0.9, "traktor": 1.7, "zapfen": 0.8, "pinguin": 0.7, "meteor": 1.5, "alien": 0.7, "saeule": 0.9, "ring": 3.0,
+	"boost": 2.4, "eis": 3.6, "matsch": 2.6, "lava": 2.6, "geysir": 1.2, "trampolin": 2.3, "flagge": 3.2, "pfeil_gut": 0.0, "pfeil_boese": 0.0}
+const HARD := {"tree": 1, "rock": 2, "zapfen": 1, "traktor": 2, "meteor": 2, "saeule": 2}      # 1 fällt ab Baum-Größe, 2 ab Fels-Größe
+const ZONE := ["boost", "eis", "matsch", "lava", "geysir", "trampolin", "ring", "flagge", "pfeil_gut", "pfeil_boese"]     # wirkt beim Drüberrollen, siehe zone()
+const FLACH := ["boost", "eis", "matsch", "lava", "trampolin"]     # liegt am Hang an
+const TALL := ["tree", "stand", "traktor", "zapfen", "saeule", "pfeil_gut", "pfeil_boese", "flagge", "geysir"]
+const GEYSIR := 2.4            # Sekunden von Ausbruch zu Ausbruch
+
+signal zoned(c: Cheese, o: Obj)       # ein Laib berührt gerade neu eine Zone
 
 const CLEAR := [Vector2(395, 22), Vector2(385, 26), Vector2(212, -22), Vector2(20, 21), Vector2(-3, -21), Vector2(10, 17), Vector2(-23, 2)]
 const p_clear := 13.0
+const FREI := [Vector2(95, 20), Vector2(262, -20.5), Vector2(505, 21), Vector2(395, 22), Vector2(212, -22), Vector2(20, 21)]     # hier wohnen Geheimnisse: keine Häuser
 
 class Obj:
 	var kind: String
@@ -23,6 +34,15 @@ class Obj:
 	var gold := false
 	var alive := true
 	var vel := Vector3.ZERO
+	var up := 0.0
+	var amp := 0.0         # pendelt so weit zur Seite
+	var speed := 1.0
+	var phase := 0.0
+	var grp := 0           # Kegel einer Gruppe
+	var extra := false     # gehört zur Fahrt-Art, nicht zur Strecke
+	var seen := -9.0       # letzte Berührung (nur Zonen)
+	var hit := false       # Torlauf: getroffen
+	var tween: Tween
 
 static var a1 := 14.0
 static var a2 := 5.0
@@ -31,7 +51,13 @@ var buckets: Array = []       # je 10 m Strecke eine Liste
 var objs: Array[Obj] = []
 var line: Array[Vector2] = [] # sichere Linie (s, lat), an ihr liegen die Münzen
 var flying: Array[Obj] = []
+var parts: Array[String] = []  # Abschnitte dieser Fahrt, von oben nach unten
+var marks: Array = []          # [Abschnitt, Beginn], für Tests und Bilder
+var clock := 0.0               # läuft ab dem Start, bewegt Pendler und Fontänen
 var _kit := {}
+var _pool: Array[MeshInstance3D] = []      # Knoten werden wiederverwendet
+var _deco: Array[MeshInstance3D] = []
+var _seed := 0
 var stations: Array[MeshInstance3D] = []   # stehen auf den Startbahnen, in der Runde unsichtbar
 var _h := PackedFloat32Array()
 var _noise := FastNoiseLite.new()
@@ -132,95 +158,100 @@ func _ground(from: float, rows: int, cols: int) -> void:
 	body.physics_material_override = pm
 	add_child(body)
 
-func _add(meshes: Dictionary, kind: String, s: float, lat: float, yaw := 0.0) -> void:
+func _take(kind: String) -> MeshInstance3D:
+	var n: MeshInstance3D
+	if _pool.is_empty():
+		n = MeshInstance3D.new()
+		n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(n)
+	else:
+		n = _pool.pop_back()
+	n.mesh = _kit[kind]
+	n.material_override = null
+	n.visible = true
+	return n
+
+## Etwas aufstellen. Harte Hindernisse zu nah an der sicheren Linie werden weggelassen (dann null).
+func put(kind: String, s: float, lat: float, yaw := 0.0, up := 0.0) -> Obj:
+	if s < 38.0 or s > FINISH - 4.0 or not is_free(kind, s, lat):
+		return null
 	var o := Obj.new()
 	o.kind = kind
 	o.s = s
-	o.lat = lat
+	o.lat = clampf(lat, -15.0, 15.0)
 	o.yaw = yaw
-	o.pos = world(s, lat, 1.5 if kind == "coin" else 0.0)
-	o.node = MeshInstance3D.new()
-	o.node.mesh = meshes[kind]
-	o.node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(o.node)
+	o.up = up + (1.5 if kind == "coin" else 0.0)
+	o.pos = world(s, o.lat, o.up)
+	o.node = _take(kind)
 	_reset(o)
 	objs.append(o)
 	buckets[int(s / 10.0)].append(o)
+	return o
+
+func sway(o: Obj, amp: float, speed: float, phase: float) -> void:
+	if o == null: return
+	o.amp = amp if HARD.has(o.kind) else minf(amp, 15.0 - absf(o.lat))
+	o.speed = speed
+	o.phase = phase
+
+static func need(kind: String) -> float:       # Mindestabstand zur sicheren Linie
+	if HARD.has(kind): return RAD[kind] + (3.0 if HARD[kind] == 1 else 3.3)
+	return {"lava": 4.4, "matsch": 4.2}.get(kind, 0.0)
+
+func is_free(kind: String, s: float, lat: float) -> bool:
+	var n := need(kind)
+	if n > 0.0:
+		for d in [-2.5, 0.0, 2.5]:
+			if absf(line_at(minf(s + d, line[-1].x)) - lat) < n: return false
+	return true
+
+## Kulisse ohne Berührung
+func deco(kind: String, s: float, lat: float, yaw := 0.0, beside := false) -> void:
+	if beside:
+		for p: Vector2 in FREI:
+			if Vector2(s, lat).distance_to(p) < 9.0: return
+	var n := _take(kind)
+	n.transform = Transform3D(Basis(Vector3.UP, yaw), world(s, lat, -0.6 if beside else 0.0))
+	_deco.append(n)
 
 func _reset(o: Obj) -> void:
 	o.alive = true
+	o.hit = false
+	o.seen = -9.0
+	if o.tween: o.tween.kill()
+	o.tween = null
 	o.node.visible = true
-	o.node.transform = Transform3D(Basis(Vector3.UP, o.yaw), o.pos)
+	o.pos = world(o.s, o.lat, o.up)
+	var b := Basis(Vector3.UP, o.yaw)
+	if o.kind in FLACH:
+		b = Basis(Vector3.RIGHT, -atan((height(o.s - 1.5, o.lat) - height(o.s + 1.5, o.lat)) / 3.0)) * b
+	o.node.transform = Transform3D(b, o.pos + (Vector3.UP * 0.14 if o.kind in FLACH else Vector3.ZERO))
 	if o.gold:
 		o.gold = false
 		o.node.material_override = null
 
 func _layout(seed_value: int) -> void:
-	if _kit.is_empty(): _kit = {"tree": Meshes.tree(), "rock": Meshes.rock(), "fence": Meshes.fence(), "hay": Meshes.hay(),
-		"can": Meshes.can(), "cow": Meshes.cow(), "coin": Meshes.coin(), "gate": Meshes.gate()}
-	var m := _kit
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var gap := 0.0
-	line.append(Vector2(0, 0))
-	var s := 38.0
-	var bag: Array = []
-	while s < FINISH - 16.0:
-		var near_ramp := false
-		for r: float in Maps.m().ramps:
-			if s > r - 18.0 and s < r + 22.0:
-				near_ramp = true
-		if near_ramp:
-			s += 6.0
-			continue
-		if bag.is_empty():
-			bag = ["slalom", "fence", "cows", "slalom", "hay", "gate", "rocks", "cans"]
-			for i in range(bag.size() - 1, 0, -1):
-				var j := rng.randi_range(0, i)
-				var tmp = bag[i]
-				bag[i] = bag[j]
-				bag[j] = tmp
-		var prev := gap
-		gap = clampf(gap + rng.randf_range(5.0, 11.0) * (1.0 if rng.randf() < 0.5 else -1.0), -10.5, 10.5)
-		if absf(gap - prev) < 4.0:
-			gap = -signf(prev) * 5.0
-		var prev_s := line[-1].x
-		line.append(Vector2(s, gap))
-		for i in range(1, 4):    # Münzen zeigen den Weg
-			var t := 0.4 + 0.15 * i
-			_add(m, "coin", lerpf(prev_s, s, t), lerpf(prev, gap, smoothstep(0.0, 1.0, t)))
-		var hard := 4.6 - minf(s / 600.0, 1.0) * 0.9
-		match bag.pop_back():
-			"slalom":
-				var x := -HALF + 1.0
-				while x < HALF:
-					if absf(x - gap) > hard:
-						_add(m, "tree", s + rng.randf_range(-2.0, 2.0), x, rng.randf() * TAU)
-					x += rng.randf_range(3.4, 5.6)
-			"rocks":
-				for i in 5:
-					var x := -14.0 + i * 7.0 + rng.randf_range(-1.5, 1.5)
-					if absf(x - gap) > hard + 0.8:
-						_add(m, "rock", s + rng.randf_range(-4.0, 4.0), x, rng.randf() * TAU)
-			"fence":
-				for i in 10:
-					_add(m, "fence", s, -13.7 + i * 3.05)
-			"cows":
-				for i in 5:
-					_add(m, "cow", s + rng.randf_range(-5.0, 5.0), clampf(gap + rng.randf_range(-7.0, 7.0), -15, 15), rng.randf() * TAU)
-			"hay":
-				for i in 7:
-					_add(m, "hay", s + (i % 2) * 2.4, gap - 6.6 + i * 2.2)
-			"cans":
-				for i in 9:
-					_add(m, "can", s + (i % 3) * 1.6, gap - 2.0 + (i / 3) * 2.0)
-			"gate":
-				_add(m, "gate", s, gap)
-				for d: float in [-6.5, 6.5]:
-					if absf(gap + d) < HALF:
-						_add(m, "tree", s, gap + d)
-		s += rng.randf_range(19.0, 24.0)
-	line.append(Vector2(FINISH + 60.0, 0))
+	if _kit.is_empty(): _kit = Props.kit()
+	_seed = seed_value
+	Strecke.new().build(self, seed_value)
+
+## Zusätze der Fahrt-Art auf die fertige Strecke stellen (ersetzt frühere)
+func dress(ride: String) -> void:
+	for o: Obj in objs.filter(func(x: Obj) -> bool: return x.extra):
+		_free_node(o.node)
+		objs.erase(o)
+		buckets[int(o.s / 10.0)].erase(o)
+	if ride == "torlauf":
+		var rng := RandomNumberGenerator.new()
+		rng.seed = _seed + 7
+		for i in Rides.TORE:
+			var s := 58.0 + i * 54.0
+			var o := put("flagge", s, clampf(line_at(s) + rng.randf_range(-1.5, 1.5), -11.5, 11.5))
+			o.extra = true
+
+func _free_node(n: MeshInstance3D) -> void:
+	n.visible = false
+	_pool.append(n)
 
 func _decor(seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -303,7 +334,7 @@ func line_at(s: float) -> float:
 			var a := line[i - 1]
 			var b := line[i]
 			return lerpf(a.y, b.y, smoothstep(0.0, 1.0, (s - a.x) / maxf(b.x - a.x, 0.01)))
-	return 0.0
+	return line[-1].y
 
 func near(s: float) -> Array:
 	var out: Array = []
@@ -314,18 +345,63 @@ func near(s: float) -> Array:
 
 ## Neue Hindernisse für die nächste Fahrt (gleiche Nummer = gleicher Aufbau)
 func relay(seed_value: int) -> void:
-	for o in objs: o.node.queue_free()
+	for o in objs:
+		if o.tween: o.tween.kill()
+		_free_node(o.node)
+	for n in _deco: _free_node(n)
+	_deco.clear()
 	objs.clear()
 	flying.clear()
 	line.clear()
+	parts.clear()
+	marks.clear()
 	for b in buckets: b.clear()
 	_layout(seed_value)
 
 func revive() -> void:
 	flying.clear()
-	for o in objs:
-		if not o.alive:
-			_reset(o)
+	clock = 0.0
+	for o in objs: _reset(o)
+
+static func breaks(kind: String, size: int) -> bool:      # bricht unter einem Laib dieser Größe
+	return size >= [0, Economy.TREE_LEVEL, Economy.ROCK_LEVEL][HARD.get(kind, 0)]
+
+static func up_now(o: Obj, t: float) -> float:            # Fontäne: 0 = still, 1 = volle Höhe
+	var u := fposmod(t + o.phase, GEYSIR)
+	return smoothstep(0.0, 0.2, u) * (1.0 - smoothstep(0.9, 1.2, u))
+
+## Ein Laib ist über einer Zone
+func zone(c: Cheese, o: Obj, dt: float) -> void:
+	var p := c.global_position
+	if o.kind == "flagge":
+		if c.role == "lead" and c.s >= o.s:
+			o.alive = false
+			o.hit = c.s - o.s < 4.0 and absf(c.lat - o.lat) < RAD.flagge + 0.3
+			zoned.emit(c, o)
+		return
+	if o.kind == "ring":
+		if c.role == "lead" and absf(p.z - o.pos.z) < 1.0 and Vector2(p.x - o.pos.x, p.y - o.pos.y).length() < RAD.ring + c.r * 0.3:
+			c.smashed.emit(c, o)
+		return
+	if o.kind.begins_with("pfeil") or not c.grounded:
+		return
+	if Vector2(p.x - o.pos.x, p.z - o.pos.z).length() > RAD[o.kind] + c.r * 0.35:
+		return
+	match o.kind:
+		"boost":
+			if -c.linear_velocity.z < c.top * 1.5: c.linear_velocity.z -= 42.0 * dt
+		"eis": c.slip = 0.25
+		"matsch": c.linear_velocity.z *= 1.0 - 1.6 * dt
+		"lava":
+			c.linear_velocity.z *= 1.0 - 0.8 * dt
+			c.hp = maxf(c.hp - 0.3 * minf(c.dmg, 1.0) * dt, minf(c.hp, 0.1))
+		"geysir":
+			if up_now(o, clock) < 0.5: return
+			c.linear_velocity.y = 15.0
+		"trampolin": c.linear_velocity.y = 9.5
+	if clock - o.seen > 0.6 and c.role == "lead":
+		zoned.emit(c, o)
+	if c.role == "lead": o.seen = clock
 
 func gild(from: float) -> void:                 # eine Kuh wird golden
 	var c := objs.filter(func(o: Obj) -> bool: return o.kind == "cow" and o.s > from)
@@ -345,7 +421,8 @@ func fell(o: Obj, dir: Vector3) -> void:      # Baum kippt in Rollrichtung um
 	var tilt := func(a: float) -> void:
 		if not o.alive:
 			o.node.transform.basis = Basis(axis, a) * from
-	o.node.create_tween().tween_method(tilt, 0.0, 1.5, 0.45).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	o.tween = o.node.create_tween()
+	o.tween.tween_method(tilt, 0.0, 1.5, 0.45).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 
 func launch(o: Obj, v: Vector3) -> void:      # Kuh fliegt
 	o.alive = false
@@ -355,16 +432,31 @@ func launch(o: Obj, v: Vector3) -> void:      # Kuh fliegt
 ## Bäume direkt vor der Kamera ausblenden, damit sie nie die Sicht verdecken
 func clear_view(cam: Vector3) -> void:
 	for o: Obj in near(-cam.z):
-		if o.kind == "tree":
+		if o.alive and o.kind in TALL or o.kind == "tree":
 			o.node.visible = Vector2(o.pos.x - cam.x, o.pos.z - cam.z).length() > 4.5
 	for o in flying:
 		o.node.visible = o.node.position.distance_squared_to(cam) > 110.0
 
+func _swing(o: Obj) -> void:                  # Traktor, Schafe, Pinguine, Aliens pendeln quer zur Piste
+	var a := clock * o.speed + o.phase
+	var hop := 0.0 if o.kind == "traktor" else absf(sin(clock * 9.0 + o.phase * 5.0)) * 0.35
+	o.pos = world(o.s, o.lat + sin(a) * o.amp, o.up)
+	var face := PI / 2 if cos(a) > 0.0 else -PI / 2
+	var yaw := lerp_angle(o.node.rotation.y, face, 0.15)
+	o.node.transform = Transform3D(Basis(Vector3.UP, yaw), o.pos + Vector3.UP * hop)
+
 func _process(dt: float) -> void:
+	clock += dt
 	var t := Time.get_ticks_msec() * 0.003
 	for o in objs:
-		if o.alive and o.kind == "coin":
+		if not o.alive:
+			continue
+		if o.kind == "coin":
 			o.node.rotation.y = t + o.s
+		elif o.kind == "geysir":
+			o.node.scale = Vector3(1.0, maxf(up_now(o, clock), 0.02), 1.0)
+		elif o.amp > 0.0:
+			_swing(o)
 	for o in flying:
 		o.vel.y -= Maps.m().grav * dt
 		o.node.position += o.vel * dt
