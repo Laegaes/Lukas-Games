@@ -190,11 +190,10 @@ func act(where: String) -> float:
 			g.quest("milk", 1)
 			g.sfx.play("milch", 2.0, 1.4 if crit else 1.0)
 			if randf() < 0.05: g.sfx.play("moo", -2.0, randf_range(0.9, 1.2))
-			var cow: Node3D = g._cows[0]
+			var cow: Kuh = g._cows[0]
 			g.pop(("GOLDSTRAHL! +%s L" if crit else "+%s L") % Farm.num(n), cow.position + Vector3(randf_range(-1, 1), 2.6, 1), Color("ffd83d") if crit else Color.WHITE, 1.0 if crit else 0.6)
 			g.burst(_pail.position + Vector3.UP * 0.5, Color("ffd83d") if crit else Color.WHITE, 14 if crit else 5)
-			cow.scale = Vector3(1.12, 0.86, 1.12)
-			cow.create_tween().tween_property(cow, "scale", Vector3.ONE, 0.18)
+			cow.gemolken(crit)
 			if full < Farm.pail and step("cow") == "":
 				g.pop("EIMER VOLL!", cow.position + Vector3.UP * 3.4, Color("9fe8ff"), 1.0)
 				g.sfx.play("gate", -4.0)

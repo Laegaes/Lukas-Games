@@ -142,7 +142,7 @@ func _klo() -> void:
 
 func _fountain() -> void:
 	_mesh(Models.mesh("brunnen"), 10.0, 16.5)
-	_duck = _mesh(Models.mesh("ente"), 10.0, 16.5, 0.6, 0.62)
+	_duck = _mesh(Tiere.netz("ente", ["ente"], Meshes.mat()), 10.0, 16.5, 0.0, 0.8)
 	_duck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_spot(10.0, 16.5, 3.4, "Ente drücken", func() -> void:
 		sfx.play("quak", 3.0, randf_range(0.8, 1.3))
@@ -154,7 +154,7 @@ func _fountain() -> void:
 func _mafia_mice() -> void:
 	for i in 3:
 		var m := _mesh(Looks.mouse(true), -2.5 - (i % 2) * 1.2, -20.5 + i * 1.3, PI + (i - 1) * 0.4)
-		m.scale = Vector3.ONE * (1.5 if i == 1 else 1.1)
+		m.scale = Vector3.ONE * (1.5 if i == 1 else 1.1) * Looks.MAUS
 	_mesh(Models.mesh("stumpf"), -1.0, -19.2)
 	_spot(-2.0, -19.2, 3.8, "Mit den Mäusen reden", func() -> void:
 		sfx.play("fieps", 0.0, 0.7)

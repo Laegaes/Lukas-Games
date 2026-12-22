@@ -113,26 +113,7 @@ static func hay() -> ArrayMesh:                  # Heuballen, Schneemann, Fondue
 
 static func can() -> ArrayMesh: return Models.mesh("kanne")
 
-static func cow() -> ArrayMesh:
-	var w := Color("fbfaf5")
-	var b := Color("3a2f2c")
-	var p := Color("f2a7a0")
-	return merge((astro_helmet() if Maps.cur == 3 else []) + [
-		[box(1.2, 1.1, 2.1), at(0, 1.35, 0), w],
-		[box(1.24, 0.6, 0.7), at(0, 1.6, 0.4), b],
-		[box(1.24, 0.5, 0.5), at(0, 1.2, -0.6), b],
-		[box(0.75, 0.75, 0.8), at(0, 1.95, 1.35), w],
-		[box(0.8, 0.35, 0.3), at(0, 1.75, 1.75), p],
-		[box(1.3, 0.2, 0.2), at(0, 2.25, 1.2), b],
-		[box(0.5, 0.25, 0.5), at(0, 0.75, -0.6), p],
-		[box(0.28, 0.9, 0.28), at(-0.4, 0.4, 0.8), w],
-		[box(0.28, 0.9, 0.28), at(0.4, 0.4, 0.8), w],
-		[box(0.28, 0.9, 0.28), at(-0.4, 0.4, -0.8), w],
-		[box(0.28, 0.9, 0.28), at(0.4, 0.4, -0.8), w],
-	])
-
-static func astro_helmet() -> Array:
-	return [[torus(0.62, 0.78), xf(Vector3(0, 1.95, 1.0), Vector3(90, 0, 0)), Color("f4f7fb")], [box(0.9, 0.8, 0.5), at(0, 2.2, -0.6), Color("d8dee8")], [ball(0.12, 6), at(0.3, 2.75, -0.6), Color(1.0, 0.2, 0.2, 0.5)]]
+static func cow() -> ArrayMesh: return Tiere.kuh_herde()       # sparsame Kuh, auf dem Mond mit Helm; auf dem Hof steht scripts/kuh.gd
 
 static func coin() -> ArrayMesh: return Teile.raw("strecke", "coin")
 
@@ -144,9 +125,7 @@ static func stall_barn() -> ArrayMesh: return snowy("stall", 2.5)          # off
 
 static func kettle() -> ArrayMesh: return Models.mesh("kessel")     # Käsekessel, Kelle und Flammen bewegt Handwork
 
-static func robot() -> ArrayMesh:               # KI-Fahrer
-	return merge([[box(0.75, 0.7, 0.5), at(0, 0.75, 0), Color("aab4c4")], [box(0.6, 0.45, 0.45), at(0, 1.4, 0), Color("d8dee8")], [box(0.44, 0.16, 0.05), at(0, 1.42, -0.24), Color(0.2, 0.9, 1.0, 0.6)], [cyl(0.03, 0.03, 0.4, 5), at(0, 1.8, 0), Color("6a7484")], [ball(0.09, 6), at(0, 2.02, 0), Color(1.0, 0.25, 0.25, 0.6)],
-		[box(0.16, 0.5, 0.2), at(-0.22, 0.2, 0), Color("6a7484")], [box(0.16, 0.5, 0.2), at(0.22, 0.2, 0), Color("6a7484")], [box(0.6, 0.14, 0.16), at(-0.62, 0.95, 0), Color("6a7484")], [box(0.6, 0.14, 0.16), at(0.62, 0.95, 0), Color("6a7484")], [box(0.3, 0.3, 0.04), at(0, 0.78, -0.27), Color("ffd25a")]])
+static func robot() -> ArrayMesh: return Tiere.robo_netz(Color("5aa0e0"), "vorsichtig", "antenne")
 
 static func kaesomat() -> ArrayMesh: return Models.mesh("kaesomat")         # Skin-Automat
 

@@ -276,12 +276,6 @@ def brunnen():
     out += [brett((1.5, 0, 2.16), (.6, .6, .1), ROT, (0, -6, 0), .04), ico((1.5, 0, 2.3), .1, KAESE, 1), geranien((-1.6, 0, .92), .7, -90, n=3, tief=.26)]
     fertig("brunnen", out, dist=.5)
 
-def ente():
-    g = "ffd84a"; out = [blob([ball((0, .05, .14), (.25, .33, .19), None), ball((0, .32, .26), (.1, .13, .09), None), ball((0, -.14, .44), (.19, .19, .18), None)], g, .04, 4, 420), ico((0, -.35, .4), (.1, .1, .035), "ff8a2e", 1), ico((0, -.33, .365), (.08, .08, .03), "f0701e", 1)]
-    for s in (-1, 1): out += [ico((s * .09, -.28, .5), .05, "ffffff", 1), ico((s * .09, -.32, .5), .028, "2c1c20", 1), ico((s * .22, .1, .2), (.05, .17, .09), "ffc62e", 1, (12, 0, 0))]
-    out += [platte([(-.12, .05), (0, 0), (.12, .05), (.12, -.05), (0, 0), (-.12, -.05)], .04, "d8483a", (0, -.27, .3), fase=.004)]
-    fertig("ente", out, dist=.25, shade=.3)
-
 def klo():
     out = [brett((0, .05, 1.4), (1.7, 1.6, 2.7), "6a4a38", fase=0)]        # Öffnung nach -Y; im Spiel gedreht
     for s in (-1, 1): out += [brett((s * .97, -.62 + i * .4, 1.42), (.12, .38, 2.85), bunt(HOLZ, .15), (R.uniform(-1.5, 1.5), 0, 0), .04) for i in range(5)]
@@ -381,4 +375,4 @@ def tafel():
     fertig("tafel", out, dist=.4)
 
 if __name__ == "__main__":
-    alle({f.__name__: f for f in (huette, stall, kessel, flammen, loeffel, milch, presse, kaesetisch, pressplatte, hebel, eimer, schemel, strahl, guss, rampe, palette, trittstein, leine, garten, bienen, brunnen, ente, klo, klotuer, schild, bauschild, paket, stumpf, ufo, schrank, kaesomat, tafel)})
+    alle({f.__name__: f for f in (huette, stall, kessel, flammen, loeffel, milch, presse, kaesetisch, pressplatte, hebel, eimer, schemel, strahl, guss, rampe, palette, trittstein, leine, garten, bienen, brunnen, klo, klotuer, schild, bauschild, paket, stumpf, ufo, schrank, kaesomat, tafel)})
