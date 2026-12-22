@@ -84,6 +84,7 @@ func trim(id: String) -> void:
 	_trim = MeshInstance3D.new()
 	_trim.mesh = Teile.raw("gefaehrte", id)
 	_trim.material_override = Meshes.inked()
+	_trim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_trim.top_level = true
 	_trim.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	_trim.name = id

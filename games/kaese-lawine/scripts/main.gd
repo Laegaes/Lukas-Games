@@ -584,6 +584,8 @@ func _on_smash(c: Cheese, o: Track.Obj) -> void:
 			var art: String = info[3]
 			var col := Color(info[0])
 			if o.kind == "hay" and Maps.cur > 0: art = ["", "flocke", "tropfen", "stein"][Maps.cur]; col = Color(["", "ffffff", "ffcc40", "cfd6de"][Maps.cur])
+			if o.kind == "pinguin": col = Color("7886a6")
+			elif o.kind == "can": col = Color("fffdf4") * 1.25      # Milch
 			burst(pos, col, 14, art)
 			if Track.HARD.has(o.kind) and visible_hit: burst(pos, Color("ffd23a"), 10, "funke")
 			if visible_hit:

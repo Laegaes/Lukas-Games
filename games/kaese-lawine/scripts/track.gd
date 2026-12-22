@@ -170,6 +170,8 @@ func _take(kind: String) -> MeshInstance3D:
 	n.mesh = _kit[kind]
 	n.material_override = null
 	n.visible = true
+	# Flache Zonen liegen auf dem Boden: kein Schattenwurf nötig
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind in ["boost", "matsch", "lava", "eis"] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	return n
 
 ## Etwas aufstellen. Harte Hindernisse zu nah an der sicheren Linie werden weggelassen (dann null).
