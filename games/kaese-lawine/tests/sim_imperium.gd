@@ -92,6 +92,7 @@ func act(p: Dictionary) -> void:
 			pulls += 1
 			Farm.squeeze(pulls % 17 == 0)
 		"pour": Farm.pour()
+		"fill": Farm.fill()
 		"stir": Farm.cook()
 		"push": Farm.press()
 		"grab": Farm.grab()

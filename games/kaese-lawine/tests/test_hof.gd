@@ -182,6 +182,15 @@ func run() -> bool:
 	await ways()
 	return true
 
+## Passt jedes Sparziel aufs Brett?
+func fits() -> bool:
+	return Farm.LIST.keys().all(func(id: String) -> bool:
+		for l: Label3D in [g.hof._sign_text, g.hof._sign_sum]:
+			l.text = Farm.LIST[id].name.to_upper() if l == g.hof._sign_text else Farm.why(id)
+			Hof._fit(l, 0.0056)
+			if Hof._wide(l) * l.pixel_size > 2.5: return false
+		return true)
+
 func goal() -> String: return Farm.LIST[Calc.next()].name.to_upper()
 
 ## Schild steht frei und nicht vor der Theke
@@ -233,3 +242,4 @@ func ways() -> void:
 	await wait(3)
 	ok(clear(Hof.board()) and Hof.board().origin.distance_to(first.origin) > 1.0 and g.hof._sign.position.distance_to(Hof.board().origin) < 0.5, "Schildplatz verbaut: es rückt weiter")
 	ok(g.hof._sign.visible and g.hof._sign_text.text.contains(goal()), g.hof._sign_text.text.replace("\n", " ") + " " + g.hof._sign_sum.text)
+	ok(fits(), "alle Namen passen aufs Schild")

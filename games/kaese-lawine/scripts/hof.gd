@@ -375,6 +375,15 @@ func _board_tick() -> void:
 	_sign_text.text = ("JETZT KAUFEN:\n" if k >= 1.0 and why == "" else "SPARZIEL:\n") + Farm.LIST[id].name.to_upper()
 	_sign_sum.text = why if why != "" else "%s / %s Taler" % [Economy.fmt(Farm.bank), Economy.fmt(Farm.cost(id))]
 	_fill.scale.x = maxf(2.62 * k, 0.01)
+	_fit(_sign_text, 0.0056)
+	_fit(_sign_sum, 0.0038)
+
+## Lange Namen kleiner schreiben, damit nichts übers Brett ragt
+static func _fit(l: Label3D, px: float) -> void: l.pixel_size = minf(px, 2.45 / maxf(_wide(l), 1.0))
+
+static func _wide(l: Label3D) -> float:
+	var t := ThemeDB.get_project_theme()
+	return (t.default_font if t and t.default_font else ThemeDB.fallback_font).get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x
 
 # --- Wiederkommen -----------------------------------------------------------
 

@@ -76,6 +76,7 @@ func round_trip() -> void:
 		match Handwork.step(where):
 			"milk": Farm.squeeze()
 			"pour": Farm.pour()
+			"fill": Farm.fill()
 			"stir": Farm.cook()
 			"push": Farm.press()
 			"grab": Farm.grab()
