@@ -7,6 +7,8 @@ static var id := -1           # -1 = allein, 0 = Gastgeber
 static var code := ""
 static var fake: Array = []   # Test: gesendete Nachrichten statt Netz
 static var testing := false
+static var _tab: Callable
+static var _tab_js: JavaScriptObject          # muss am Leben bleiben, sonst ruft der Browser ins Leere
 
 static func available() -> bool:
 	return OS.has_feature("web")
@@ -16,6 +18,32 @@ static func on() -> bool:
 
 static func _js(call: String) -> Variant:
 	return JavaScriptBridge.eval("window.KLNet ? KLNet.%s : ''" % call, true) if available() else ""
+
+## Meldet, wenn der Browser-Tab versteckt (true) oder wieder gezeigt wird (false).
+static func watch_tab(f: Callable) -> void:
+	_tab = f
+	if not available() or _tab_js != null: return
+	_tab_js = JavaScriptBridge.create_callback(func(_a: Array) -> void:
+		if _tab.is_valid(): _tab.call(bool(JavaScriptBridge.eval("document.hidden", true))))     # kommt als 1 oder 0 an
+	JavaScriptBridge.get_interface("document").addEventListener("visibilitychange", _tab_js)
+
+## Zweite Kopie des Spielstands. user:// landet erst ein Bild später im Browser; beim Schließen gibt es kein nächstes Bild mehr.
+static func keep(text: String) -> void:
+	if available(): JavaScriptBridge.eval("try { localStorage.setItem('kaese-lawine', %s) } catch (e) {}" % JSON.stringify(text), true)
+
+## Vor dem Laden: Ist die zweite Kopie neuer als die Datei, gilt sie.
+static func restore(path: String) -> void:
+	if not available(): return
+	var raw = JavaScriptBridge.eval("(() => { try { return localStorage.getItem('kaese-lawine') || '' } catch (e) { return '' } })()", true)
+	if not raw is String or stamp(raw) <= stamp(FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""): return
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f: f.store_string(raw)
+
+static func stamp(text: String) -> float:
+	var d = JSON.parse_string(text) if text != "" else null
+	if not d is Dictionary or not d.get("farm") is Dictionary: return -1.0
+	var v = d.farm.get("stamp")
+	return float(v) if v is float or v is int else 0.0
 
 static func host() -> void:
 	code = ""

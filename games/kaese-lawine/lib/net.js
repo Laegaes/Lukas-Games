@@ -1,24 +1,36 @@
 // Dünne Brücke zwischen Godot und PeerJS. Der Gastgeber verteilt alle Nachrichten weiter.
 window.KLNet = (() => {
   const PRE = 'kaeselawine-v1-', MAX = 6;
-  let peer = null, conns = new Map(), host = false, next = 1, inbox = [], gen = 0;
+  let peer = null, conns = new Map(), host = false, inbox = [], gen = 0;
   const opt = () => window.KL_PEER || {};
-  const push = (e) => { if (inbox.length < 2000) inbox.push(e); };
-  const close = () => { gen++; if (peer) peer.destroy(); peer = null; conns.clear(); host = false; next = 1; inbox = []; };
-  const fail = (e) => {
+  // Von jedem Freund zählt nur die neueste Lage. So läuft ein Tab im Hintergrund nie voll und verpasst weder Ankunft noch Abgang.
+  const push = (e) => {
+    if (e.ev === 'msg') {
+      const t = e.d && e.d.t;
+      if (t === 'p') { const i = inbox.findIndex((o) => o.ev === 'msg' && o.id === e.id && o.d && o.d.t === 'p'); if (i >= 0) inbox.splice(i, 1); }
+      else if (inbox.length > 300 && !['l', 'w', 'map'].includes(t)) return;
+    }
+    if (inbox.length < 2000) inbox.push(e);
+  };
+  const free = () => { let i = 1; while (conns.has(i)) i++; return i; };   // kleinste freie Nummer = eigene Startbahn
+  const close = () => { gen++; if (peer) peer.destroy(); peer = null; conns.clear(); host = false; inbox = []; };
+  const fail = (e, on) => {
     const t = e && e.type;
+    if (on && t !== 'unavailable-id') return;       // Gruppe steht schon: Der Vermittler wird nur noch für neue Freunde gebraucht
     push({ ev: 'error', d: t === 'peer-unavailable' ? 'Unter dem Code ist niemand da.' : t === 'unavailable-id' ? 'Code schon vergeben, bitte nochmal.' : 'Keine Verbindung (' + (t || 'Netz') + ').' });
   };
   const out = (c, m) => { if (c.open) c.send(m); };
   return {
     host(code) {
-      close(); const g = gen; host = true; peer = new Peer(PRE + code, opt());
-      peer.on('open', () => push({ ev: 'ready', id: 0 }));
-      peer.on('error', (e) => { if (g === gen) fail(e); });
+      close(); const g = gen; host = true; peer = new Peer(PRE + code, opt()); let ok = false;
+      peer.on('open', () => { if (g === gen && !ok) { ok = true; push({ ev: 'ready', id: 0 }); } });
+      peer.on('error', (e) => { if (g === gen) fail(e, ok); });
+      const again = () => { if (g === gen && peer && peer.disconnected && !peer.destroyed) peer.reconnect(); };
+      peer.on('disconnected', () => { if (g === gen && ok) setTimeout(again, 3000); });
       peer.on('connection', (c) => {
         c.on('open', () => {
           if (conns.size >= MAX - 1) { c.send(JSON.stringify({ sys: 'full' })); setTimeout(() => c.close(), 500); return; }
-          const id = next++; conns.set(id, c);
+          const id = free(); conns.set(id, c);
           c.send(JSON.stringify({ sys: 'welcome', id }));
           push({ ev: 'join', id });
           c.on('data', (m) => {
@@ -28,7 +40,7 @@ window.KLNet = (() => {
             const w = JSON.stringify({ from: id, d });
             conns.forEach((o, k) => { if (k !== id) out(o, w); });
           });
-          const bye = () => { if (!conns.delete(id)) return; push({ ev: 'leave', id }); const w = JSON.stringify({ sys: 'leave', id }); conns.forEach((o) => out(o, w)); };
+          const bye = () => { if (conns.get(id) !== c) return; conns.delete(id); push({ ev: 'leave', id }); const w = JSON.stringify({ sys: 'leave', id }); conns.forEach((o) => out(o, w)); };
           c.on('close', bye); c.on('error', bye);
           c.peerConnection && c.peerConnection.addEventListener('connectionstatechange', () => { if (['failed', 'closed'].includes(c.peerConnection.connectionState)) bye(); });
         });
@@ -37,7 +49,7 @@ window.KLNet = (() => {
     },
     join(code) {
       close(); const g = gen; peer = new Peer(opt()); let ok = false;
-      peer.on('error', (e) => { if (g === gen) fail(e); });
+      peer.on('error', (e) => { if (g === gen) fail(e, ok); });
       peer.on('open', () => {
         const c = peer.connect(PRE + code, { reliable: true });
         setTimeout(() => { if (g === gen && !ok) push({ ev: 'error', d: 'Der Gastgeber antwortet nicht.' }); }, 15000);

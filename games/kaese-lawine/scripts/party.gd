@@ -17,8 +17,8 @@ var near := false
 var _n := {}                          # Nummer -> Knoten und Zielwerte
 var _wait := 0.0
 
-static func num(v, fallback := 0.0) -> float:       # Netzdaten nie blind vertrauen
-	return clampf(float(v), -1e7, 1e7) if (v is float or v is int) and is_finite(float(v)) else fallback
+static func num(v, fallback := 0.0, top := 1e7) -> float:       # Netzdaten nie blind vertrauen
+	return clampf(float(v), -top, top) if (v is float or v is int) and is_finite(float(v)) else fallback
 
 static func vec(v, fallback := Vector3.ZERO) -> Vector3:
 	return Vector3(num(v[0]), num(v[1]), num(v[2])) if v is Array and v.size() == 3 else fallback
@@ -44,7 +44,7 @@ func event(e: Dictionary) -> void:
 		"join":
 			hello()
 			for k in mates: Net.send({"t": "l", "who": k, "name": mates[k].name, "look": mates[k].look, "skin": mates[k].skin})
-			Net.send({"t": "w", "map": Maps.cur, "run": false})
+			Net.send({"t": "w", "map": Maps.cur})
 		"leave":
 			if id == 0 and Net.id != 0:
 				told.emit("Der Gastgeber ist weg. Du spielst allein weiter.")
@@ -102,7 +102,7 @@ func _state(id: int, d: Dictionary) -> void:
 	n.r = clampf(num(d.get("r")), 0.0, 5.0)
 	n.cheese.visible = n.r > 0.0
 	n.cheese.material_override = Skins.material(mates[id].skin, d.get("g", false) == true)
-	mates[id].score = maxf(num(d.get("c")), 0.0)
+	mates[id].score = maxf(num(d.get("c"), 0.0, 1e15), 0.0)
 
 func _make(id: int) -> void:
 	var f := Figure.new()
@@ -143,6 +143,8 @@ func _process(dt: float) -> void:
 		f.position = want if f.position.distance_to(want) > 30.0 else f.position.lerp(want, minf(dt * 14.0, 1.0))
 		f.rotation.y = lerp_angle(f.rotation.y, n.yaw, minf(dt * 10.0, 1.0))
 		f.visible = n.age < 4.0
+		mates[id].away = not f.visible        # Tab im Hintergrund
+		if not f.visible: n.cheese.visible = false
 		n.label.position = f.position + Vector3.UP * 2.7
 		n.label.visible = f.visible
 		if n.cheese.visible:

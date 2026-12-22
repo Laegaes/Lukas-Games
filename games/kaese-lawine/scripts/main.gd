@@ -1,5 +1,5 @@
 extends Node3D
-## Ablauf: frei herumlaufen -> anschieben -> auf dem Käse reiten -> verkaufen -> aufrüsten, 5 Minuten lang.
+## Ablauf: frei herumlaufen -> anschieben -> auf dem Käse reiten -> verkaufen -> aufrüsten. Es gibt keine Uhr: Jeder fährt, wann er will.
 
 enum St { READY, ROLL, RESULT, END, WALK, DRESS, CASINO, MENU }
 const KONAMI := [KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_LEFT, KEY_RIGHT, KEY_B, KEY_A]
@@ -84,9 +84,13 @@ var _env: Environment
 var _lamp: OmniLight3D
 var _save_in := 15.0
 var _shove_cd := 0.0
+var _map_next := -1           # Berg des Gastgebers, wartet bis zum Ende der Fahrt
+var _seen := 0                # letztes Bild in ms, erkennt einen schlafenden Tab
+var _stride := 0.0
 
 func _ready() -> void:
 	Profile.write = Profile.write and not bot
+	if Profile.write and not Profile.loaded: Net.restore(Profile.PATH)
 	Profile.load_file()
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(Profile.volume, 0.0001)))
 	week = int((Time.get_unix_time_from_system() / 86400.0 + 3.0) / 7.0)   # Montag = neuer Berg
@@ -104,6 +108,7 @@ func _ready() -> void:
 	walker.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_ON
 	walker.jumped.connect(func() -> void: sfx.play("whoosh", -6.0, 1.3))
 	add_child(walker)
+	Net.watch_tab(_on_tab)
 	secrets.setup(track, sfx, walker)
 	secrets.say.connect(func(who: String, text: String) -> void: hud.talk(who, text))
 	secrets.found.connect(find_secret)
@@ -249,6 +254,11 @@ func _start_walk() -> void:
 	if Profile.rounds > 0: sfx.play("jodel", -4.0)
 
 func _to_alm() -> void:
+	if _map_next >= 0:
+		var i := _map_next
+		_map_next = -1
+		change_map(i, false)
+		return
 	for c in cheeses.duplicate():
 		if c.role != "helper": _remove(c)
 	_thrown = false
@@ -796,6 +806,10 @@ func _physics_process(dt: float) -> void:
 	_t += dt
 	if state == St.WALK:
 		_walk_input()
+		_stride += Vector2(walker.velocity.x, walker.velocity.z).length() * dt if walker.is_on_floor() and not walker.slide else 0.0
+		if _stride > 1.9:
+			_stride = 0.0
+			sfx.play("schritt", -7.0)
 		_find_near()
 		if bot: _bot_farm(dt)
 		_hold -= dt
@@ -846,6 +860,38 @@ func _physics_process(dt: float) -> void:
 			result_t -= dt
 			if _thrown: _throw(dt)
 			if result_t <= 0.0: _to_alm()
+
+## Speichern ohne die Ladung zu verlieren: Wer mitten in der Fahrt neu lädt, findet sie im Lager wieder.
+func save_now() -> void:
+	if bot: return
+	var open := cargo if state in [St.READY, St.ROLL] else 0.0
+	Farm.stock += open
+	Profile.save()
+	if Profile.write: Net.keep(JSON.stringify(Profile.data()))
+	Farm.stock -= open
+
+## Tab versteckt oder wieder da: sofort sichern und still sein
+func _on_tab(hidden: bool) -> void:
+	AudioServer.set_bus_mute(0, hidden)
+	if hidden: save_now()
+
+## Ein versteckter Tab malt keine Bilder. Danach holt der Betrieb die verpasste Zeit nach.
+func _woke() -> bool:
+	var now := Time.get_ticks_msec()
+	var gap := (now - _seen) / 1000.0 if _seen > 0 else 0.0
+	_seen = now
+	if gap < 5.0 or bot or not Net.available(): return false
+	var unix := Time.get_unix_time_from_system()
+	Farm.stamp = unix - gap
+	var got := Farm.offline(unix)
+	if got[0] >= 1.0: hud.toast("Während du weg warst: %s Käse verkauft, +%s Taler" % [Economy.fmt(got[0]), Economy.fmt(got[1])])
+	return true
+
+## Größe des Imperiums 0..1: halb verkaufte Käse, halb Ausbau. Steuert, wie voll die Musik klingt.
+func empire() -> float:
+	var n := 0
+	for id: String in Farm.lv: n += int(Farm.lv[id])
+	return clampf(log(1.0 + Farm.sold) / log(Farm.GOAL) * 0.5 + minf(n / 120.0, 1.0) * 0.5, 0.0, 1.0)
 
 func _throw(dt: float) -> void:
 	_fly.y -= 20.0 * dt
@@ -899,6 +945,7 @@ func _process(dt: float) -> void:
 			m.global_transform = Transform3D(Basis(Vector3.UP, atan2(-c.dir.x, -c.dir.z)).scaled(Vector3.ONE * (1.0 + absf(sin(_t * 14.0)) * 0.1)), c.get_global_transform_interpolated().origin + c.up * c.r)
 	_camera(minf(real * 7.0, 1.0))
 	var sp := lead.linear_velocity.length() if is_instance_valid(lead) and state in [St.ROLL, St.RESULT] and not _thrown else 0.0
+	sfx.set_wind(sp)
 	sfx.set_roll(sp if sp > 0.0 and lead.grounded else 0.0, lead.r if is_instance_valid(lead) else 1.0)
 	var fancy: bool = Profile.skin != "" and Skins.LIST[Profile.skin][1] >= 3
 	_trail.emitting = state == St.ROLL and (rausch_t > 0.0 or shiny or fancy)
@@ -910,12 +957,12 @@ func _process(dt: float) -> void:
 	if _trail.emitting:
 		_trail.position = lead.get_global_transform_interpolated().origin + Vector3(0, -lead.r * 0.6, 0.5)
 	hud.tick(self, sp)
-	_farm_life(real)
+	_farm_life(0.0 if _woke() else real)
 	if not bot:
 		_save_in -= real
 		if _save_in <= 0.0:
 			_save_in = 15.0
-			Profile.save()
+			save_now()
 	if _lamp.visible: _lamp.position = hero.position + Vector3(0, 5, -7)
 
 func _place_hero(dt: float) -> void:
@@ -1044,6 +1091,7 @@ func _wire_extras() -> void:
 	roulette.paid.connect(func(delta: float, jackpot: bool) -> void:
 		Farm.bank = maxf(Farm.bank + delta, 0.0)
 		roll_money += delta
+		save_now()
 		if delta > 0.0: quest("casino", 1)
 		if jackpot:
 			Profile.shinies += 3
@@ -1057,8 +1105,10 @@ func _wire_extras() -> void:
 		if state != St.MENU: return
 		state = St.WALK
 		hud.mode(state)
-		walker.active = true)
+		walker.active = true
+		party.hello())                # vielleicht mit neuem Namen
 	panels.bought.connect(_farm_props)
+	panels.bought.connect(sfx.build)
 	panels.skin_changed.connect(func() -> void:
 		for m in _pile_up: m.material_override = Skins.material(Profile.skin)
 		if is_instance_valid(lead): lead.visual.material_override = Skins.material(Profile.skin, shiny)
@@ -1078,7 +1128,7 @@ func _wire_extras() -> void:
 	add_child(party)
 	party.told.connect(hud.toast)
 	party.start_asked.connect(func(d: Dictionary) -> void:
-		if state == St.WALK: hud.toast("%s fährt los! Schieb deinen Käse an und fahr mit" % d.who))
+		if state == St.WALK: hud.toast("%s rollt los!" % d.who))
 	party.infected.connect(func() -> void:
 		if _infected_cd <= 0.0 and rausch_t <= 0.0:
 			_infected_cd = 10.0
@@ -1090,7 +1140,11 @@ func _wire_extras() -> void:
 			panels.open_friends()
 			panels.status(t)
 		else: hud.toast(t))
-	party.map_asked.connect(func(i: int) -> void: change_map(i, false))
+	party.map_asked.connect(func(i: int) -> void:
+		if in_round():                # die Ladung nicht mitten in der Fahrt wegnehmen
+			_map_next = i
+			hud.toast("Neuer Berg: %s. Nach deiner Fahrt geht es los!" % Maps.LIST[i].name)
+		else: change_map(i, false))
 	party.boom.connect(func(p: Vector3, c: Color) -> void: burst(p, c, 10))
 	party.called.connect(func(p: Vector3) -> void:
 		sfx.play("jodel", -2.0)
@@ -1106,9 +1160,8 @@ func _connect(c: String) -> void:
 
 func change_map(i: int, keep: bool) -> void:
 	Maps.cur = i
-	if keep:
-		Profile.map = i
-		Profile.save()
+	if keep: Profile.map = i
+	save_now()                        # immer, sonst zählt die Zeit seit dem letzten Speichern doppelt
 	get_tree().reload_current_scene()
 
 func in_round() -> bool:
@@ -1134,7 +1187,7 @@ func mate_rows() -> Array:
 func mates_text() -> String:
 	if not Net.on(): return ""
 	var out := "Gruppe %s" % Net.code + ("   NÄHE-BONUS +25 %" if party.near else "")
-	for m in Party.mates.values(): out += "\n%s   %s" % [m.name, Economy.fmt(m.score) + " Käse"]
+	for m in Party.mates.values(): out += "\n%s   %s" % [m.name, Economy.fmt(m.score) + " Käse" + ("   (Pause)" if m.get("away", false) else "")]
 	return out
 
 func open_panel(id: String) -> void:
@@ -1259,13 +1312,15 @@ func _farm_life(dt: float) -> void:
 	var full := Farm.stock / Farm.load_max()
 	for i in _pile_up.size(): _pile_up[i].visible = walk and full * 21.0 > i and Farm.stock >= 1.0
 	for i in _cows.size(): _cows[i].visible = walk
+	sfx.size = empire()
+	if walk: sfx.life(dt, Farm.cows(), Farm.level("robo"))
 	while _step < Farm.STEPS.size() and Farm.sold >= Farm.STEPS[_step][1]:
 		hud.toast("%s Käse! Du hast %s überholt   +1 Shiny, +50 Marken" % [Economy.fmt(Farm.STEPS[_step][1]), Farm.STEPS[_step][0]])
 		for i in Maps.LIST.size():
 			if Maps.LIST[i].need == Farm.STEPS[_step][1]: hud.toast("NEUER BERG FREI: %s! Schau auf die Bergkarte" % Maps.LIST[i].name)
 		Profile.shinies += 1
 		Profile.marks += 50
-		sfx.play("fanfare", -2.0)
+		sfx.play("etappe")
 		_step += 1
 	_ai_in -= dt
 	if _ai_in <= 0.0 and Farm.level("helper") > 0 and state in [St.WALK, St.READY, St.ROLL, St.MENU]:
