@@ -1,35 +1,65 @@
-# Käse-Lawine (Prototyp)
+# Käse-Lawine
 
-Mit einer selbst eingekleideten Figur auf Käselaiben den Berg hinunterreiten, alles plattwalzen, im Tal verkaufen, aufrüsten. Eine Runde dauert 5 Minuten.
-Jede Kalenderwoche gibt es einen neuen Berg, der für alle gleich ist. Ziel des Prototyps: siehe `BRIEF.md`.
+Eine Kuh, ein Eimer, ein Ziel: **1 Million Käse** loswerden. Du melkst, rührst Käse, reitest auf dem Laib ins Tal, walzt alles platt, verkaufst und steckst die Taler in Kühe, Roboter, KI-Fahrer und ein riesiges Käse-Imperium oben auf der Alm.
 
-**Zu Fuß:** WASD laufen, Umschalt rennen, Leertaste springen, C Bauchrutscher, E benutzen, K Kleiderschrank, R zurück zur Hütte, Maus ziehen = umsehen.
+Es gibt keine Uhr: Gefahren wird, wann du willst, und der Betrieb läuft auch weiter, wenn du weg bist (bis zu 8 Stunden). Jede Kalenderwoche gibt es einen neuen Berg, der für alle gleich ist.
 
-**Extras:** F Freunde, T jodeln. Am Käsomaten Shiny-Käse gegen Skins tauschen, an der Bergkarte den Berg wählen. Nach dem Verkauf E für Roulette.
+## Steuerung
 
-**Auf dem Käse:** Leertaste halten/loslassen = anschieben, A/D oder Pfeile = lenken, Leertaste = hüpfen, 1–6 = aufrüsten, F3 = Messwerte.
-Am Handy (Querformat): links/rechts drücken, Knopf zum Hüpfen.
+| Wo | Taste | Was |
+|---|---|---|
+| Alm | WASD oder Pfeile | laufen (Umschalt: rennen, C: Bauchrutscher, Leertaste: springen) |
+| Alm | Maus ziehen, Mausrad | umsehen, Abstand |
+| Alm | E oder Enter | benutzen; an Kuh und Kessel gedrückt halten |
+| Alm | B, K, F, J | Shop, Kleiderschrank, Freunde, Erfolge |
+| Alm | R | zurück zur Hütte |
+| Fahrt | Leertaste oder Klick | anschieben, wenn der Zeiger im Grünen steht |
+| Fahrt | A/D oder Pfeile, Leertaste | lenken, hüpfen |
+| Fahrt | E | loslassen, eine Maus rettet einen Teil der Ladung |
+| Im Tal | E, Leertaste | Roulette, zurück zur Alm |
+| Immer | T, F11, F3 | jodeln, Vollbild, Messwerte |
+| Immer | ESC | Fenster zu, auf der Alm: Einstellungen |
 
-**Engine:** Godot 4.8. Kleidung und Figuren stehen in `scripts/looks.gd`, Geheimnisse in `scripts/secrets.gd` und `scripts/profile.gd` (Achtung, Spoiler). Alle Balance-Zahlen stehen in `scripts/economy.gd`, das Rollgefühl in `scripts/cheese.gd`.
+Handy (Querformat): links ziehen = laufen, rechts ziehen = umsehen, auf der Fahrt links oder rechts drücken = lenken, dazu Knöpfe.
+Gamepad: Sticks, A springen, X benutzen, B rutschen, rechte Schultertaste rennen.
+
+## Wo steht was
+Godot 4.8, alles im Code. `farm.gd` und `empire.gd` sind Wirtschaft und Gebäude, `economy.gd` die Fahrt-Zahlen, `cheese.gd` das Rollgefühl, `riders.gd` die KI-Fahrer, `sfx.gd` der Ton, `looks.gd` die Kleidung. `secrets.gd` und `profile.gd` verraten die Geheimnisse (Achtung, Spoiler).
 
 ```bash
-godot --headless --path . --import
-godot --headless --fixed-fps 60 --path . --script res://tests/test_runner.gd   # Bot spielt eine ganze Runde
-godot --headless --fixed-fps 60 --path . --script res://tests/test_welt.gd     # Figuren, Schrank, Speichern, Geheimnisse
-godot --headless --fixed-fps 60 --path . --script res://tests/test_neu.gd      # Roulette, Käsomat, Aufträge, Berge, Mitspieler
-python3 tools/make_audio.py                                                   # Musik und Stimmen neu erzeugen
-python3 tools/build_single.py                                                  # -> dist/kaese-lawine.html
+godot --headless --path . --import            # einmal vorab
+for t in farm welt neu runner hud ki ton; do godot --headless --fixed-fps 60 --path . --script res://tests/test_$t.gd; done
+python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuft per Doppelklick
 ```
 
-**Fehlt absichtlich:** Koop, Online-Rangliste (nur eine Dorf-Rangliste mit erfundenen Gegnern), fertige Grafik, aufgenommene Sounds.
+| Test | Prüft |
+|---|---|
+| `test_farm` | Milch, Käse, Preise, Reifen, Spielstand |
+| `test_welt` | Figuren, Schrank, Speichern, Geheimnisse |
+| `test_neu` | Roulette, Käsomat, Aufträge, Berge, Mitspieler |
+| `test_runner` | ein Bot wirtschaftet und fährt mehrere Minuten |
+| `test_hud` | Anzeige in allen Auflösungen, Shop, Einstieg, Erfolge |
+| `test_ki` | KI-Fahrer |
+| `test_ton` | Geräusche, Musikschichten, Speichern während der Fahrt |
+
+`sim_balance.gd` und `sim_imperium.gd` rechnen das Tempo bis zur Million durch.
+
+## Ton
+`python3 tools/make_audio.py` (braucht numpy und scipy) erzeugt alles selbst und bringt es auf einheitliche Lautheit, mit `messen` werden nur die Dateien gemessen. Die Musik auf der Alm hat fünf Schichten, die mit `Sfx.size` (0..1, Größe des Imperiums) dazukommen. Neue Musikschleifen brauchen in der `.import`-Datei `edit/loop_mode=2`.
+
+## Speichern
+Der Stand liegt in `user://profil.json`. Im Browser gibt es dazu eine zweite Kopie im `localStorage`, weil die Datei beim Schließen des Tabs sonst zu spät ankommt. Die neuere gewinnt. Ein versteckter Tab ist still und holt die Zeit beim Zurückkommen nach.
 
 ## Glücksspiel im Spiel
 Roulette (37 Felder, Hausvorteil 2,7 %) und Käsomat nutzen nur Spielwährung. Es gibt keinen Kauf mit echtem Geld, und das soll so bleiben.
 Vor dem Verkauf prüfen: Alterseinstufung (simuliertes Glücksspiel) und Angaben im Steam-Inhaltsfragebogen.
 
 ## Koop
-Browser zu Browser über PeerJS (`lib/net.js`, `scripts/net.gd`, `scripts/party.gd`), Vermittlung über den öffentlichen PeerJS-Server. Hindernisse rechnet jeder Spieler für sich.
+Bis zu 6 Leute, Browser zu Browser über PeerJS (`lib/net.js`, `scripts/net.gd`, `scripts/party.gd`), Vermittlung über den öffentlichen PeerJS-Server. Einer lädt ein, die anderen geben den Code ein.
+Jeder hat seine eigene Wirtschaft und fährt, wann er will. Freunde sieht man auf der Alm und auf der Strecke, nah beieinander gibt es +25 %. Hindernisse rechnet jeder für sich. Den Berg wählt der Gastgeber; wer gerade fährt, wechselt erst danach. Geht der Gastgeber, spielen alle allein weiter.
 Für die Steam-Version muss `net.gd` auf Steam-Lobbys umgestellt werden.
+
+**Fehlt noch:** Online-Rangliste, fertige Grafik, aufgenommene Sounds.
 
 ## Fremde Teile
 Schrift Fredoka (SIL OFL 1.1, `fonts/OFL.txt`), PeerJS (MIT, `lib/PEERJS-LICENSE`).

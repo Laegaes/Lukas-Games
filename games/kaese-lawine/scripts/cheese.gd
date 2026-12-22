@@ -34,6 +34,7 @@ var plow := false          # walzt alles platt
 var ghost := false         # Rennkonkurrent: berührt keine Hindernisse
 var turbo := 1.0
 var feather := false
+var brain := Callable()    # lenkt KI-Fahrer, siehe Riders.think
 var _air := 0.0
 var _hop_cd := 0.0
 var _hit_cd := 0.0
@@ -106,7 +107,7 @@ func _physics_process(dt: float) -> void:
 	else:
 		fwd = move_toward(fwd, 0.0, 22.0 * dt)
 	if role != "lead":
-		steer = clampf((track.line_at(s + 6.0 + fwd * 0.3) + offset - lat) * 0.25, -1.0, 1.0)
+		steer = brain.call(self, fwd, dt) if brain.is_valid() else clampf((track.line_at(s + 6.0 + fwd * 0.3) + offset - lat) * 0.25, -1.0, 1.0)
 	var want := Track.dcx(s) * fwd + steer * LAT_SPEED
 	if absf(lat) > Track.HALF + 2.5:
 		want = Track.dcx(s) * fwd - signf(lat) * 9.0

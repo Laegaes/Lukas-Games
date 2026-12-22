@@ -6,16 +6,48 @@ signal jump
 signal to_alm
 signal use
 signal dress
-signal volume
 signal friends
 signal shop
+signal feats
+signal options
+signal go                     # Käse anschieben, wenn der Zeiger stimmt
+
+const COL := 372.0            # so breit ist die linke Spalte samt Rand
+
+## Knopf, der auf jeden Finger sofort reagiert, auch wenn ein zweiter schon lenkt
+class Tap extends Button:
+	signal hit
+	var held := false
+	func _init() -> void:
+		focus_mode = Control.FOCUS_NONE
+		visibility_changed.connect(func() -> void: held = false)
+	func _gui_input(e: InputEvent) -> void:
+		var mouse: bool = e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION
+		if e is InputEventScreenTouch or mouse:
+			held = e.pressed
+			if e.pressed: hit.emit()
+
+## Zeigt den Daumen-Steuerknüppel
+class Stick extends Control:
+	var tilt := Vector2.ZERO
+	func _draw() -> void:
+		draw_circle(size / 2, 62, Color(0, 0, 0, 0.25), true, -1, true)
+		draw_arc(size / 2, 62, 0, TAU, 48, Color(1, 1, 1, 0.5), 3, true)
+		draw_circle(size / 2 + tilt * 40.0, 27, Color(1, 1, 1, 0.55), true, -1, true)
+
+## Pfeil am Rand, wenn das Ziel nicht im Bild ist
+class Pointer extends Control:
+	func _draw() -> void:
+		var v := PackedVector2Array([Vector2(26, 0), Vector2(-16, -20), Vector2(-8, 0), Vector2(-16, 20)])
+		draw_colored_polygon(v, Color("ffd21e"))
+		v.append(v[0])
+		draw_polyline(v, Color("2b2430"), 4, true)
 
 var is_touch := false
 var debug: Label
 var _root: Control
 var _money: Label
 var _time: Label
-var _earned: Label
 var _speed: Label
 var _combo: Label
 var _hint: Label
@@ -28,46 +60,59 @@ var _needle: ColorRect
 var _shop_btn: Button
 var _goal: Label
 var _goal_bar: ProgressBar
-var _jump: Button
+var _jump: Tap
+var _go: Tap
+var _drop: Tap
+var _stick: Stick
+var _ptr: Pointer
+var _down: Icon
+var _mid: VBoxContainer       # Aufgabe und Meldungen untereinander
+var _goal_box: PanelContainer
+var _toast_box: PanelContainer
+var _rate: Label
+var _milk: Label
+var _milk_rate: Label
+var _load: ProgressBar
+var _load_text: Label
+var _goal_text: Label
+var _jam: Label
+var _shown := 0.0             # Kontostand läuft sichtbar hoch
+var _badge: Label
+var _help: Label
+var _title_name: Label
 var _title: Control
 var _talk: PanelContainer
 var _talk_who: Label
 var _talk_text: Label
 var _talk_t := 0.0
-var _prompt: Button
+var _prompt: Tap
 var _toast: Label
 var _toasts: Array = []
 var _toast_t := 0.0
 var _menu: HBoxContainer
 var _white: ColorRect
-var _rival: Label
 var _state := 4
 var _quests: Label
 var _mates: Label
 var _ride: Label
 var _bank: Label
-var _panel: ColorRect
+var _panel: PanelContainer
 
 func _ready() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
-	_panel = ColorRect.new()
-	_panel.color = Color(0.08, 0.08, 0.12, 0.5)
-	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_panel, Control.PRESET_TOP_LEFT, Rect2(12, 8, 600, 126))
 	_money = _label(40, Color("ffe26b"), Control.PRESET_TOP_LEFT, Rect2(24, 14, 400, 50))
-	_earned = _label(18, Color.WHITE, Control.PRESET_TOP_LEFT, Rect2(26, 58, 640, 26))
 	_time = _label(32, Color.WHITE, Control.PRESET_CENTER_TOP, Rect2(-150, 10, 300, 56), true)
 	_combo = _label(34, Color("ffb347"), Control.PRESET_CENTER_TOP, Rect2(-250, 92, 500, 46), true)
-	_msg = _label(48, Color.WHITE, Control.PRESET_CENTER, Rect2(-450, -130, 900, 64), true)
-	_msg2 = _label(66, Color("ffe26b"), Control.PRESET_CENTER, Rect2(-450, -70, 900, 84), true)
-	_hint = _label(22, Color.WHITE, Control.PRESET_CENTER_BOTTOM, Rect2(-450, -48, 900, 32), true)
-	_speed = _label(34, Color.WHITE, Control.PRESET_BOTTOM_LEFT, Rect2(24, -92, 300, 44))
-	debug = _label(15, Color("d0ffd0"), Control.PRESET_TOP_LEFT, Rect2(26, 100, 420, 160))
+	_msg = _label(48, Color.WHITE, Control.PRESET_CENTER, Rect2(-450, -170, 900, 60), true)
+	_msg2 = _label(66, Color("ffe26b"), Control.PRESET_CENTER, Rect2(-450, -112, 900, 84), true)
+	_hint = _label(22, Color.WHITE, Control.PRESET_CENTER_BOTTOM, Rect2(-290, -48, 580, 32), true)
+	_speed = _label(34, Color.WHITE, Control.PRESET_BOTTOM_LEFT, Rect2(24, -96, 170, 44))
+	debug = _label(15, Color("d0ffd0"), Control.PRESET_TOP_LEFT, Rect2(26, 150, 330, 160))
 	debug.visible = false
-	_hp = _bar_node(Color("8be36b"), Control.PRESET_BOTTOM_LEFT, Rect2(24, -44, 240, 20))
+	_hp = _bar_node(Color("8be36b"), Control.PRESET_BOTTOM_LEFT, Rect2(24, -48, 200, 26))
 	_prog = _bar_node(Color("ffe26b"), Control.PRESET_CENTER_TOP, Rect2(-150, 72, 300, 10))
 	_bar = Control.new()
 	_place(_bar, Control.PRESET_CENTER_BOTTOM, Rect2(-200, -110, 400, 34))
@@ -82,20 +127,41 @@ func _ready() -> void:
 	_needle.size = Vector2(8, 50)
 	_needle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bar.add_child(_needle)
-	_jump = Button.new()
-	_jump.text = "HÜPFEN"
-	_jump.focus_mode = Control.FOCUS_NONE
-	_jump.visible = false
-	_jump.add_theme_font_size_override("font_size", 24)
-	_jump.add_theme_stylebox_override("normal", style(Color(0.1, 0.1, 0.15, 0.6)))
-	_jump.button_down.connect(func() -> void: jump.emit())
-	_place(_jump, Control.PRESET_CENTER_BOTTOM, Rect2(-90, -130, 180, 76))
+	var heil := text("Käse heil", 15, Color("16301a"))
+	heil.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hp.add_child(heil)
+	heil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_jump = _tap("HÜPFEN", 24, Color(0.1, 0.1, 0.15, 0.6), Control.PRESET_BOTTOM_RIGHT, Rect2(-166, -146, 150, 130))
+	_jump.hit.connect(func() -> void: jump.emit())
+	_go = _tap("LOS!", 38, Color("3f8f46"), Control.PRESET_CENTER_BOTTOM, Rect2(-130, -212, 260, 82))
+	_go.hit.connect(func() -> void: go.emit())
+	_drop = _tap("", 18, Color("b0601a"), Control.PRESET_BOTTOM_RIGHT, Rect2(-204, -82, 188, 66))
+	_drop.hit.connect(func() -> void: use.emit())
 	_extra()
 	if DisplayServer.is_touchscreen_available():
 		set_touch()
 
 func set_touch() -> void:
+	if is_touch: return
 	is_touch = true
+	Guide.touch = true
+	get_window().content_scale_factor = 1.2          # Handys sind klein: alles größer
+	_help.text = "Links ziehen: laufen   ·   Rechts ziehen: umsehen\nKnöpfe: hüpfen und benutzen"
+	_drop.offset_top = -222
+	_drop.offset_bottom = -156
+	_captions()
+
+func _tap(t: String, size: int, col: Color, preset: int, r: Rect2) -> Tap:
+	var b := Tap.new()
+	b.text = t
+	b.visible = false
+	b.add_theme_font_size_override("font_size", size)
+	b.add_theme_stylebox_override("normal", style(col))
+	b.add_theme_stylebox_override("hover", style(col.lightened(0.12)))
+	b.add_theme_stylebox_override("pressed", style(col.lightened(0.25)))
+	b.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_place(b, preset, r)
+	return b
 
 static func text(t: String, size: int, col: Color) -> Label:
 	var l := Label.new()
@@ -168,51 +234,68 @@ func message(a: String, b := "") -> void:
 	_msg2.text = b
 
 func _extra() -> void:
-	_rival = _label(18, Color("cfe8ff"), Control.PRESET_TOP_LEFT, Rect2(26, 106, 620, 26))
-	_toast = _label(28, Color("9fffb0"), Control.PRESET_CENTER_TOP, Rect2(-450, 216, 900, 40), true)
 	_ride = _label(27, Color.WHITE, Control.PRESET_CENTER_TOP, Rect2(-450, 138, 900, 72), true)
 	_title = Control.new()
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(_title, Control.PRESET_FULL_RECT, Rect2())
-	var a := _label(92, Color("ffd83d"), Control.PRESET_CENTER_TOP, Rect2(-600, 60, 1200, 120), true)
-	a.text = "KÄSE-LAWINE"
-	a.add_theme_constant_override("outline_size", 26)
-	var b := _label(24, Color.WHITE, Control.PRESET_CENTER_TOP, Rect2(-600, 176, 1200, 34), true)
+	_title_name = _label(88, Color("ffd83d"), Control.PRESET_CENTER_TOP, Rect2(-500, 86, 1000, 110), true)
+	_title_name.text = "KÄSE-LAWINE"
+	_title_name.add_theme_constant_override("outline_size", 26)
+	var b := _label(24, Color.WHITE, Control.PRESET_CENTER_TOP, Rect2(-500, 196, 1000, 34), true)
 	b.text = "Eine Kuh. Ein Eimer. Ein Ziel: 1 Million Käse loswerden."
-	var c := _label(19, Color.WHITE, Control.PRESET_CENTER_BOTTOM, Rect2(-600, -46, 1200, 30), true)
-	c.text = "WASD laufen  ·  Maus ziehen: umsehen  ·  UMSCHALT rennen  ·  LEERTASTE springen  ·  C Bauchrutscher  ·  E benutzen"
-	for l: Label in [a, b, c]:
+	_help = _label(19, Color.WHITE, Control.PRESET_CENTER_BOTTOM, Rect2(-500, -66, 1000, 56), true)
+	_help.text = "WASD laufen  ·  Maus ziehen: umsehen  ·  UMSCHALT rennen  ·  E benutzen\nLEERTASTE springen  ·  C Bauchrutscher  ·  ESC Einstellungen"
+	for l: Label in [_title_name, b, _help]:
 		l.reparent(_title)
 	_menu = HBoxContainer.new()
 	_menu.add_theme_constant_override("separation", 8)
-	_place(_menu, Control.PRESET_TOP_RIGHT, Rect2(-590, 16, 574, 46))
+	_place(_menu, Control.PRESET_TOP_RIGHT, Rect2(-494, 12, 482, 70))
 	_menu.alignment = BoxContainer.ALIGNMENT_END
-	for m in [["SHOP (B)", shop], ["Kleidung (K)", dress], ["Freunde (F)", friends], ["Ton", volume]]:
-		var bt := Button.new()
-		bt.text = m[0]
-		bt.focus_mode = Control.FOCUS_NONE
-		bt.custom_minimum_size = Vector2(90, 46)
-		bt.add_theme_font_size_override("font_size", 17)
-		bt.add_theme_stylebox_override("normal", style(Color(0.1, 0.1, 0.15, 0.7) if m[0] != "SHOP (B)" else Color("d98a1e")))
-		bt.pressed.connect(func() -> void:
-			m[1].emit()
-			if m[0] == "Ton": toast("Ton: %d %%" % roundi(Profile.volume * 100)))
+	for m in [["SHOP", "B", "shop", shop], ["Kleidung", "K", "shirt", dress], ["Erfolge", "J", "trophy", feats], ["Freunde", "F", "friends", friends], ["Optionen", "ESC", "gear", options]]:
+		var bt := button("", 15, Vector2(90, 70), Color(0.1, 0.1, 0.15, 0.7) if m[2] != "shop" else Color("d98a1e"))
+		bt.set_meta("cap", [m[0], m[1]])
+		bt.pressed.connect(func() -> void: m[3].emit())
+		var ic := Icon.make(m[2], 36)
+		ic.position = Vector2(27, 6)
+		bt.add_child(ic)
+		var l := text("", 14, Color.WHITE)
+		l.name = "cap"
+		bt.add_child(l)
+		l.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		l.offset_top = -25
+		l.offset_bottom = -3
 		_menu.add_child(bt)
-		if m[0] == "SHOP (B)": _shop_btn = bt
-	_prompt = Button.new()
-	_prompt.focus_mode = Control.FOCUS_NONE
-	_prompt.visible = false
-	_prompt.add_theme_font_size_override("font_size", 23)
-	_prompt.add_theme_stylebox_override("normal", style(Color("3f8f46")))
-	_prompt.add_theme_stylebox_override("hover", style(Color("4eab56")))
-	_prompt.pressed.connect(func() -> void: use.emit())
-	_place(_prompt, Control.PRESET_CENTER_BOTTOM, Rect2(-240, -250, 480, 58))
-	_quests = _label(17, Color("fff2c8"), Control.PRESET_TOP_LEFT, Rect2(26, 140, 460, 90))
-	_bank = _label(34, Color("ffe26b"), Control.PRESET_TOP_LEFT, Rect2(26, 12, 620, 46))
-	_goal = _label(25, Color("fff2c8"), Control.PRESET_CENTER_TOP, Rect2(-420, 74, 840, 36), true)
-	_goal_bar = _bar_node(Color("ffc83a"), Control.PRESET_TOP_LEFT, Rect2(26, 92, 330, 12))
-	_mates = _label(18, Color("9fe8ff"), Control.PRESET_BOTTOM_LEFT, Rect2(24, -270, 360, 170))
-	_mates.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		if m[2] == "shop": _shop_btn = bt
+	_captions()
+	_badge = text("", 17, Color.WHITE)
+	_badge.add_theme_stylebox_override("normal", style(Color("d8362a"), 4))
+	_shop_btn.add_child(_badge)
+	_badge.position = Vector2(-6, -6)
+	_badge.custom_minimum_size = Vector2(28, 28)
+	_down = Icon.make("down", 40)
+	_root.add_child(_down)
+	_prompt = _tap("", 23, Color("3f8f46"), Control.PRESET_CENTER_BOTTOM, Rect2(-240, -256, 480, 64))
+	_prompt.hit.connect(func() -> void: use.emit())
+	_stick = Stick.new()
+	_stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_stick, Control.PRESET_BOTTOM_LEFT, Rect2(24, -152, 134, 134))
+	_ptr = Pointer.new()
+	_ptr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_ptr)
+	_side()
+	_mid = VBoxContainer.new()
+	_mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mid.add_theme_constant_override("separation", 8)
+	_root.add_child(_mid)
+	_goal_box = _pill(Color(0.1, 0.08, 0.05, 0.72))
+	_goal = _goal_box.get_child(0)
+	_goal.add_theme_font_size_override("font_size", 22)
+	_goal.add_theme_color_override("font_color", Color("ffe98a"))
+	_toast_box = _pill(Color(0.05, 0.2, 0.1, 0.8))
+	_toast = _toast_box.get_child(0)
+	_toast.add_theme_color_override("font_color", Color("a8ffb8"))
+	_mates = _label(18, Color("9fe8ff"), Control.PRESET_TOP_RIGHT, Rect2(-262, 92, 250, 170))
+	_mates.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_talk = PanelContainer.new()
 	_talk.add_theme_stylebox_override("panel", style(Color(0.1, 0.09, 0.12, 0.88), 16))
 	_talk.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -234,26 +317,106 @@ func _extra() -> void:
 	_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(_white, Control.PRESET_FULL_RECT, Rect2())
 
+## Linke Spalte: Taler, Milch, Käselager, Weg zur Million, Engpass, Aufträge
+func _side() -> void:
+	_panel = PanelContainer.new()
+	_panel.add_theme_stylebox_override("panel", style(Color(0.08, 0.08, 0.12, 0.62), 10))
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_panel, Control.PRESET_TOP_LEFT, Rect2(12, 12, COL - 24, 0))
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 5)
+	_panel.add_child(v)
+	var a := _row(v, "coin", 34)
+	_bank = _part(a, 32, Color("ffe26b"), true)
+	_rate = _part(a, 19, Color("9dff9d"))
+	var b := _row(v, "milk", 26)
+	_milk = _part(b, 19, Color.WHITE, true)
+	_milk_rate = _part(b, 17, Color("9dff9d"))
+	for x in [["cheese", Color("f0b429")], ["goal", Color("6fc26a")]]:
+		var r := _row(v, x[0], 26)
+		var p := ProgressBar.new()
+		p.show_percentage = false
+		p.max_value = 1.0
+		p.step = 0.0
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		p.custom_minimum_size.y = 26
+		p.add_theme_stylebox_override("background", style(Color(0, 0, 0, 0.55)))
+		p.add_theme_stylebox_override("fill", style(x[1].darkened(0.25)))
+		r.add_child(p)
+		var l := text("", 16, Color.WHITE)
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+		l.add_theme_constant_override("outline_size", 5)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.clip_text = true
+		p.add_child(l)
+		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		if x[0] == "cheese":
+			_load = p
+			_load_text = l
+		else:
+			_goal_bar = p
+			_goal_text = l
+	_jam = text("", 17, Color("ffb347"))
+	_jam.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_jam)
+	_quests = text("", 16, Color("fff2c8"))
+	_quests.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(_quests)
+
+func _row(v: VBoxContainer, icon: String, px: float) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", 8)
+	v.add_child(h)
+	h.add_child(Icon.make(icon, px))
+	return h
+
+func _part(h: HBoxContainer, size: int, col: Color, wide := false) -> Label:
+	var l := text("", size, col)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if wide else HORIZONTAL_ALIGNMENT_RIGHT
+	if wide: l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	return l
+
+func _pill(col: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", style(col, 9))
+	p.visible = false
+	_mid.add_child(p)
+	var l := text("", 21, Color.WHITE)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	p.add_child(l)
+	return p
+
+func _captions() -> void:
+	for b in _menu.get_children():
+		var c: Array = b.get_meta("cap")
+		b.get_node("cap").text = c[0] if is_touch or c[1] == "ESC" else "%s (%s)" % c
+
 func mode(st: int) -> void:       # 0 anschieben, 1 rollen, 2 Ergebnis, 3 Sieg, 4 laufen, 5 anziehen, 6 Käsino, 7 Fenster
 	_state = st
 	var play := st <= 2
 	for c: Control in [_hp, _speed, _prog, _hint, _time, _money, _combo, _msg, _msg2]:
 		c.visible = play
-	for c: Control in [_menu, _bank, _earned, _rival, _goal, _goal_bar]:
-		c.visible = st == 4
-	_quests.visible = st == 4 and not _title.visible
+	for c: Control in [_goal_box, _down, _drop, _stick, _ptr]:
+		c.visible = false
+	_menu.visible = st == 4
 	_mates.visible = play or st == 4
 	_ride.visible = st <= 1
-	_panel.visible = st == 4
-	_toast.visible = st != 3
+	_go.visible = st == 0
+	_panel.visible = st == 4 and not _title.visible
 	if st == 3:
 		_talk_t = 0.0
 		_toasts.clear()
+		_toast.text = ""
 		_toast_t = 0.0
 
 func title(on: bool) -> void:
 	_title.visible = on
-	_quests.visible = not on and _state == 4
+	_panel.visible = not on and _state == 4
 
 func prompt(t: String) -> void:
 	_prompt.visible = t != ""
@@ -281,59 +444,110 @@ func flash() -> void:
 	_white.color.a = 0.75
 	_white.create_tween().tween_property(_white, "color:a", 0.0, 0.7)
 
-## Was jetzt zu tun ist: führt am Anfang Schritt für Schritt
+## Was jetzt zu tun ist: führt am Anfang Schritt für Schritt, siehe Guide
 func todo() -> String:
-	if Farm.sold < 1.0:
-		if Farm.stock < 1.0 and Farm.milk < Farm.MILK: return "1. Melk die Kuh links im Stall (E)"
-		if Farm.stock < 3.0 and Farm.milk >= Farm.MILK: return "2. Rühr im Kessel rechts Käse aus der Milch (E)"
-		if Farm.stock < 3.0: return "Noch %d Käse, dann geht es los. Melk weiter!" % (3 - int(Farm.stock))
-		return "3. Schieb den Käse in der Mitte an und bring ihn ins Tal (E)"
-	if Farm.buyable() > 0 and Farm.LIST.keys().all(func(k): return Farm.level(k) == 0): return "4. Kauf dein erstes Upgrade: SHOP (B)"
-	return ""
+	return Guide.step().text
+
+## Freie Fläche für Aufgabe und Meldungen, je nach Bild
+func _arrange() -> void:
+	var full := _root.size
+	var left := COL if _panel.visible else 12.0
+	var right := full.x - (270.0 if _mates.visible and _mates.text != "" else 12.0)
+	var w := minf(right - left, 640.0)
+	var y := 96.0
+	if _state == 4 and _title.visible: y = 240.0
+	elif _state in [0, 1]: y = 216.0
+	elif _state == 2: y = full.y / 2 - 20.0
+	elif _state == 6: y = 70.0
+	_mid.position = Vector2(clampf(full.x / 2 - w / 2, left, maxf(right - w, left)), y)
+	_mid.size = Vector2(w, 0)
 
 func tick(g: Node, speed: float) -> void:
 	var dt := get_process_delta_time()
 	_talk_t -= dt
-	_talk.visible = _talk_t > 0.0 and _state < 5
+	_talk.visible = _talk_t > 0.0 and _state in [1, 2, 4]
 	if _mates.visible: _mates.text = g.mates_text()
-	_toast_t -= dt
-	if _toast_t <= 0.0:
-		_toast.text = _toasts.pop_front() if _toasts.size() else ""
-		_toast_t = 2.6 if _toast.text != "" else 0.0
+	var hidden: bool = _state in [3, 5, 7]          # hinter Fenstern warten Meldungen
+	if not hidden:
+		_toast_t -= dt
+		if _toast_t <= 0.0:
+			_toast.text = _toasts.pop_front() if _toasts.size() else ""
+			_toast_t = 2.8 if _toast.text != "" else 0.0
+	_toast_box.visible = _toast.text != "" and not hidden
 	_bar.visible = _state == 0
 	_jump.visible = is_touch and _state in [1, 4]
-	if _state == 4:
-		for c: Control in [_bank, _earned, _rival, _goal_bar, _panel]: c.visible = not _title.visible
-		_bank.text = "%s Taler" % Economy.fmt(Farm.bank)
-		_earned.text = "Milch %s L   ·   Käse %s   ·   %s Taler pro Käse   ·   %d Shiny   ·   %s Marken" % [Economy.fmt(Farm.milk), Economy.fmt(Farm.stock), Farm.num(Farm.price()), Profile.shinies, Economy.fmt(Profile.marks)]
-		var from := 0.0 if g._step == 0 else float(Farm.STEPS[g._step - 1][1])
-		var to := float(Farm.STEPS[mini(g._step, Farm.STEPS.size() - 1)][1])
-		_goal_bar.value = clampf((Farm.sold - from) / maxf(to - from, 1.0), 0.0, 1.0)
-		_rival.text = "%s / 1.000.000 Käse verkauft   ·   " % Economy.fmt(Farm.sold) + ("noch %s bis %s" % [Economy.fmt(to - Farm.sold), Farm.STEPS[g._step][0]] if g._step < Farm.STEPS.size() else "Käsekönig!")
-		_goal.text = todo()
-		_goal.position.y = 226 if _title.visible else 172
-		var n := Farm.buyable()
-		_shop_btn.text = "SHOP (B)" + ("  %d" % n if n else "")
-		_shop_btn.modulate = Color.WHITE.lerp(Color(1.5, 1.4, 1.1), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)) if n else Color.WHITE
-		if _quests.visible:
-			var q := "Aufträge (je +1 Shiny-Käse)"
-			for a in Quests.active: q += "\n%s   %s/%s   +%d" % [Quests.text(a), Economy.fmt(minf(a.p, a.goal)), Economy.fmt(a.goal), Quests.reward(a)]
-			_quests.text = q
+	if _state == 4: _walk_tick(g, dt)
+	_arrange()
 	if _state > 2:
 		return
 	_money.text = "+%s Taler" % Economy.fmt(g.roll_money)
 	_time.text = "%s Käse geladen" % Economy.fmt(g.cargo)
 	_combo.text = "KÄSERAUSCH!  x%d" % g.combo if g.rausch_t > 0.0 else "KOMBO x%d" % g.combo if g.combo >= 3 else ""
 	_needle.position = Vector2(400.0 * (g.power() if g.charge >= 0.0 else 0.0) - 4.0, -8)
+	_go.modulate = Color(1.3, 1.3, 1.3) if g.charge >= 0.0 and g.power() > 0.88 else Color.WHITE
 	var ok: bool = is_instance_valid(g.lead)
 	_speed.text = "%d km/h" % roundi(speed * 3.6)
 	_hp.value = maxf(g.lead.hp, 0.0) if ok else 0.0
 	_prog.value = clampf(g.lead.s / Track.FINISH, 0, 1) if ok else 0.0
+	_drop.visible = ok and _state == 1 and g.lead.s >= 30.0 and not g.lead.done
+	if _drop.visible: _drop.text = "%sLoslassen\nrettet %s Käse" % ["" if is_touch else "E   ", Economy.fmt(floorf(g.cargo * 0.7 * g.lead.s / Track.FINISH))]
 	if debug.visible and ok:
 		debug.text = "FPS %d\nTempo %.1f m/s (max %.1f)\nHeil %.0f %%  Tore %d\nQuer %.1f  Laibe %d" % [Engine.get_frames_per_second(), speed, g.lead.top, g.lead.hp * 100, g.lead.gates, g.lead.lat, g.cheeses.size()]
 
+func _walk_tick(g: Node, dt: float) -> void:
+	_panel.visible = not _title.visible
+	_shown = Farm.bank if _shown > Farm.bank or Farm.bank - _shown < 1.0 else lerpf(_shown, Farm.bank, minf(dt * 7.0, 1.0))
+	var inc := Calc.income()
+	_bank.text = Economy.fmt(_shown) + (" Taler" if inc <= 0.0 else "")
+	_rate.text = "+%s/s" % Farm.num(inc) if inc > 0.0 else ""
+	_milk.text = "%s Liter Milch" % Economy.fmt(Farm.milk)
+	_milk_rate.text = "+%s/s" % Farm.num(Farm.milk_rate()) if Farm.milk_rate() > 0.0 else ""
+	var full := Farm.stock / Farm.load_max()
+	_load.value = minf(full, 1.0)
+	_load_text.text = "%s / %s Käse%s" % [Economy.fmt(Farm.stock), Economy.fmt(Farm.load_max()), "   VOLL!" if full >= 1.0 else ""]
+	var from := 0.0 if g._step == 0 else float(Farm.STEPS[g._step - 1][1])
+	var to := float(Farm.STEPS[mini(g._step, Farm.STEPS.size() - 1)][1])
+	_goal_bar.value = clampf((Farm.sold - from) / maxf(to - from, 1.0), 0.0, 1.0)
+	_goal_text.text = "%s / %s: %s" % [Economy.fmt(Farm.sold), Economy.fmt(to), Farm.STEPS[g._step][0]] if g._step < Farm.STEPS.size() else "Käsekönig!"
+	var step := Guide.step()
+	_goal.text = step.text
+	_goal_box.visible = step.text != ""
+	_jam.text = Calc.jam()[0] if step.text == "" else ""
+	_jam.visible = _jam.text != ""
+	var q := "Noch %s Käse bis zur Million\n" % Economy.fmt(Farm.GOAL - Farm.sold) if Farm.sold < Farm.GOAL else ""
+	q += "Aufträge (je +1 Shiny-Käse)"
+	for a in Quests.active: q += "\n%s   %s/%s" % [Quests.text(a), Economy.fmt(minf(a.p, a.goal)), Economy.fmt(a.goal)]
+	_quests.text = q
+	_quests.visible = Farm.sold >= 1.0
+	_panel.size = Vector2(COL - 24, 0)
+	var n := Farm.buyable() + Empire.buyable()
+	_badge.visible = n > 0
+	_badge.text = str(n)
+	_shop_btn.modulate = Color.WHITE.lerp(Color(1.4, 1.3, 1.1), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)) if n else Color.WHITE
+	_down.visible = step.at.begins_with("shop:")
+	if _down.visible:
+		var r := _shop_btn.get_global_rect()
+		_down.rotation = -PI / 2                    # zeigt nach rechts auf den Knopf
+		_down.position = Vector2(r.position.x - 52.0 - 8.0 * absf(sin(Time.get_ticks_msec() * 0.005)), r.get_center().y - 20.0)
+	_stick.visible = is_touch and not _title.visible
+	if _stick.visible:
+		_stick.tilt = g.walker.move.rotated(g.yaw)
+		_stick.queue_redraw()
+	_point(g, g.guide.point(not _title.visible))
+
+func _point(g: Node, p: Vector3) -> void:
+	_ptr.visible = false
+	if not p.is_finite(): return
+	var full := _root.size
+	var behind: bool = g.cam.is_position_behind(p)
+	if not behind and Rect2(Vector2(40, 40), full - Vector2(80, 80)).has_point(g.cam.unproject_position(p)): return
+	var right: bool = (g.cam.global_transform.basis.inverse() * (p - g.cam.global_position)).x >= 0.0
+	_ptr.visible = true
+	_ptr.rotation = 0.0 if right else PI
+	_ptr.position = Vector2(full.x - 44.0 if right else 44.0, full.y * 0.62) + Vector2(sin(Time.get_ticks_msec() * 0.008) * 8.0, 0)
+
 func use_held() -> bool:
-	return _prompt.visible and _prompt.button_pressed
+	return _prompt.visible and _prompt.held
 
 func win() -> void:
 	var p := PanelContainer.new()

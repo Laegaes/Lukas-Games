@@ -23,7 +23,8 @@ var _s := {}                  # Name -> Varianten
 var _last := {}
 var _pool: Array[AudioStreamPlayer] = []
 var _i := 0
-var _music := {}              # Stück -> Array von [Spieler, Schwelle]
+var _tracks := {}             # Stück -> Array von [Spieler, Schwelle]
+var _music := {}              # Stück -> Hauptstimme
 var _track := ""
 var _t := 0.0
 var _combo := -1              # Kaufserie
@@ -43,8 +44,9 @@ func _ready() -> void:
 		if SOUNDS[id] == 0: l.append(load("res://audio/%s.wav" % id))
 		for i in SOUNDS[id]: l.append(load("res://audio/%s%d.wav" % [id, i + 1]))
 		_s[id] = l
-	_music.alm = LAYERS.map(func(l): return [_loop(l[0]), l[1]])
-	_music.fahrt = [[_loop("musik_fahrt"), 0.0]]
+	_tracks.alm = LAYERS.map(func(l): return [_loop(l[0]), l[1]])
+	_tracks.fahrt = [[_loop("musik_fahrt"), 0.0]]
+	for id: String in _tracks: _music[id] = _tracks[id][0][0]
 	for i in 14: _pool.append(_player())
 	roll = _loop("rollen", "Effekte")
 	wind = _loop("wind", "Effekte")
@@ -98,7 +100,7 @@ func music(id: String) -> void:
 		return
 	_track = id
 	if id != "":
-		for l in _music[id]: l[0].play()       # alle im selben Bild, damit die Schichten zusammenbleiben
+		for l in _tracks[id]: l[0].play()       # alle im selben Bild, damit die Schichten zusammenbleiben
 
 ## Lautstärke einer Schicht in dB, abhängig von size
 func layer_db(from: float) -> float:
@@ -107,14 +109,14 @@ func layer_db(from: float) -> float:
 
 func _process(dt: float) -> void:
 	_t += dt
-	for id: String in _music:
-		for l in _music[id]:
+	for id: String in _tracks:
+		for l in _tracks[id]:
 			var m: AudioStreamPlayer = l[0]
 			var want := layer_db(l[1]) if id == _track else OFF
 			m.volume_db = move_toward(m.volume_db, want, dt * (90.0 if want > m.volume_db else 60.0))
 			m.pitch_scale = lerpf(m.pitch_scale, music_pitch, minf(dt * 4.0, 1.0))
-			if id != _track and m.playing and _music[id].all(func(x): return x[0].volume_db <= OFF + 1.0):
-				for x in _music[id]: x[0].stop()
+			if id != _track and m.playing and _tracks[id].all(func(x): return x[0].volume_db <= OFF + 1.0):
+				for x in _tracks[id]: x[0].stop()
 	if _build_at > 0.0 and _t >= _build_at:
 		_build_at = -1.0
 		later(0.0, "saege", -3.0)

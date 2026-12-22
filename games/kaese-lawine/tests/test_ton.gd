@@ -58,19 +58,19 @@ func run() -> bool:
 	ok(s._later.is_empty(), "Baustelle fertig")
 	ok(Net.stamp("") == -1.0 and Net.stamp("kaputt{") == -1.0 and Net.stamp("[1]") == -1.0 and Net.stamp('{"farm":{"stamp":12}}') == 12.0, "zweite Kopie: Alter lesbar, Kaputtes zählt nicht")
 	# Schichten
-	ok(s.wind.bus == &"Effekte" and s._pool[0].bus == &"Effekte" and s._music.alm.all(func(l): return l[0].bus == &"Musik"), "Busse Musik und Effekte")
+	ok(s.wind.bus == &"Effekte" and s._pool[0].bus == &"Effekte" and s._tracks.alm.all(func(l): return l[0].bus == &"Musik"), "Busse Musik und Effekte")
 	s.music("alm")
 	var full := []
 	for v in [0.0, 0.2, 0.4, 0.7, 1.0]:
 		s.size = v
 		await wait(90)
-		full.append(s._music.alm.filter(func(l): return l[0].volume_db > Sfx.MUSIC_DB - 0.5).size())
+		full.append(s._tracks.alm.filter(func(l): return l[0].volume_db > Sfx.MUSIC_DB - 0.5).size())
 	ok(full == [1, 2, 3, 4, 5], "Musik wird voller: %s Schichten" % [full])
-	var len0: float = s._music.alm[0][0].stream.get_length()
-	ok(s._music.alm.all(func(l): return l[0].playing and l[0].stream.loop_mode == AudioStreamWAV.LOOP_FORWARD and is_equal_approx(l[0].stream.get_length(), len0)), "Schichten laufen gemeinsam, gleich lang, in Schleife")
+	var len0: float = s._tracks.alm[0][0].stream.get_length()
+	ok(s._tracks.alm.all(func(l): return l[0].playing and l[0].stream.loop_mode == AudioStreamWAV.LOOP_FORWARD and is_equal_approx(l[0].stream.get_length(), len0)), "Schichten laufen gemeinsam, gleich lang, in Schleife")
 	s.music("fahrt")
 	await wait(120)
-	ok(s._music.alm.all(func(l): return not l[0].playing) and s._music.fahrt[0][0].playing, "auf der Fahrt nur die Fahrtmusik")
+	ok(s._tracks.alm.all(func(l): return not l[0].playing) and s._tracks.fahrt[0][0].playing, "auf der Fahrt nur die Fahrtmusik")
 	for i in 60: s.set_wind(40.0); s.set_roll(40.0, 1.0)
 	var loud_: float = s.wind.volume_db
 	for i in 60: s.set_wind(10.0)

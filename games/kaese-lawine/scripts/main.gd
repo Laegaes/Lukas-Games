@@ -16,14 +16,15 @@ var wardrobe := Wardrobe.new()
 var panels := Panels.new()
 var roulette := Roulette.new()
 var party := Party.new()
+var riders := Riders.new()     # die KI-Fahrer
+var guide := Guide.new()
+var _feat_in := 1.0
 var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
 var _hold := 0.0
 var _bot_t := 0.0
-var _ai_in := 1.0
 var _cows: Array[MeshInstance3D] = []
 var _pile_up: Array[MeshInstance3D] = []
-var _robot: ArrayMesh
 var _kettle_wob := 0.0
 var lead: Cheese
 var cheeses: Array[Cheese] = []
@@ -92,7 +93,7 @@ func _ready() -> void:
 	Profile.write = Profile.write and not bot
 	if Profile.write and not Profile.loaded: Net.restore(Profile.PATH)
 	Profile.load_file()
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(Profile.volume, 0.0001)))
+	Settings.apply()
 	week = int((Time.get_unix_time_from_system() / 86400.0 + 3.0) / 7.0)   # Montag = neuer Berg
 	Maps.cur = Maps.cur if Net.on() else Profile.map
 	eco.pay = Maps.m().pay
@@ -104,6 +105,9 @@ func _ready() -> void:
 	add_child(track)
 	add_child(sfx)
 	sfx.muted = DisplayServer.get_name() == "headless"
+	Settings.wire(sfx)
+	guide.track = track
+	add_child(guide)
 	walker.track = track
 	walker.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_ON
 	walker.jumped.connect(func() -> void: sfx.play("whoosh", -6.0, 1.3))
@@ -120,10 +124,10 @@ func _ready() -> void:
 	hud.use.connect(interact)
 	hud.to_alm.connect(func() -> void: get_tree().reload_current_scene())
 	hud.dress.connect(open_wardrobe)
-	hud.volume.connect(func() -> void:
-		Profile.volume = 0.0 if Profile.volume > 0.7 else Profile.volume + 0.5
-		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(Profile.volume, 0.0001)))
-		Profile.save())
+	hud.feats.connect(open_panel.bind("feats"))
+	hud.options.connect(open_panel.bind("options"))
+	hud.go.connect(func() -> void:
+		if state == St.READY and charge > 0.2: launch(power()))
 	hud.friends.connect(open_panel.bind("friends"))
 	hud.shop.connect(open_panel.bind("shop"))
 	hud.add_child(wardrobe)
@@ -148,7 +152,8 @@ func _ready() -> void:
 	_effects()
 	_mouse_mesh = Looks.mouse()
 	mesh = Meshes.cheese(Economy.SORTS[0])
-	_robot = Meshes.robot()
+	riders.setup(self)
+	add_child(riders)
 	_farm_props()
 	_start_walk()
 	_place_hero(1.0)
@@ -278,7 +283,7 @@ func _to_alm() -> void:
 	hud.mode(state)
 	hud.message("")
 	hud.prompt("")
-	walker.place(-4.5, 0.0)
+	walker.place(-4.5, _lane() * 0.4)      # Freunde stehen nebeneinander, nicht ineinander
 	walker.face = Vector3.FORWARD
 	walker.active = true
 	yaw = 0.0
@@ -380,7 +385,7 @@ func _ready_roll() -> void:
 	hud.prompt("")
 	_thrown = false
 	hud.message("")
-	hud.hint("LEERTASTE drücken, wenn der Zeiger im GRÜNEN steht" if not hud.is_touch else "Tippen, wenn der Zeiger im GRÜNEN steht")
+	hud.hint("LEERTASTE, wenn der Zeiger im GRÜNEN steht" if not hud.is_touch else "LOS drücken, wenn der Zeiger im GRÜNEN steht")
 
 func _spawn(role: String, s: float, lat: float) -> Cheese:
 	var c := Cheese.new()
@@ -412,8 +417,6 @@ func _spawn(role: String, s: float, lat: float) -> Cheese:
 	c.finished.connect(_on_finish)
 	c.crumbled.connect(_on_crumble)
 	add_child(c)
-	if role == "helper":          # Lehrlinge sind Mäuse
-		_give_mouse(c, _robot)
 	c.reset_physics_interpolation()
 	cheeses.append(c)
 	return c
@@ -468,7 +471,7 @@ func launch(power: float) -> void:
 		var c := _spawn("extra", 4.0 + (i / 2) * 1.6, clampf(side * 1.9 * eco.radius(), -11.0, 11.0))
 		c.offset = clampf(side * 1.5, -6.0, 6.0)
 		c.linear_velocity = Vector3(0, 0, -v * randf_range(1.05, 1.2))
-	hud.hint("A / D lenken  ·  LEERTASTE hüpfen  ·  E loslassen und abspringen" if not hud.is_touch else "Links / rechts drücken zum Lenken")
+	hud.hint("A / D lenken  ·  LEERTASTE hüpfen" if not hud.is_touch else "Links / rechts drücken zum Lenken")
 
 func hop() -> void:
 	if state == St.ROLL and is_instance_valid(lead) and lead.hop():
@@ -640,6 +643,7 @@ func bail() -> void:
 	if state != St.ROLL or lead.s < 30.0 or lead.done:
 		return
 	var n := floorf(cargo * 0.7 * lead.s / Track.FINISH)
+	Feats.count("bail", 1)
 	lead.role = "helper"
 	lead.rausch = false
 	_give_mouse(lead, _mouse_mesh)
@@ -716,18 +720,24 @@ func _unhandled_input(e: InputEvent) -> void:
 				KEY_K: open_wardrobe()
 				KEY_F: open_panel("friends")
 				KEY_B: open_panel("shop")
+				KEY_J: open_panel("feats")
+				KEY_F11: Settings.toggle_full()
 				KEY_T: yodel()
 				KEY_R:
 					if state == St.WALK: walker.place(-4.5, 0.0)
 				KEY_ESCAPE:
 					if state == St.DRESS: wardrobe.close()
 					elif state == St.MENU: panels.close()
+					elif state == St.WALK: open_panel("options")
 				KEY_F3: hud.debug.visible = not hud.debug.visible
 	elif e is InputEventJoypadButton:
 		if e.button_index == JOY_BUTTON_A:
 			press = e.pressed
 			release = not e.pressed
 		elif e.button_index == JOY_BUTTON_X and e.pressed: interact()
+		elif e.button_index == JOY_BUTTON_Y and e.pressed: open_panel("shop")
+		elif e.button_index == JOY_BUTTON_START and e.pressed: open_panel("options")
+		elif e.button_index == JOY_BUTTON_B and e.pressed and state == St.MENU: panels.close()
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and state in [St.READY, St.RESULT]:
 		press = e.pressed
 		release = not e.pressed
@@ -748,8 +758,8 @@ func _look(d: Vector2) -> void:
 	if state == St.DRESS:
 		_dress_yaw += d.x * 0.012
 		return
-	yaw -= d.x * 0.005
-	pitch = clampf(pitch - d.y * 0.004, -1.2, 0.35)
+	yaw -= d.x * 0.005 * Profile.sens
+	pitch = clampf(pitch - d.y * 0.004 * Profile.sens, -1.2, 0.35)
 	_auto_cam = 2.0
 
 func _code(k: Key) -> void:
@@ -887,11 +897,13 @@ func _woke() -> bool:
 	if got[0] >= 1.0: hud.toast("Während du weg warst: %s Käse verkauft, +%s Taler" % [Economy.fmt(got[0]), Economy.fmt(got[1])])
 	return true
 
-## Größe des Imperiums 0..1: halb verkaufte Käse, halb Ausbau. Steuert, wie voll die Musik klingt.
+## Größe des Imperiums 0..1: verkaufte Käse, Upgrades und Gebäude. Steuert, wie voll die Musik klingt.
 func empire() -> float:
 	var n := 0
 	for id: String in Farm.lv: n += int(Farm.lv[id])
-	return clampf(log(1.0 + Farm.sold) / log(Farm.GOAL) * 0.5 + minf(n / 120.0, 1.0) * 0.5, 0.0, 1.0)
+	var b := 0
+	for id: String in Empire.lv: b += Empire.level(id)
+	return clampf(log(1.0 + Farm.sold) / log(Farm.GOAL) * 0.5 + minf(n / 120.0, 1.0) * 0.25 + minf(b / 50.0, 1.0) * 0.25, 0.0, 1.0)
 
 func _throw(dt: float) -> void:
 	_fly.y -= 20.0 * dt
@@ -940,7 +952,7 @@ func _process(dt: float) -> void:
 			f.global_position = c.get_global_transform_interpolated().origin + c.up * c.r * 0.97
 			f.global_rotation = Vector3(0, atan2(-c.dir.x, -c.dir.z), 0)
 			f.speed = c.linear_velocity.length()
-		if c.role == "helper":
+		if c.role == "helper" and c.has_node("Maus"):
 			var m: Node3D = c.get_node("Maus")
 			m.global_transform = Transform3D(Basis(Vector3.UP, atan2(-c.dir.x, -c.dir.z)).scaled(Vector3.ONE * (1.0 + absf(sin(_t * 14.0)) * 0.1)), c.get_global_transform_interpolated().origin + c.up * c.r)
 	_camera(minf(real * 7.0, 1.0))
@@ -956,7 +968,11 @@ func _process(dt: float) -> void:
 	if _stars: _stars.position = cam.position
 	if _trail.emitting:
 		_trail.position = lead.get_global_transform_interpolated().origin + Vector3(0, -lead.r * 0.6, 0.5)
+	if state != St.WALK: guide.visible = false
 	hud.tick(self, sp)
+	if state == St.ROLL: Feats.count("tempo", sp * 3.6)
+	_feat_in -= real
+	if _feat_in <= 0.0 and not bot: _check_feats()
 	_farm_life(0.0 if _woke() else real)
 	if not bot:
 		_save_in -= real
@@ -964,6 +980,15 @@ func _process(dt: float) -> void:
 			_save_in = 15.0
 			save_now()
 	if _lamp.visible: _lamp.position = hero.position + Vector3(0, 5, -7)
+
+func _check_feats() -> void:
+	_feat_in = 1.0
+	var got := Feats.check()
+	if got.is_empty(): return
+	sfx.play("fanfare", -2.0)
+	if got.size() > 3: hud.toast("%d ERFOLGE auf einmal! Schau in die Erfolge" % got.size())
+	else:
+		for id: String in got: hud.toast("ERFOLG: %s   +%d Marken" % [Feats.LIST[id][0], Feats.LIST[id][4]])
 
 func _place_hero(dt: float) -> void:
 	match state:
@@ -1074,7 +1099,7 @@ func _camera(k: float) -> void:
 	cam.position = Vector3(lerpf(cam.position.x, want.x, k), lerpf(cam.position.y, want.y, k), lerpf(cam.position.z, want.z, minf(k * 2.2, 1.0)))
 	track.clear_view(cam.position)
 	cam.look_at(p + Vector3.UP if _thrown else track.world(s + 14.0, lerpf(0.0, p.x - Track.cx(s), 0.75), 1.0 + r * 0.5))
-	var sh := trauma * trauma
+	var sh := trauma * trauma if Profile.shake else 0.0
 	var t := Time.get_ticks_msec() * 0.03
 	cam.h_offset = sin(t * 1.7) * sh * 0.8
 	cam.v_offset = sin(t * 2.3) * sh * 0.6
@@ -1108,7 +1133,10 @@ func _wire_extras() -> void:
 		walker.active = true
 		party.hello())                # vielleicht mit neuem Namen
 	panels.bought.connect(_farm_props)
-	panels.bought.connect(sfx.build)
+	panels.building_bought.connect(func(_id: String) -> void: sfx.build())
+	panels.wiped.connect(func() -> void:
+		save_now()                    # sonst holt die zweite Kopie im Browser den alten Stand zurück
+		get_tree().reload_current_scene())
 	panels.skin_changed.connect(func() -> void:
 		for m in _pile_up: m.material_override = Skins.material(Profile.skin)
 		if is_instance_valid(lead): lead.visual.material_override = Skins.material(Profile.skin, shiny)
@@ -1200,7 +1228,12 @@ func open_panel(id: String) -> void:
 	hud.prompt("")
 	match id:
 		"slot": panels.open_slot()
-		"shop": panels.open_shop()
+		"shop":
+			var at: String = Guide.step().at
+			if at.begins_with("shop:"): panels.shop_tab = at.trim_prefix("shop:")
+			panels.open_shop()
+		"feats": panels.open_feats()
+		"options": panels.open_options()
 		"maps": panels.open_maps()
 		"friends": panels.open_friends()
 
@@ -1220,6 +1253,7 @@ func open_roulette() -> void:
 
 func quest(k: String, n: float) -> void:
 	if bot: return
+	Feats.count(k, n)
 	for d in Quests.count(k, n):
 		hud.toast("AUFTRAG ERLEDIGT: %s   +%d Marken, +1 Shiny" % d)
 		sfx.play("fanfare", -2.0)
@@ -1322,16 +1356,6 @@ func _farm_life(dt: float) -> void:
 		Profile.marks += 50
 		sfx.play("etappe")
 		_step += 1
-	_ai_in -= dt
-	if _ai_in <= 0.0 and Farm.level("helper") > 0 and state in [St.WALK, St.READY, St.ROLL, St.MENU]:
-		_ai_in = maxf(9.0 / Farm.level("helper"), 2.5)
-		if cheeses.filter(func(c): return c.role == "helper").size() < 6:
-			var c := _spawn("helper", 16.0, randf_range(5.0, 10.0) * (1 if randf() < 0.5 else -1))
-			c.ghost = in_round()               # klaut dir unterwegs nichts weg
-			c.turbo = 1.0
-			c.offset = randf_range(-4.0, 4.0)
-			c.top *= minf(1.0 + 0.04 * Farm.level("kitempo"), 1.5)
-			c.linear_velocity = Vector3(0, 0, -12)
 
 func _roll_shiny() -> void:             # etwa jeder 8. Laib glitzert, spätestens der 10.
 	Profile.since_shiny += 1
