@@ -516,6 +516,9 @@ func _tafel_takt() -> void:
 	_titel.position = Vector2(10, 2)
 	_titel.size = Vector2(i, 22)
 	_lesen.visible = b > 350.0
+	_titel.text = "Kapitel %d: %s" % [n + 1, KAPITEL[n].titel]
+	var platz := i - (80.0 if _lesen.visible else 0.0)
+	if _titel.get_theme_font("font").get_string_size(_titel.text, 0, -1, _titel.get_theme_font_size("font_size")).x > platz: _titel.text = KAPITEL[n].titel      # schmal: ohne Nummer
 	_lesen.text = "Lesen" if hud.is_touch else "Lesen (G)"
 	_lesen.position = Vector2(b - 90.0, 5)
 	_lesen.size = Vector2(80, 18)
