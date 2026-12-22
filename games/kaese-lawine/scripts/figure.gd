@@ -23,12 +23,18 @@ const ANKLE := 0.112
 
 static var star: Figure     # die eigene Figur: alle anderen schauen ihr nach
 
+## Greifen: Weltpunkte für [rechte, linke] Hand, leer = Arme frei. Setzt handwork.gd.
+var grips: Array[Vector3] = []
+var raise := 0.0            # so hoch stehen die Füße über dem Boden (Schemel, am Hebel hängen)
+var hold: Node3D            # hängt lotrecht in der rechten Faust (Eimer)
+var _grip := [Vector3.ZERO, Vector3.ZERO]
+var _hold_w := 0.0          # 0..1, wie fest die Hände am Griff sind
+
 var _t := randf() * 20.0
 var _phase := 0.0
 var _j := {}                # Aufhängepunkte: head, foreR, handR, handL (für Eimer, Laibe)
 var _sk := Skeleton3D.new()
 var _mesh := MeshInstance3D.new()
-var _stool: MeshInstance3D
 var _ix := PackedInt32Array()
 var _id := {}
 var _a: Array[Vector3] = []  # Ziele
@@ -133,13 +139,6 @@ func _switch() -> void:
 	_since = 0.0
 	_fidget = 0
 	_fidget_t = -randf_range(3.0, 7.0)
-	if pose == "milk" and _stool == null:
-		_stool = MeshInstance3D.new()
-		_stool.mesh = Looks.part("schemel")
-		_stool.material_override = Meshes.inked()
-		_stool.scale = Vector3.ONE * 0.9
-		add_child(_stool)
-	if _stool: _stool.visible = pose == "milk"
 
 func _step(h: float) -> void:
 	var fast := 1.0 + clampf(speed - 6.0, 0.0, 10.0) * 0.06 if pose in ["run", "ride", "push"] else 1.0
@@ -183,6 +182,16 @@ func _show(dt: float) -> void:
 	var r := Vector3(1, _reach, 1)
 	_sk.set_bone_pose_scale(_id.armR, r if not carry & 1 else Vector3.ONE)
 	_sk.set_bone_pose_scale(_id.armL, r)
+	_sk.position.y = raise
+	if grips.size() == 2: _grip = grips.duplicate()
+	_hold_w = move_toward(_hold_w, float(grips.size() == 2), dt * 6.0)
+	if _hold_w > 0.0:
+		_grab("R", _grip[0])
+		_grab("L", _grip[1])
+	if hold and hold.visible:
+		var fist := _sk.transform * (_sk.get_bone_global_pose(_id.handR) * Vector3(0, -0.06, 0))
+		hold.position = fist - Vector3(0, 0.69 * hold.scale.y, 0)
+		hold.rotation = Vector3(sin(_phase * 2.0) * minf(speed * 0.02, 0.12), 0, sin(_phase) * minf(speed * 0.03, 0.16))
 	_spin += dt * (3.0 + speed * 1.6 + (14.0 if pose in ["air", "fly"] else 0.0))
 	if look.get("hat") == "propeller": _sk.set_bone_pose_rotation(_id.prop, Quaternion(Vector3(0, cos(0.157), sin(0.157)), _spin))
 	match look.get("back"):
@@ -194,6 +203,30 @@ func _show(dt: float) -> void:
 		"jetpack":
 			var k := (1.5 if pose in ["air", "fly", "ride"] else 0.45 + minf(speed * 0.06, 0.6)) * (1.0 + sin(_t * 37.0) * 0.12 + sin(_t * 23.0) * 0.1)
 			_sk.set_bone_pose_scale(_id.flame, Vector3(0.8 + k * 0.15, k, 0.8 + k * 0.15))
+
+## Zwei-Knochen-IK: Schulter und Ellbogen so drehen, dass die Faust auf dem Weltpunkt liegt
+func _grab(side: String, at: Vector3) -> void:
+	var arm: int = _id["arm" + side]
+	var fore: int = _id["fore" + side]
+	var body := _sk.get_bone_global_pose(_id.torso)
+	var p := (_sk.global_transform * body).affine_inverse() * at - _sk.get_bone_rest(arm).origin
+	var a := _sk.get_bone_rest(fore).origin.length()
+	var b := _sk.get_bone_rest(_id["hand" + side]).origin.length() + 0.06
+	var d := maxf(p.length(), 0.08)
+	var k := clampf(d / ((a + b) * 0.97), 1.0, 1.6)      # Gummiarme, wenn es nicht reicht
+	a *= k
+	b *= k
+	var bend := PI - acos(clampf((a * a + b * b - d * d) / (2.0 * a * b), -1.0, 1.0))
+	bend = maxf(bend, 0.06)
+	var line := (Vector3(0, -a, 0) + Quaternion(Vector3.RIGHT, bend) * Vector3(0, -b, 0)).normalized()
+	var out := (Vector3(0, -1, 0) - line * line.dot(Vector3(0, -1, 0))).normalized()      # wohin der Ellbogen zeigt
+	var pn := p / d
+	var hint := Vector3(0.7 if side == "R" else -0.7, -1.0, 0.35)
+	hint = (hint - pn * hint.dot(pn)).normalized()
+	var q := (Basis(pn, hint, pn.cross(hint)) * Basis(line, out, line.cross(out)).transposed()).get_rotation_quaternion()
+	_sk.set_bone_pose_rotation(arm, _sk.get_bone_pose_rotation(arm).slerp(q, _hold_w))
+	_sk.set_bone_pose_rotation(fore, _sk.get_bone_pose_rotation(fore).slerp(Quaternion(Vector3.RIGHT, bend), _hold_w))
+	_sk.set_bone_pose_scale(arm, Vector3(1, lerpf(1.0, k, _hold_w), 1))
 
 ## Ein Bein im Laufkreis: s = vor/zurück, c > 0 = schwingt nach vorn
 func _stride(leg: int, shin: int, foot: int, s: float, c: float, k: float) -> void:
@@ -435,9 +468,9 @@ func _pose(dt: float) -> void:
 		"lever":       # hängt sich an den Hebel: hoch auf die Zehen, dann mit Schwung in die Knie
 			var w := sin(work * PI)
 			var p := smoothstep(0.0, 0.18, work) * (1.0 - smoothstep(0.18, 0.4, work))      # Vorholen
-			a[HIPS] = Vector3(lerpf(0.05, -0.3, w), 0, 0)
-			a[TORSO] = Vector3(lerpf(0.12, -0.5, w) + p * 0.12, 0, 0)
-			a[HEAD] = Vector3(lerpf(0.3, 0.42, w), 0, sin(_t * 24.0) * 0.03 * w)
+			a[HIPS] = Vector3(lerpf(0.05, 0.12, w), 0, 0)
+			a[TORSO] = Vector3(lerpf(0.05, -0.06, w) + p * 0.1, 0, 0)
+			a[HEAD] = Vector3(lerpf(0.25, 0.1, w), 0, sin(_t * 24.0) * 0.03 * w)
 			a[ARM_L] = Vector3(lerpf(2.75, 1.45, w), 0, 0.1)
 			a[ARM_R] = Vector3(lerpf(2.75, 1.45, w), 0, -0.1)
 			a[FORE_L].x = lerpf(0.05, 0.9, w)
@@ -505,7 +538,7 @@ func _carry(f: Dictionary) -> void:
 	var sway := sin(_phase) * minf(speed * 0.05, 0.3)
 	if carry & 1:                          # der Eimer zieht nach rechts, links rudert dagegen
 		a[ARM_R] = Vector3(sway * 0.5, 0, 0.3)
-		a[FORE_R] = Vector3(0.04, 0, 0)
+		a[FORE_R] = Vector3(0.3, 0, 0)
 		a[HAND_R] = Vector3.ZERO
 		a[HIPS].z -= 0.05
 		a[TORSO].z += 0.2 + absf(sway) * 0.15
