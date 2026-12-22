@@ -55,7 +55,7 @@ func _physics_process(dt: float) -> void:
 		flat = flat.move_toward(want, (55.0 if is_on_floor() else 18.0) * dt)
 	velocity.x = flat.x
 	velocity.z = flat.z
-	velocity.y -= 20.0 * dt
+	velocity.y -= 1.25 * Maps.m().grav * dt
 	move_and_slide()
 	if flat.length() > 0.6:
 		face = face.slerp(flat.normalized(), minf(dt * 12.0, 1.0)).normalized() if face.dot(flat.normalized()) > -0.98 else flat.normalized().rotated(Vector3.UP, 0.1)

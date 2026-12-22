@@ -25,6 +25,8 @@ const SORTS := [
 	{"name": "Goldkäse", "col": Color("ffd700"), "rind": Color("fff2a0")},
 ]
 
+var pay := 1.0                # Geldfaktor des Bergs
+var bonus := 1.0              # Freunde in der Nähe
 var money := 0.0
 var earned := 0.0
 var lv := {"size": 0, "speed": 0, "rind": 0, "extra": 0, "helper": 0, "sort": 0}
@@ -78,10 +80,10 @@ func helper_interval(n: int) -> float: return 14.0 / maxf(n, 1)
 
 func sale(hp: float, gates: int, share := 1.0) -> float:
 	return SALE_BASE * pow(1.3, lv.size) * (1.0 + 0.12 * lv.speed) * sort_mult() \
-		* (0.25 + 0.75 * hp) * pow(1.4, gates) * share
+		* (0.25 + 0.75 * hp) * pow(1.4, gates) * share * pay * bonus
 
 func smash(base: float, combo: int) -> float:
-	return base * (1.0 + 0.25 * lv.size) * sort_mult() * (1.0 + 0.1 * mini(combo, 40))
+	return base * (1.0 + 0.25 * lv.size) * sort_mult() * (1.0 + 0.1 * mini(combo, 40)) * pay * bonus
 
 static func fmt(v: float) -> String:
 	if v >= 1e6:

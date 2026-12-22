@@ -9,6 +9,7 @@ signal to_alm
 signal use
 signal dress
 signal volume
+signal friends
 
 var is_touch := false
 var debug: Label
@@ -42,6 +43,8 @@ var _menu: HBoxContainer
 var _white: ColorRect
 var _rival: Label
 var _state := 4
+var _quests: Label
+var _mates: Label
 
 func _ready() -> void:
 	_root = Control.new()
@@ -104,6 +107,28 @@ func _ready() -> void:
 
 func set_touch() -> void:
 	is_touch = true
+
+static func text(t: String, size: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+static func button(t: String, size: int, minimum: Vector2, col: Color) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = minimum
+	b.add_theme_font_size_override("font_size", size)
+	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.5))
+	b.add_theme_stylebox_override("normal", style(col, 8))
+	b.add_theme_stylebox_override("hover", style(col.lightened(0.15), 8))
+	b.add_theme_stylebox_override("pressed", style(col.darkened(0.2), 8))
+	b.add_theme_stylebox_override("disabled", style(Color(0.2, 0.2, 0.24, 0.7), 8))
+	return b
 
 static func style(c: Color, margin := 12) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -180,9 +205,9 @@ func _extra() -> void:
 		l.reparent(_title)
 	_menu = HBoxContainer.new()
 	_menu.add_theme_constant_override("separation", 8)
-	_place(_menu, Control.PRESET_TOP_RIGHT, Rect2(-330, 16, 314, 46))
+	_place(_menu, Control.PRESET_TOP_RIGHT, Rect2(-460, 16, 444, 46))
 	_menu.alignment = BoxContainer.ALIGNMENT_END
-	for m in [["Kleidung (K)", dress], ["Ton", volume]]:
+	for m in [["Kleidung (K)", dress], ["Freunde (F)", friends], ["Ton", volume]]:
 		var bt := Button.new()
 		bt.text = m[0]
 		bt.focus_mode = Control.FOCUS_NONE
@@ -201,6 +226,9 @@ func _extra() -> void:
 	_prompt.add_theme_stylebox_override("hover", style(Color("4eab56")))
 	_prompt.pressed.connect(func() -> void: use.emit())
 	_place(_prompt, Control.PRESET_CENTER_BOTTOM, Rect2(-240, -250, 480, 58))
+	_quests = _label(17, Color("fff2c8"), Control.PRESET_TOP_LEFT, Rect2(26, 58, 460, 90))
+	_mates = _label(18, Color("9fe8ff"), Control.PRESET_BOTTOM_LEFT, Rect2(24, -270, 360, 170))
+	_mates.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_talk = PanelContainer.new()
 	_talk.add_theme_stylebox_override("panel", style(Color(0.1, 0.09, 0.12, 0.88), 16))
 	_talk.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -228,6 +256,8 @@ func mode(st: int) -> void:       # 0 anschieben, 1 rollen, 2 Ergebnis, 3 Ende, 
 	for c: Control in [_shop, _hp, _speed, _prog, _hint, _time, _money, _combo, _rival, _msg, _msg2]:
 		c.visible = play
 	_earned.visible = st != 3
+	_quests.visible = st == 4
+	_mates.visible = play or st == 4
 	_menu.visible = st == 4
 	if st == 3:
 		_talk_t = 0.0
@@ -236,6 +266,7 @@ func mode(st: int) -> void:       # 0 anschieben, 1 rollen, 2 Ergebnis, 3 Ende, 
 
 func title(on: bool) -> void:
 	_title.visible = on
+	_quests.visible = not on and _state == 4
 
 func prompt(t: String) -> void:
 	_prompt.visible = t != ""
@@ -262,18 +293,22 @@ func flash() -> void:
 func tick(g: Node, speed: float) -> void:
 	var dt := get_process_delta_time()
 	_talk_t -= dt
-	_talk.visible = _talk_t > 0.0 and _state != 5
+	_talk.visible = _talk_t > 0.0 and _state < 5
+	if _mates.visible: _mates.text = g.mates_text()
 	_toast_t -= dt
 	if _toast_t <= 0.0:
 		_toast.text = _toasts.pop_front() if _toasts.size() else ""
 		_toast_t = 2.6 if _toast.text != "" else 0.0
 	if _state == 4:
 		_earned.position.y = 20
-		_earned.text = "%s Käsemarken   ·   Geheimnisse %d/%d   ·   Rekord %s" % [Economy.fmt(Profile.marks), Profile.secrets.size(), Profile.SECRETS.size(), Economy.fmt(Profile.best)]
+		var q := "Aufträge (je +1 Shiny-Käse)"
+		for a in Quests.active: q += "\n%s   %s/%s   +%d" % [Quests.text(a), Economy.fmt(minf(a.p, a.goal)), Economy.fmt(a.goal), Quests.reward(a)]
+		_quests.text = q
+		_earned.text = "%s Käsemarken   ·   %d Shiny   ·   Geheimnisse %d/%d   ·   Rekord %s" % [Economy.fmt(Profile.marks), Profile.shinies, Profile.secrets.size(), Profile.SECRETS.size(), Economy.fmt(Profile.best)]
 	_bar.visible = _state == 0
 	_jump.visible = is_touch and _state in [1, 4]
 	if _state > 2:
-		if _state == 5: _earned.text = ""
+		if _state >= 5: _earned.text = ""
 		return
 	_earned.position.y = 64
 	var eco: Economy = g.eco
@@ -298,7 +333,7 @@ func tick(g: Node, speed: float) -> void:
 		debug.text = "FPS %d\nTempo %.1f m/s (max %.1f)\nHeil %.0f %%  Tore %d\nQuer %.1f  Laibe %d\nWoche %d  Runde Nr. %d" % [
 			Engine.get_frames_per_second(), speed, g.lead.top, g.lead.hp * 100, g.lead.gates, g.lead.lat, g.cheeses.size(), g.week, g.rolls]
 
-func end(eco: Economy, res: Dictionary, st: Dictionary) -> void:
+func end(eco: Economy, mates: Array, res: Dictionary, st: Dictionary) -> void:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", style(Color(0.1, 0.09, 0.12, 0.92), 22))
 	_place(p, Control.PRESET_LEFT_WIDE, Rect2(24, 24, 580, -48))
@@ -309,13 +344,15 @@ func end(eco: Economy, res: Dictionary, st: Dictionary) -> void:
 	_line(v, "NEUER REKORD!" if res.record else "Feierabend!", 34, Color("7dff8a") if res.record else Color.WHITE)
 	_line(v, Economy.fmt(eco.earned) + " Punkte", 46, Color("ffe26b"))
 	_line(v, "Fahrten: %d  ·  Laibe: %d  ·  Plattgewalzt: %d  ·  Kombo: %d" % [st.rolls, st.delivered, st.smashed, st.combo], 16, Color("cfd3e0"))
-	_line(v, "+%d Käsemarken für den Kleiderschrank" % res.marks, 20, Color("ffc24a"))
-	_line(v, "Dorf-Rangliste", 20, Color("9fe8ff"))
-	var rows: Array = [["DU", Profile.best, true]]
+	_line(v, "+%d Käsemarken" % res.marks, 20, Color("ffc24a"))
+	_line(v, "Dorf-Rangliste" if mates.is_empty() else "Dorf-Rangliste mit deinen Freunden", 20, Color("9fe8ff"))
+	var rows: Array = [["DU", Profile.best, true]] + mates
 	for r in Profile.RIVALS:
 		rows.append([r[0], r[1], false])
 	rows.sort_custom(func(a, b): return a[1] > b[1])
+	var mine: int = rows.find_custom(func(x): return x[0] == "DU")
 	for i in rows.size():
+		if rows.size() > 11 and absi(i - clampi(mine, 5, rows.size() - 6)) > 5 and rows[i][2] is bool and not rows[i].size() > 3: continue
 		var h := HBoxContainer.new()
 		v.add_child(h)
 		for part in [["%d.  %s" % [i + 1, rows[i][0]], true], [Economy.fmt(rows[i][1]), false]]:

@@ -38,6 +38,7 @@ func dress(l: Dictionary) -> void:
 	var p := Looks.build(l)
 	for j: String in p:
 		_m[j].mesh = Meshes.merge(p[j])
+		_m[j].material_override = Meshes.inked()
 
 func head_scale(k: float) -> void:
 	_j.head.scale = Vector3.ONE * k

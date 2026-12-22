@@ -19,6 +19,7 @@ func _initialize() -> void:
 	ok(e.sale(1, 0) > e.sale(0.5, 0) and e.sale(1, 1) > e.sale(1, 0), "heil und durch Tore = mehr Wert")
 	ok(Economy.fmt(1234567) == "1,23 Mio." and Economy.fmt(12345) == "12.345", "Zahlenformat " + Economy.fmt(1234567))
 	var args := OS.get_cmdline_user_args()      # optional: -- <Zufallszahl>
+	if args.size() > 1: Profile.map = int(args[1])       # zweite Zahl: Berg 0 bis 3
 	if await play(int(args[0]) if args.size() else 0) != true:
 		ok(false, "Runde abgebrochen (Skriptfehler?)")
 	print("Ergebnis: %d Fehler" % failed)

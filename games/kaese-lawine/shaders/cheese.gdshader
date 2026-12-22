@@ -1,0 +1,27 @@
+shader_type spatial;
+#include "res://shaders/cheese.gdshaderinc"
+uniform int pat = 0;
+uniform vec4 c1 : source_color; uniform vec4 c2 : source_color; uniform vec4 c3 : source_color;
+uniform float shiny = 0.0;
+varying vec3 lp;
+void vertex() { lp = VERTEX; }
+void fragment() {
+	vec4 k = vec4(pow(COLOR.rgb, vec3(1.75)), 0.0);
+	if (pat > 0) k = cheese_skin(pat, c1.rgb, c2.rgb, c3.rgb, abs(lp.x) > 0.365, length(lp.yz), atan(lp.z, lp.y) / 6.28318 + 0.5, lp.x, TIME);
+	if (shiny > 0.5) {
+		float w = fract(lp.y * 0.5 + lp.z * 0.4 + lp.x * 0.5 - TIME * 0.7);
+		float s = smoothstep(0.0, 0.08, w) * smoothstep(0.2, 0.1, w);
+		vec2 q = floor(lp.yz * 9.0 + lp.x * 5.0);
+		float st = step(0.93, ch(q)) * pow(0.5 + 0.5 * sin(TIME * 6.0 + ch(q + 2.0) * 50.0), 4.0);
+		k.rgb = mix(k.rgb, hue(lp.y * 0.4 + TIME * 0.3), 0.22) + s * 0.55 + st;
+		k.a += s * 0.5 + st + 0.12;
+	}
+	ALBEDO = k.rgb;
+	ROUGHNESS = 0.55;
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	EMISSION = k.rgb * (k.a + rim * 0.4);
+}
+void light() {
+	float l = dot(NORMAL, LIGHT);
+	DIFFUSE_LIGHT += (smoothstep(-0.05, 0.22, l) * 0.72 + smoothstep(0.45, 0.6, l) * 0.28) * ATTENUATION * LIGHT_COLOR / PI;
+}

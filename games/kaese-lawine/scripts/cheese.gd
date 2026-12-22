@@ -28,6 +28,7 @@ var lat := 0.0
 var visual: MeshInstance3D
 var rausch := false         # Käserausch: schneller, unverwundbar, walzt alles nieder
 var up := Vector3.UP
+var shiny := false
 var _air := 0.0
 var _hop_cd := 0.0
 var _hit_cd := 0.0
@@ -61,6 +62,7 @@ func setup(t: Track, eco: Economy, role_: String, mesh: Mesh) -> void:
 	linear_damp = 0.0
 	visual = MeshInstance3D.new()
 	visual.mesh = mesh
+	visual.material_override = Skins.material(Profile.skin, shiny)
 	visual.top_level = true
 	visual.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(visual)
@@ -90,6 +92,7 @@ func _physics_process(dt: float) -> void:
 	_air = 0.0 if grounded else _air + dt
 	var fwd := -v.z
 	if s < Track.FINISH + 8.0:
+		fwd += (16.0 - Maps.m().grav) * 0.3 * dt      # auf dem Mond schiebt der Hang zu wenig
 		fwd -= 5.4 / pow(top * (1.3 if rausch else 1.0), 2.0) * fwd * absf(fwd) * dt
 		if rausch:
 			fwd += 7.0 * dt
@@ -102,7 +105,7 @@ func _physics_process(dt: float) -> void:
 	var want := Track.dcx(s) * fwd + steer * LAT_SPEED
 	if absf(lat) > Track.HALF + 2.5:
 		want = Track.dcx(s) * fwd - signf(lat) * 9.0
-	var grip := 1.0 if grounded else 0.35
+	var grip: float = Maps.m().grip if grounded else 0.35
 	v.x = move_toward(v.x, want, LAT_ACCEL * grip / (1.0 + 0.05 * size_level) * dt)
 	v.z = -fwd
 	linear_velocity = v

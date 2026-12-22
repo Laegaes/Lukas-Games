@@ -11,7 +11,8 @@ js = (web / "index.js").read_text().replace("</script", "<\\/script")
 tag = '<script src="index.js"></script>'
 assert tag in html
 b64 = {n: base64.b64encode(gzip.compress((web / n).read_bytes(), 9)).decode() for n in ("index.wasm", "index.pck")}
-data = "".join(f'<script type="text/plain" id="{n}">{d}</script>\n' for n, d in b64.items())
+net = "<script>" + "\n".join((root / "lib" / f).read_text().replace("</script", "<\\/script") for f in ("peerjs.min.js", "net.js")) + "</script>\n"
+data = net + "".join(f'<script type="text/plain" id="{n}">{d}</script>\n' for n, d in b64.items())
 data += "".join(f'<script type="text/plain" id="{f.name}">{base64.b64encode(f.read_bytes()).decode()}</script>\n' for f in web.glob("*.worklet.js"))
 shim = """<script>
 (() => { const real = window.fetch;

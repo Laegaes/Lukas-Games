@@ -1,7 +1,7 @@
 extends Node3D
 ## Ablauf: frei herumlaufen -> anschieben -> auf dem Käse reiten -> verkaufen -> aufrüsten, 5 Minuten lang.
 
-enum St { READY, ROLL, RESULT, END, WALK, DRESS }
+enum St { READY, ROLL, RESULT, END, WALK, DRESS, CASINO, MENU }
 const KONAMI := [KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_LEFT, KEY_RIGHT, KEY_B, KEY_A]
 
 var eco := Economy.new()
@@ -13,6 +13,9 @@ var walker := Walker.new()
 var hero := Figure.new()
 var secrets := Secrets.new()
 var wardrobe := Wardrobe.new()
+var panels := Panels.new()
+var roulette := Roulette.new()
+var party := Party.new()
 var state := St.WALK
 var time_left := Economy.ROUND_TIME
 var started := false
@@ -61,12 +64,23 @@ var _mouse_mesh: ArrayMesh
 var _dress_yaw := 0.0
 var _overtaken := 0
 var _trail: CPUParticles3D
+var shiny := false            # dieser Laib glitzert
+var sale := 0.0               # Wert des gerade verkauften Laibs, setzbar beim Roulette
+var _fire: Gradient
+var _weather: CPUParticles3D
+var _stars: Node3D
+var _infected_cd := 0.0
+var _shove_cd := 0.0
 
 func _ready() -> void:
 	Profile.write = Profile.write and not bot
 	Profile.load_file()
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(Profile.volume, 0.0001)))
 	week = int((Time.get_unix_time_from_system() / 86400.0 + 3.0) / 7.0)   # Montag = neuer Berg
+	Maps.cur = Maps.cur if Net.on() else Profile.map
+	eco.pay = Maps.m().pay
+	Quests.fill()
+	PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, Maps.m().grav)
 	_world()
 	track.setup(week)
 	add_child(track)
@@ -95,7 +109,10 @@ func _ready() -> void:
 		Profile.volume = 0.0 if Profile.volume > 0.7 else Profile.volume + 0.5
 		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(Profile.volume, 0.0001)))
 		Profile.save())
+	hud.friends.connect(open_panel.bind("friends"))
 	hud.add_child(wardrobe)
+	hud.add_child(panels)
+	_wire_extras()
 	wardrobe.changed.connect(func(l: Dictionary) -> void:
 		hero.dress(l)
 		hero.pose = "dance")
@@ -105,7 +122,8 @@ func _ready() -> void:
 		hud.mode(state)
 		walker.active = true
 		_auto_cam = 0.0
-		hero.dress(Profile.look))
+		hero.dress(Profile.look)
+		party.hello())
 	cam.fov = 70
 	cam.far = 480
 	cam.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
@@ -154,7 +172,7 @@ func _effects() -> void:
 	var g := Gradient.new()
 	g.set_color(0, Color("fff27a"))
 	g.set_color(1, Color("ff3a1e"))
-	_trail.color_ramp = g
+	_fire = g
 	var c := Curve.new()
 	c.add_point(Vector2(0, 1))
 	c.add_point(Vector2(1, 0))
@@ -177,8 +195,8 @@ func _particles(m: Mesh, life: float) -> CPUParticles3D:
 func _world() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, -35, 0)
-	sun.light_color = Color("fff1d6")
-	sun.light_energy = 0.62
+	sun.light_color = Maps.col("sun")
+	sun.light_energy = Maps.m().sunE
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 70
@@ -186,22 +204,23 @@ func _world() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := ProceduralSkyMaterial.new()
-	sky.sky_top_color = Color("3f8fdc")
-	sky.sky_horizon_color = Color("cfe9f7")
-	sky.ground_horizon_color = Color("cfe9f7")
-	sky.ground_bottom_color = Color("a8cfe0")
+	sky.sky_top_color = Maps.col("top")
+	sky.sky_horizon_color = Maps.col("hor")
+	sky.ground_horizon_color = Maps.col("hor")
+	sky.ground_bottom_color = Maps.col("hor").darkened(0.1)
 	env.sky = Sky.new()
 	env.sky.sky_material = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("d3e4ff")
-	env.ambient_light_energy = 0.46
+	env.ambient_light_color = Maps.col("amb")
+	env.ambient_light_energy = Maps.m().ambE
 	env.fog_enabled = true
-	env.fog_light_color = Color("cfe6f3")
-	env.fog_density = 0.0022
+	env.fog_light_color = Maps.col("fog")
+	env.fog_density = Maps.m().fogd
 	env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	_make_weather()
 
 # --- Zu Fuß ---------------------------------------------------------------
 
@@ -220,10 +239,14 @@ func _find_near() -> void:
 	var p := walker.position
 	_near = {}
 	_cow = null
-	if p.distance_to(lead.global_position) < 3.4:
+	if p.distance_to(lead.global_position) < 4.4:
 		_near = {"text": "Käse anschieben: Runde starten!", "go": start_round}
 	elif p.distance_to(track.world(3.0, -6.6)) < 3.6:
 		_near = {"text": "Kleiderschrank öffnen", "go": open_wardrobe}
+	elif p.distance_to(track.world(5.5, 5.2)) < 3.0:
+		_near = {"text": "Käsomat: Skin ziehen (%d Shiny)" % Profile.shinies, "go": open_panel.bind("slot")}
+	elif p.distance_to(track.world(5.5, 10.2)) < 3.0:
+		_near = {"text": "Bergkarte: Berg wählen", "go": open_panel.bind("maps")}
 	else:
 		for sp in secrets.spots:
 			if p.distance_to(sp.pos) < sp.r:
@@ -237,6 +260,9 @@ func _find_near() -> void:
 	hud.prompt(_near.get("text", ""))
 
 func interact() -> void:
+	if state == St.RESULT:
+		open_roulette()
+		return
 	if state == St.WALK and not _near.is_empty():
 		_idle = 0.0
 		hud.title(false)
@@ -261,7 +287,21 @@ func find_secret(id: String) -> void:
 	hud.secret(id)
 	hud.refresh(eco)
 
+## Anstoß durch den Spieler; mit Freunden starten alle zusammen
 func start_round() -> void:
+	if Net.on():
+		Net.send({"t": "go"})
+	begin_round(Economy.ROUND_TIME)
+
+func begin_round(left: float) -> void:
+	if in_round():
+		return
+	if state == St.DRESS: wardrobe.close()
+	panels.pulling = false
+	panels.close()
+	time_left = clampf(left, 5.0, Economy.ROUND_TIME)
+	started = Net.on()
+	for m in track.stations: m.visible = false
 	walker.active = false
 	hud.title(false)
 	hud.prompt("")
@@ -269,6 +309,7 @@ func start_round() -> void:
 		_remove(lead)
 	track.revive()
 	sfx.music("fahrt")
+	_roll_shiny()
 	_ready_roll()
 
 # --- Fahrt ----------------------------------------------------------------
@@ -277,15 +318,18 @@ func _ready_roll() -> void:
 	state = St.READY
 	hud.mode(state)
 	mesh = Meshes.cheese(Economy.SORTS[eco.lv.sort])
-	lead = _spawn("lead", 0.0, 0.0)
+	lead = _spawn("lead", 0.0, _lane())
 	lead.freeze = true
 	charge = -1.0
+	sale = 0.0
+	hud.prompt("")
 	_thrown = false
 	hud.message("")
 	hud.hint("LEERTASTE halten und im grünen Bereich loslassen" if not hud.is_touch else "Bildschirm halten und im grünen Bereich loslassen")
 
 func _spawn(role: String, s: float, lat: float) -> Cheese:
 	var c := Cheese.new()
+	c.shiny = shiny and role == "lead"
 	c.setup(track, eco, role, mesh)
 	c.position = track.world(s, lat, c.r + 0.05)
 	c.smashed.connect(_on_smash)
@@ -333,6 +377,7 @@ func launch(power: float) -> void:
 		pop("PERFEKT!", lead.global_position + Vector3.UP * 4, Color("7dff8a"), 1.4)
 		trauma = maxf(trauma, 0.35)
 		sfx.play("juhu")
+		quest("perfect", 1)
 	sfx.play("whoosh")
 	sfx.play("thud")
 	for i in eco.lv.extra:
@@ -360,6 +405,8 @@ func buy(id: String) -> void:
 func _rausch() -> void:
 	rausch_t = 4.0
 	rausch_count += 1
+	quest("rausch", 1)
+	Net.send({"t": "r"})
 	next_rausch = combo + 25 + 8 * eco.lv.extra
 	lead.rausch = true
 	lead.hp = minf(lead.hp + 0.15, 1.0)
@@ -373,6 +420,7 @@ func _on_smash(c: Cheese, o: Track.Obj) -> void:
 	var pos := o.pos + Vector3.UP * 1.2
 	var mine := c.role != "helper"
 	if o.kind == "gate":
+		quest("gate", 1)
 		sfx.play("gate")
 		pop("WERT x1,4", pos + Vector3.UP * 3, Color("ff8fb3"), 1.6)
 		trauma = maxf(trauma, 0.3)
@@ -381,6 +429,9 @@ func _on_smash(c: Cheese, o: Track.Obj) -> void:
 		combo += 1
 		combo_t = 1.6
 		best_combo = maxi(best_combo, combo)
+		if combo % 5 == 0: quest("combo", combo)
+		if o.kind in ["cow", "fence", "tree", "coin"]: quest(o.kind, 1)
+		if o.kind == "cow" and c.role == "lead": Net.send({"t": "b", "p": Party._r(pos), "h": 0.1})
 		if state == St.ROLL and combo >= next_rausch:
 			_rausch()
 		if combo == 100 and not _rained:
@@ -443,6 +494,7 @@ func _on_land(c: Cheese, power: float) -> void:
 		sfx.play("thud", 2.0, 0.8)
 		burst(c.global_position - Vector3.UP * c.r, Color("8fce69"), 10)
 		if power > 0.7:
+			quest("flight", 1)
 			var v := eco.smash(4.0 * power, combo)
 			eco.earn(v)
 			roll_money += v
@@ -450,7 +502,9 @@ func _on_land(c: Cheese, power: float) -> void:
 
 func _on_finish(c: Cheese) -> void:
 	delivered += 1
+	quest("sold", 1)
 	var v := eco.sale(c.hp, c.gates, 1.0 if c.role == "lead" else Economy.HELPER_SHARE)
+	if c.shiny: v *= 2.0
 	eco.earn(v)
 	_stack()
 	if c.role != "helper":
@@ -460,6 +514,16 @@ func _on_finish(c: Cheese) -> void:
 	if c.role == "lead" and state == St.ROLL:
 		sfx.play("jodel")
 		_end_roll("Makellos!" if c.hp > 0.99 else "%d %% heil angekommen" % roundi(c.hp * 100))
+		if c.shiny:
+			Profile.shinies += 1
+			Profile.save()
+			hud.toast("SHINY geliefert! Doppelter Wert und +1 Shiny-Käse für den Käsomaten")
+			sfx.play("geheim", 3.0)
+		if not bot:
+			sale = v
+			result_t = 6.0
+			hud.prompt("Ab ins Käsino: %s Taler auf Roulette setzen" % Economy.fmt(v))
+			hud.hint("LEERTASTE: weiter ohne Risiko" if not hud.is_touch else "Tippen: weiter ohne Risiko")
 	else:
 		var tw := c.create_tween()     # hängt am Laib, stirbt also mit ihm
 		tw.tween_interval(1.2)
@@ -472,6 +536,7 @@ func _on_crumble(c: Cheese) -> void:
 		c.visible = false
 		c.visual.visible = false
 		_thrown = true
+		quest("crash", 1)
 		_fly = c.linear_velocity * 0.9 + Vector3(randf_range(-4, 4), 13, 0)
 		_spin = 0.0
 		sfx.play("schrei", 2.0)
@@ -493,6 +558,7 @@ func _next_roll() -> void:
 	for c in cheeses.duplicate():
 		if c.role != "helper":
 			_remove(c)
+	_roll_shiny()
 	_ready_roll()
 
 func _stack() -> void:            # der Käseberg im Tal wächst mit
@@ -500,6 +566,7 @@ func _stack() -> void:            # der Käseberg im Tal wächst mit
 		return
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
+	mi.material_override = Skins.material(Profile.skin)
 	var n := _pile % 44
 	var layer := _pile / 44
 	var ring := 1 if n < 8 else (2 if n < 22 else 3)
@@ -522,12 +589,17 @@ func _end_round() -> void:
 	hero.position = track.world(643.0, 0.0)
 	hero.rotation = Vector3(0, PI, 0)
 	hero.pose = "dance"
+	hud.prompt("")
+	quest("score", eco.earned)
+	var old_best := Profile.best
 	var res := Profile.round_done(eco.earned)
+	for i in Maps.LIST.size():
+		if old_best < Maps.LIST[i].need and Maps.open(i): hud.toast.call_deferred("NEUER BERG FREI: %s! Schau auf die Bergkarte" % Maps.LIST[i].name)
 	sfx.play("fanfare", 2.0)
 	sfx.music("alm")
 	sfx.music_pitch = 1.0
 	hud.mode(state)
-	hud.end(eco, res, {"rolls": rolls, "delivered": delivered, "smashed": smashed_total, "combo": best_combo})
+	hud.end(eco, mate_rows(), res, {"rolls": rolls, "delivered": delivered, "smashed": smashed_total, "combo": best_combo})
 
 # --- Eingabe --------------------------------------------------------------
 
@@ -563,10 +635,13 @@ func _unhandled_input(e: InputEvent) -> void:
 			match e.keycode:
 				KEY_E, KEY_ENTER: interact()
 				KEY_K: open_wardrobe()
+				KEY_F: open_panel("friends")
+				KEY_T: yodel()
 				KEY_R:
 					if state == St.WALK: walker.place(-2.0, 3.2)
 				KEY_ESCAPE:
 					if state == St.DRESS: wardrobe.close()
+					elif state == St.MENU: panels.close()
 				KEY_F3: hud.debug.visible = not hud.debug.visible
 				_:
 					if e.keycode >= KEY_1 and e.keycode <= KEY_6: buy(Economy.UPS[e.keycode - KEY_1].id)
@@ -584,7 +659,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			St.ROLL: hop()
 			St.WALK: walker.jump()
 			St.RESULT:
-				if result_t < 2.4: _next_roll()
+				if result_t < 5.6 if sale > 0.0 else result_t < 2.4: _next_roll()
 	elif release and state == St.READY and charge >= 0.0:
 		launch(power())
 
@@ -661,7 +736,7 @@ func _physics_process(dt: float) -> void:
 			hud.talk("Du", "Zzzzz ... noch fünf Minuten ... und ein Käsebrot ...")
 			find_secret("schlaf")
 		return
-	if state in [St.END, St.DRESS]:
+	if state in [St.END, St.DRESS, St.MENU] or (state == St.CASINO and not Net.on()):
 		return
 	if started:
 		time_left -= dt
@@ -680,6 +755,9 @@ func _physics_process(dt: float) -> void:
 			hud.toast("Platz %d! Du hast %s überholt" % [Profile.RIVALS.size() - _overtaken, Profile.RIVALS[_overtaken][0]])
 			sfx.play("fanfare", -4.0)
 			_overtaken += 1
+	_infected_cd -= dt
+	_shove_cd -= dt
+	eco.bonus = 1.25 if party.near else 1.0
 	combo_t -= dt
 	if combo_t <= 0.0:
 		combo = 0
@@ -693,6 +771,10 @@ func _physics_process(dt: float) -> void:
 				launch(0.85)
 		St.ROLL:
 			lead.steer = _steer_input()
+			if party.shove(lead, dt) and _shove_cd <= 0.0:
+				_shove_cd = 0.6
+				sfx.play("thud", 2.0, 1.3)
+				trauma = maxf(trauma, 0.3)
 			rausch_t -= dt
 			lead.rausch = rausch_t > 0.0
 			if rausch_t <= 0.0: sfx.music_pitch = 1.0
@@ -752,7 +834,13 @@ func _process(dt: float) -> void:
 	_camera(minf(real * 7.0, 1.0))
 	var sp := lead.linear_velocity.length() if is_instance_valid(lead) and state in [St.ROLL, St.RESULT] and not _thrown else 0.0
 	sfx.set_roll(sp if sp > 0.0 and lead.grounded else 0.0, lead.r if is_instance_valid(lead) else 1.0)
-	_trail.emitting = state == St.ROLL and rausch_t > 0.0
+	var fancy: bool = Profile.skin != "" and Skins.LIST[Profile.skin][1] >= 3
+	_trail.emitting = state == St.ROLL and (rausch_t > 0.0 or shiny or fancy)
+	_trail.color = Color.WHITE if rausch_t > 0.0 else (Skins.color(Skins.LIST[Profile.skin][1]) if fancy else Color("bff4ff"))
+	_trail.scale_amount_max = 1.5 if rausch_t > 0.0 else 0.8
+	_trail.color_ramp = _fire if rausch_t > 0.0 else null
+	if _weather: _weather.position = cam.position + Vector3(0, 9.0 if Maps.cur == 1 else -5.0, -14)
+	if _stars: _stars.position = cam.position
 	if _trail.emitting:
 		_trail.position = lead.get_global_transform_interpolated().origin + Vector3(0, -lead.r * 0.6, 0.5)
 	hud.tick(self, sp)
@@ -774,8 +862,17 @@ func _place_hero(dt: float) -> void:
 			hero.position = track.world(7.5, -1.5)
 			hero.rotation = Vector3(0, PI - 0.35 + _dress_yaw, 0)
 			if hero.pose != "dance": hero.pose = "idle"
+		St.CASINO:
+			hero.position = roulette.ball_pos + Vector3.UP * roulette.ball_r * 0.97
+			hero.rotation = Vector3(0, atan2(-roulette.ball_dir.x, -roulette.ball_dir.z), 0)
+			hero.lean = 0.0
+			hero.speed = 20.0
+			hero.pose = "ride" if roulette.spinning else ("dance" if roulette.won else ("lie" if roulette.stake <= 0.0 else "wave"))
+		St.MENU:
+			hero.pose = "idle"
+			hero.speed = 0.0
 		St.READY:
-			hero.position = track.world(-lead.r - 0.75, 0.0)
+			hero.position = track.world(-lead.r - 0.75, _lane())
 			hero.rotation = Vector3.ZERO
 			hero.pose = "push"
 			hero.speed = 5.0 if charge >= 0.0 else 0.0
@@ -818,6 +915,20 @@ func _camera(k: float) -> void:
 			cam.look_at(cam.position + Vector3(0.0, -0.1, -1.0))
 			cam.fov = lerpf(cam.fov, 52.0, k)
 			return
+		St.MENU:
+			return
+		St.CASINO:
+			var mid := Roulette.PLACE
+			var close := smoothstep(0.55, 0.95, roulette.t / Roulette.DUR) if roulette.spinning or roulette.result >= 0 else 0.0
+			var out := (roulette.ball_pos - mid) * Vector3(1, 0, 1)
+			var far_ := mid + Vector3(0, 16.5, 22.0)
+			var near_ := mid + out * 1.55 + Vector3(0, 6.5, 0.0)
+			cam.position = cam.position.lerp(far_.lerp(near_, close), minf(k * 0.6, 1.0)) if cam.position.distance_to(mid) < 60.0 else far_
+			cam.look_at(mid + out * lerpf(0.12, 0.75, close) + Vector3(0, -1.0, lerpf(5.0, 0.0, close)))
+			cam.h_offset = 0.0
+			cam.v_offset = 0.0
+			cam.fov = 62
+			return
 		St.END:
 			var a := _t * 0.25
 			p = hero.position + Vector3(0, 1.4, 0)
@@ -849,6 +960,193 @@ func _camera(k: float) -> void:
 	cam.v_offset = sin(t * 2.3) * sh * 0.6
 	cam.rotate_object_local(Vector3.BACK, sin(t * 1.1) * sh * 0.05)
 	cam.fov = lerpf(cam.fov, 66.0 + clampf(speed - 12.0, 0.0, 35.0) * 0.75 + (8.0 if rausch_t > 0.0 else 0.0), k * 0.4)
+
+# --- Käsino, Fenster, Freunde -----------------------------------------------
+
+func _wire_extras() -> void:
+	roulette.ui = Control.new()
+	hud.add_child(roulette.ui)
+	add_child(roulette)
+	roulette.sound.connect(func(id: String, p: float) -> void: sfx.play(id, 0.0, p))
+	roulette.paid.connect(func(delta: float, jackpot: bool) -> void:
+		eco.money = maxf(eco.money + delta, 0.0)
+		eco.earned = maxf(eco.earned + delta, 0.0)
+		roll_money += delta
+		if delta > 0.0: quest("casino", 1)
+		if jackpot:
+			Profile.shinies += 3
+			Profile.save()
+			hud.flash()
+			hud.toast("JACKPOT! Käse-Null! +3 Shiny-Käse"))
+	roulette.closed.connect(func() -> void:
+		if state == St.CASINO: _next_roll())
+	panels.sound.connect(func(id: String, p: float) -> void: sfx.play(id, 0.0, p))
+	panels.closed.connect(func() -> void:
+		if state != St.MENU: return
+		state = St.WALK
+		hud.mode(state)
+		walker.active = true)
+	panels.skin_changed.connect(func() -> void:
+		if is_instance_valid(lead): lead.visual.material_override = Skins.material(Profile.skin, shiny)
+		party.hello())
+	panels.map_chosen.connect(func(i: int) -> void:
+		if Net.on() and Net.id != 0:
+			hud.toast("Den Berg wählt der Gastgeber")
+			return
+		Net.send({"t": "map", "m": i})
+		change_map(i, true))
+	panels.host_asked.connect(func() -> void: _connect(""))
+	panels.join_asked.connect(_connect)
+	panels.leave_asked.connect(func() -> void:
+		Net.leave()
+		for k in Party.mates.keys(): party.drop(k))
+	party.g = self
+	add_child(party)
+	party.told.connect(hud.toast)
+	party.start_asked.connect(func(d: Dictionary) -> void:
+		if state in [St.WALK, St.DRESS, St.MENU]: begin_round(d.left)
+		elif state == St.END:
+			Profile.quick = true
+			get_tree().reload_current_scene())
+	party.infected.connect(func() -> void:
+		if _infected_cd <= 0.0 and rausch_t <= 0.0:
+			_infected_cd = 10.0
+			rausch_t = 3.0
+			hud.toast("Käserausch ist ansteckend!")
+			sfx.play("juhu", 2.0))
+	party.status.connect(func(t: String) -> void:
+		if panels.page == "friends":
+			panels.open_friends()
+			panels.status(t)
+		else: hud.toast(t))
+	party.map_asked.connect(func(i: int) -> void: change_map(i, false))
+	party.boom.connect(func(p: Vector3, c: Color) -> void: burst(p, c, 10))
+	party.called.connect(func(p: Vector3) -> void:
+		sfx.play("jodel", -2.0)
+		pop("JOLOHO!", p + Vector3.UP * 3.5, Color("9fe8ff"), 1.2))
+
+func _connect(c: String) -> void:
+	if not Net.available():
+		panels.status("Online geht im Moment nur in der Browser-Version.")
+		return
+	panels.status("Verbinde ...")
+	if c == "": Net.host()
+	else: Net.join(c)
+
+func change_map(i: int, keep: bool) -> void:
+	Maps.cur = i
+	if keep:
+		Profile.map = i
+		Profile.save()
+	get_tree().reload_current_scene()
+
+func in_round() -> bool:
+	return state in [St.READY, St.ROLL, St.RESULT, St.CASINO]
+
+func _lane() -> float:              # mit Freunden startet jeder auf seiner eigenen Bahn
+	return [0.0, 3.5, -3.5, 7.0, -7.0, 10.5][posmod(Net.id, 6)] if Net.on() else 0.0
+
+func riding() -> bool:
+	return state == St.ROLL and is_instance_valid(lead)
+
+func yodel() -> void:
+	sfx.play("jodel")
+	pop("JOLOHO!", hero.position + Vector3.UP * 3.2, Color("ffe26b"), 1.0)
+	Net.send({"t": "j"})
+
+func mate_rows() -> Array:
+	return Party.mates.values().map(func(m): return [m.name, m.score, false, true])
+
+func mates_text() -> String:
+	if not Net.on(): return ""
+	var out := "Gruppe %s" % Net.code + ("   NÄHE-BONUS +25 %" if party.near else "")
+	for m in Party.mates.values(): out += "\n%s   %s" % [m.name, Economy.fmt(m.score)]
+	return out
+
+func open_panel(id: String) -> void:
+	if state != St.WALK:
+		return
+	state = St.MENU
+	hud.mode(state)
+	walker.active = false
+	hud.title(false)
+	hud.prompt("")
+	match id:
+		"slot": panels.open_slot()
+		"maps": panels.open_maps()
+		"friends": panels.open_friends()
+
+func open_roulette() -> void:
+	if state != St.RESULT or sale <= 0.0 or not is_instance_valid(lead):
+		return
+	sale = minf(sale, eco.money)          # schon Ausgegebenes kann man nicht setzen
+	if sale < 1.0:
+		return
+	state = St.CASINO
+	hud.mode(state)
+	hud.prompt("")
+	sfx.music_pitch = 1.0
+	roulette.open(sale, mesh, Skins.material(Profile.skin, shiny))
+	for c in cheeses.duplicate():
+		if c.role != "helper": _remove(c)
+
+func quest(k: String, n: float) -> void:
+	if bot: return
+	for d in Quests.count(k, n):
+		hud.toast("AUFTRAG ERLEDIGT: %s   +%d Marken, +1 Shiny" % d)
+		sfx.play("fanfare", -2.0)
+
+func _roll_shiny() -> void:             # etwa jeder 8. Laib glitzert, spätestens der 10.
+	Profile.since_shiny += 1
+	shiny = randf() < 0.12 or Profile.since_shiny >= 10
+	if shiny:
+		Profile.since_shiny = 0
+		hud.toast("SHINY-KÄSE! Bring ihn heil ins Tal")
+		sfx.play("geheim", 2.0)
+
+func _make_weather() -> void:
+	var kind: String = Maps.m().weather
+	if kind in ["schnee", "funken"]:
+		var b := BoxMesh.new()
+		b.size = Vector3.ONE * (0.12 if kind == "schnee" else 0.1)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color.WHITE if kind == "schnee" else Color("ffb03a")
+		b.material = m
+		_weather = _particles(b, 3.5)
+		_weather.amount = 260 if kind == "schnee" else 130
+		_weather.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		_weather.emission_box_extents = Vector3(24, 3, 26)
+		_weather.gravity = Vector3(1.0, -1.0, 0) if kind == "schnee" else Vector3(0.5, 1.5, 0)
+		_weather.initial_velocity_min = 2.0
+		_weather.initial_velocity_max = 5.0
+		_weather.direction = Vector3.DOWN if kind == "schnee" else Vector3.UP
+		_weather.emitting = true
+	elif kind == "sterne":
+		_stars = Node3D.new()
+		_stars.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(_stars)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 3
+		var parts: Array = []
+		for i in 260:
+			var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.02, 1), rng.randf_range(-1, 1)).normalized()
+			parts.append([Meshes.box(1, 1, 1), Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(0.7, 1.9)), d * 440.0), Color("fff8e0")])
+		var e := Vector3(130, 120, -400)
+		parts.append([Meshes.ball(38.0, 28), Transform3D(Basis.IDENTITY, e), Color("3a86d8")])
+		for q in [Vector3(-12, 12, 32), Vector3(14, -4, 32), Vector3(-6, -20, 29), Vector3(22, 18, 24)]:
+			parts.append([Meshes.ball(9.0, 12), Transform3D(Basis.IDENTITY, e + q), Color("4aa85a")])
+		var mi := MeshInstance3D.new()
+		mi.mesh = Meshes.merge(parts)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.disable_fog = true
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.extra_cull_margin = 500.0
+		_stars.add_child(mi)
 
 # --- Effekte --------------------------------------------------------------
 

@@ -20,7 +20,7 @@ const SECRETS := {
 }
 ## Dorf-Rangliste: erfundene Gegner, an denen man sich hocharbeitet
 const RIVALS := [["Maus Mimi", 1500], ["Mo der Praktikant", 8000], ["Oma Resi", 30000], ["Baustellen-Beat", 90000], ["Vreni", 160000],
-	["Graf Gouda", 300000], ["Captain Cheddar", 500000], ["Senn-o-Mat", 800000], ["Der Käsekönig", 1200000]]
+	["Graf Gouda", 300000], ["Captain Cheddar", 500000], ["Senn-o-Mat", 800000], ["Der Käsekönig", 1200000], ["Mondmann", 3000000], ["Die Kuh", 10000000]]
 
 static var marks := 0
 static var best := 0.0
@@ -30,6 +30,14 @@ static var chars := {}        # Figurenname -> true
 static var secrets := {}
 static var rounds := 0
 static var volume := 1.0
+static var shinies := 1       # Startgeschenk: ein Zug am Käsomaten
+static var skins := {}
+static var skin := ""         # "" = natur
+static var since_epic := 0
+static var since_legend := 0
+static var since_shiny := 0
+static var map := 0
+static var pname: String = ["Gouda-Gustl", "Brie-Gitte", "Emmen-Tim", "Rolf Rolle", "Camem-Bert", "Raclett-Anne"].pick_random()
 static var write := true
 static var loaded := false
 static var quick := false     # nächste Runde direkt starten
@@ -52,6 +60,21 @@ static func read(d: Dictionary) -> void:
 	owned = d.get("owned", {}) if d.get("owned") is Dictionary else {}
 	chars = d.get("chars", {}) if d.get("chars") is Dictionary else {}
 	secrets = d.get("secrets", {}) if d.get("secrets") is Dictionary else {}
+	shinies = maxi(int(d.get("shinies", 1)), 0)
+	skins = {}
+	if d.get("skins") is Dictionary:
+		for k in d.skins:
+			if k in Skins.LIST: skins[k] = true
+	skin = str(d.get("skin", "")) if skins.has(str(d.get("skin", ""))) else ""
+	since_epic = int(d.get("since_epic", 0))
+	since_legend = int(d.get("since_legend", 0))
+	since_shiny = int(d.get("since_shiny", 0))
+	map = clampi(int(d.get("map", 0)), 0, Maps.LIST.size() - 1)
+	if not Maps.open(map): map = 0
+	pname = str(d.get("pname", pname)).left(14)
+	Quests.level = d.get("quest_level", {}) if d.get("quest_level") is Dictionary else {}
+	Quests.active = d.get("quests", []) if d.get("quests") is Array else []
+	Quests.fill()
 	var l = d.get("look", {})
 	look = Looks.default_look()
 	if l is Dictionary:           # nur gültige Teile übernehmen, nie abstürzen
@@ -62,7 +85,9 @@ static func read(d: Dictionary) -> void:
 				look[k] = str(l[k])
 
 static func data() -> Dictionary:
-	return {"version": 1, "marks": marks, "best": best, "rounds": rounds, "volume": volume, "owned": owned, "chars": chars, "secrets": secrets, "look": look}
+	return {"version": 1, "marks": marks, "best": best, "rounds": rounds, "volume": volume, "owned": owned, "chars": chars, "secrets": secrets, "look": look,
+		"shinies": shinies, "skins": skins, "skin": skin, "since_epic": since_epic, "since_legend": since_legend, "since_shiny": since_shiny, "map": map, "pname": pname,
+		"quests": Quests.active, "quest_level": Quests.level}
 
 static func save() -> void:
 	if not write:
