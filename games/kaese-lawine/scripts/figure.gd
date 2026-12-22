@@ -123,8 +123,8 @@ func _process(dt: float) -> void:
 	if pose != _last: _switch()
 	_pose(dt)
 	var n := ceili(dt * 60.0 - 0.01)
-	n = clampi(n, 1, 4)
-	var h := minf(dt / n, 1.0 / 30.0)
+	n = clampi(n, 1, 8)
+	var h := minf(dt / n, 1.0 / 60.0)      # längere Schritte schaukeln die Beinfedern auf, unter 13 Bildern je Sekunde war die Figur dann weg
 	for k in n: _step(h)
 	_show(dt)
 	_mimic(dt)
