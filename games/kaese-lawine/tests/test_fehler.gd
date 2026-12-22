@@ -1,0 +1,234 @@
+# godot --headless --fixed-fps 60 --path . --script res://tests/test_fehler.gd
+# Zu jedem gefundenen Fehler ein Test: Verluste, Verdoppeln, Feststecken, alte und kaputte Spielstände, Unsinn von Mitspielern.
+extends SceneTree
+
+## Echter Spielstand, geschrieben vom Spiel aus Commit 856f516 (Format in 8c0a4a9 gleich): Roboter, Mäuse und KI, noch keine Fabrik
+const OLD := '{"best":5678.5,"chars":{},"empire":{"lv":{"molkerei":1,"stall":2}},"farm":{"bank":98765.4321,"gold":3,"lv":{"eimer":0,"extra":3,"helper":1,"kessel":0,"kihirn":0,"kitempo":0,"kuh":4,"rasse":0,"rezept":0,"rind":0,"robo":3,"senn":2,"size":0,"sort":2,"speed":0},"milk":33.3,"played":7200.0,"run":2500.25,"sold":3210.5,"stamp":1797936841.52072,"stock":12.75,"won":false},"feats":{"milch1":true},"look":{"back":"ohne","body":"hell","c_back":0,"c_hair":8,"c_hat":3,"c_legs":8,"c_shoes":8,"c_top":9,"face":"schnauz","hair":"kurz","hat":"tirol","legs":"leder","shoes":"stiefel","top":"traeger"},"map":1,"marks":1234,"owned":{"hat:krone":true},"pname":"Testsenn","quest_level":{"milk":2,"sold":1},"quests":[{"goal":150,"k":"milk","p":77},{"goal":25,"k":"cow","p":9},{"goal":150,"k":"score","p":12.5}],"rounds":42,"secrets":{"ente":true},"sens":1.0,"shake":true,"shinies":7,"since_epic":0,"since_legend":0,"since_shiny":0,"skin":"lava","skins":{"lava":true},"stats":{"milk":321.0},"version":1,"vol_fx":1.0,"vol_music":1.0,"volume":1.0}'
+const FILES := ["", ".alt", ".neu"]
+var failed := 0
+var g: Node
+
+func ok(cond: bool, label: String) -> void:
+	print("%s  %s" % ["ok  " if cond else "FAIL", label])
+	if not cond: failed += 1
+
+func wait(n: int) -> void:
+	for i in n: await physics_frame
+
+func _initialize() -> void:
+	await process_frame
+	Profile.write = false
+	if await run() != true: ok(false, "Abgebrochen (Skriptfehler?)")
+	print("Ergebnis: %d Fehler" % failed)
+	quit(1 if failed else 0)
+
+func again(d = null) -> Dictionary: return JSON.parse_string(JSON.stringify(Profile.data() if d == null else d))
+func pad(b: JoyButton) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = b
+	e.pressed = true
+	g._unhandled_input(e)
+
+func boot() -> void:
+	if is_instance_valid(g): g.free()
+	g = load("res://main.tscn").instantiate()
+	root.add_child(g)
+	await wait(5)
+
+## Alles, was zusammen Käse ist, in Laiben
+func cheese() -> float: return Farm.raw + Farm.done + Farm.hands + Farm.stock + (Farm.milk + Farm.pail + Farm.can) / Farm.MILK
+
+func old_saves() -> void:
+	Profile.read(JSON.parse_string(OLD))
+	ok(Farm.bank == 98765.4321 and Farm.stock == 12.75 and Farm.milk == 33.3 and Farm.sold == 3210.5 and Farm.run == 2500.25 and Farm.gold == 3 and Farm.played == 7200.0, "alter Stand: Taler, Käse, Milch, Gold")
+	ok([Farm.level("kuh"), Farm.level("robo"), Farm.level("senn"), Farm.level("helper"), Farm.level("sort"), Farm.level("extra")] == [4, 3, 2, 1, 2, 3] and Empire.lv == {"stall": 2, "molkerei": 1}, "alter Stand: Upgrades und Gebäude")
+	ok(Profile.marks == 1234 and Profile.shinies == 7 and Profile.skin == "lava" and Profile.map == 1 and Profile.owned.has("hat:krone") and Profile.secrets.has("ente") and Profile.rounds == 42 and Profile.stats.milk == 321.0, "alter Stand: Marken, Kleidung, Skins, Berg")
+	ok(Quests.active.map(func(q): return [q.k, q.p]) == [["milk", 77.0], ["cow", 9.0], ["score", 12.5]], "alter Stand: Aufträge samt Fortschritt")
+	ok(["leitung", "presse", "band"].all(func(id): return Farm.has(id)), "alter Stand: Automatik läuft weiter")
+	var d: Dictionary = JSON.parse_string(OLD)
+	d.farm.lv.senn = 0
+	Profile.read(d)
+	ok(Farm.has("leitung") and not Farm.has("presse"), "alter Stand mit Roboter ohne Senn: Milch läuft weiter in den Kessel")
+	d = again()
+	d.farm.lv.leitung = 0
+	Profile.read(d)
+	ok(not Farm.has("leitung"), "neuer Stand: Leitung wird nicht verschenkt")
+
+func round_trip() -> void:
+	Profile.read({})
+	for id in ["robo", "leitung", "senn", "presse", "band", "helper"]: Farm.lv[id] = 1
+	Quests.active = [{"k": "line", "goal": 1, "p": 0}, {"k": "cow", "goal": 25, "p": 9}, {"k": "sold", "goal": 30, "p": 4}]
+	var d := again()
+	Farm.reset()                                   # Spiel neu gestartet
+	Profile.read(d)
+	ok(Quests.active.map(func(q): return q.k) == ["line", "cow", "sold"], "Auftrag Fertigungsstraße übersteht das Laden")
+	d.erase("quests")
+	d.erase("quest_level")
+	Profile.read(d)
+	ok(Quests.active.size() == 3 and Quests.active.all(func(q): return q.k is String and Quests.fits(q.k)), "Stand mit Maschinen, aber ohne Aufträge: drei machbare neue")
+	Profile.read({})                               # jeder Handgriff einmal unterbrochen
+	Farm.lv.extra = 6
+	Farm.lv.kessel = 2
+	var worst := 0.0
+	var lost := ""
+	for i in 400:
+		var where := Handwork.todo()
+		match Handwork.step(where):
+			"milk": Farm.squeeze()
+			"pour": Farm.pour()
+			"stir": Farm.cook()
+			"push": Farm.press()
+			"grab": Farm.grab()
+			"drop": Farm.drop()
+			_: lost = "fest an " + where
+		var had := [cheese(), Farm.stir, Farm.push]
+		Farm.read(again(Farm.data()))
+		worst = maxf(worst, absf(cheese() - had[0]))
+		if Farm.stir != had[1] or Farm.push != had[2]: lost = "Fortschritt weg"
+	ok(worst < 1e-6 and lost == "" and Farm.stock >= 5.0, "400 Handgriffe, nach jedem geladen: %.0f Käse im Lager, nichts verloren %s" % [Farm.stock, lost])
+	Farm.bank = 1.23456789e27
+	Farm.read(again(Farm.data()))
+	ok(is_equal_approx(Farm.bank / 1.23456789e27, 1.0), "sehr viele Taler bleiben")
+	Farm.read({"bank": 1e300, "gold": 1e300, "stock": 1e300, "lv": {"helper": 5}})
+	for i in 5: Farm.tick(1.0)
+	ok(is_finite(Farm.bank) and Farm.gold > 0 and Farm.price() > 0.0 and Farm._f(again(Farm.data()).bank) > 0.0, "unsinnig große Zahlen: nichts wird unendlich oder negativ")
+
+func files() -> void:
+	if FILES.any(func(x): return FileAccess.file_exists(Profile.PATH + x)):
+		print("      Dateien: übersprungen, hier liegt ein echter Spielstand")
+		return
+	Profile.read(JSON.parse_string(OLD))
+	Profile.write = true
+	for bad in ["", "{}", "[]", "null", "{\"marks\":", "\u0001\u0002", OLD.left(300)]:
+		Profile.marks = 1234
+		Profile.save()
+		Profile.save()
+		var f := FileAccess.open(Profile.PATH, FileAccess.WRITE)
+		f.store_string(bad)
+		f.close()
+		Profile.loaded = false
+		Profile.marks = 0
+		Profile.load_file()
+		ok(Profile.marks == 1234 and Farm.sold == 3210.5, "kaputte Datei %s: Sicherung geladen" % JSON.stringify(bad.left(12)))
+	# Fahrt: Ein erledigter Auftrag speichert mittendrin. Danach ausgeschaltet: die Ladung ist noch da
+	Profile.read({})
+	Farm.stock = 9.0
+	await boot()
+	g.start_round()
+	g.launch(0.9)
+	Quests.active[0] = {"k": "cow", "goal": 1, "p": 0}
+	g.quest("cow", 1)
+	ok(saved().stock == 4.0 + g.cargo and g.cargo == 5.0, "Speichern mitten in der Fahrt vergisst die Ladung nicht")
+	g._on_finish(g.lead)
+	ok(saved().stock == 4.0 and saved().sold == 5.0, "verkaufte Ladung liegt nicht noch einmal im Lager")
+	g._to_alm()
+	Farm.bank = 4711.0
+	g.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	ok(saved().bank == 4711.0, "Fenster schließen speichert")
+	Farm.bank = 5822.0
+	current_scene = g
+	g.hud.to_alm.emit()
+	ok(saved().bank == 5822.0, "Weiterspielen speichert zuerst, sonst zählt die Zeit seit dem letzten Speichern doppelt")
+	await wait(3)
+	g = current_scene
+	Profile.write = false
+	for x in FILES:
+		if FileAccess.file_exists(Profile.PATH + x): DirAccess.remove_absolute(Profile.PATH + x)
+
+func saved() -> Dictionary: return JSON.parse_string(FileAccess.get_file_as_string(Profile.PATH)).farm
+
+func stuck() -> void:
+	Profile.read({})
+	Engine.time_scale = 0.08                       # Szene mitten in der Zeitlupe neu geladen
+	await boot()
+	ok(Engine.time_scale == 1.0, "Zeitlupe bleibt nicht hängen")
+	g.open_wardrobe()
+	pad(JOY_BUTTON_B)
+	ok(g.state == g.St.WALK and g.walker.active, "Gamepad kommt aus dem Kleiderschrank")
+	Farm.stock = 5.0
+	g.start_round()
+	g.launch(0.9)
+	g._on_finish(g.lead)
+	pad(JOY_BUTTON_X)
+	var there: bool = g.state == g.St.CASINO
+	pad(JOY_BUTTON_B)
+	ok(there and g.state == g.St.WALK and not g.roulette.visible, "Gamepad kommt aus dem Käsino")
+	var bank := Farm.bank
+	g.roulette.leave()
+	ok(Farm.bank == bank, "zweimal auszahlen bringt nichts")
+
+	# Fahrt mit einem Laib, sofort loslassen: null Käse, null Taler, aber zurück auf die Alm
+	Farm.stock = 1.0
+	g.start_round()
+	g.launch(0.9)
+	g.lead.s = 31.0
+	var sold := Farm.sold
+	g.bail()
+	g.bail()
+	ok(g.state == g.St.RESULT and Farm.sold == sold and is_finite(Farm.bank), "Loslassen mit einem Laib")
+	await wait(200)
+	ok(g.state == g.St.WALK, "danach geht es weiter")
+
+	# Reifekeller: Ein Doppelklick ist keine Antwort auf "Wirklich?"
+	Farm.run = 8000.0
+	g.open_panel("shop")
+	g.panels._gold.pressed.emit()
+	g.panels._gold.pressed.emit()
+	ok(Farm.gold == 0 and Farm.run == 8000.0, "Doppelklick löst den Reifekeller nicht aus")
+	g.panels._gold.set_meta("sure", -5000)
+	g.panels._gold.pressed.emit()
+	ok(Farm.gold == 4, "bewusster zweiter Klick schon")
+	Farm.bank = Farm.cost("robo") * 1.5
+	for c in g.panels._cards:
+		if c.id == "robo":
+			g.panels._buy(c)
+			g.panels._buy(c)
+	ok(Farm.level("robo") == 1 and Farm.bank >= 0.0, "Doppelklick kauft nur, was bezahlt ist")
+	g.panels.close()
+
+	# Die KI fährt den millionsten Käse, während man auf der Alm steht
+	Farm.sold = Farm.GOAL
+	await wait(3)
+	ok(g.state == g.St.END and Farm.won, "Sieg auch ohne eigene Fahrt")
+	current_scene = g
+	pad(JOY_BUTTON_B)
+	await wait(3)
+	g = current_scene
+	ok(g != null and g.state == g.St.WALK, "Weiterspielen nach dem Sieg geht mit Gamepad")
+	await wait(5)
+
+func friends() -> void:
+	var p := Party.new()
+	var said: Array = []
+	p.told.connect(func(t): said.append(t))
+	p.start_asked.connect(func(_d): said.append("go"))
+	p.called.connect(func(_p): said.append("j"))
+	Party.mates.clear()
+	Net.testing = true
+	Net.id = 2
+	for i in 200: p.message(0, {"t": "l", "who": i + 10, "name": "Geist"})
+	p.message(0, {"t": "l", "who": -7})
+	ok(Party.mates.size() <= 8 and not Party.mates.has(-7), "Gastgeber kann keine Geisterarmee einladen (%d)" % Party.mates.size())
+	said.clear()
+	for i in 200:
+		p.message(10, {"t": "go"})
+		p.message(10, {"t": "j"})
+		p.message(4000, {"t": "j"})
+	ok(said.size() == 2, "Dauerfeuer von Mitspielern wird gebremst (%d Meldungen)" % said.size())
+	root.add_child(p)
+	p.set_process(false)
+	p.message(10, {"t": "p", "p": [1e30, -1e30, 1], "v": [1e30, 0, 0], "r": 1e30, "s": -5, "y": 1e30, "c": -1e30, "o": {"a": 1}})
+	ok(p._n[10].pos.is_finite() and p._n[10].r <= 5.0 and Party.mates[10].score == 0.0, "unsinnige Lage wird begrenzt")
+	p.event({"ev": "ready", "id": 3})
+	ok(p._n.is_empty() and Party.mates.is_empty(), "neue Gruppe: keine Figuren aus der alten")
+	Net.id = -1
+	Net.testing = false
+	p.free()
+
+func run() -> bool:
+	old_saves()
+	round_trip()
+	await files()
+	await stuck()
+	friends()
+	return true
