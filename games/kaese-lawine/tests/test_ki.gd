@@ -32,12 +32,13 @@ func measure(school: int, motor := 0) -> Array:
 	r.arrived = 0
 	r.crashed = 0
 	var most := 0
-	var fast := 0.0
+	var tops := {}                     # Spitze jedes Laibs, der weit genug kommt. Ein einzelner Ausreißer sagt nichts
 	for i in 60 * 75:
 		await physics_frame
 		most = maxi(most, r.rolling())
 		for c: Cheese in g.cheeses:
-			if c.role == "helper": fast = maxf(fast, c.linear_velocity.length())
+			if c.role == "helper" and c.s > 400.0: tops[c.get_instance_id()] = maxf(tops.get(c.get_instance_id(), 0.0), c.linear_velocity.length())
+	var fast: float = tops.values().reduce(func(a, b): return a + b, 0.0) / maxi(tops.size(), 1)
 	var n := maxi(r.arrived + r.crashed, 1)
 	print("      Schule %d, Motor %d: %d Ankünfte, %d Brüche, %.2f Treffer je Fahrt, Spitze %.1f m/s" % [school, motor, r.arrived, r.crashed, float(r.hits) / n, fast])
 	return [float(r.hits) / n, r.arrived, most, fast, r.crashed]

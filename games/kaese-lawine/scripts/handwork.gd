@@ -163,7 +163,7 @@ static func text(where: String) -> String:
 	match where:
 		"cow":
 			if st == "": return "Eimer voll! Ab zum Kessel"
-			if Farm.has("robo"): return "Läuft von allein   (mithelfen: gedrückt halten)" if Farm.has("leitung") else "Kuh melken   (die Robotermilch kommt mit in den Eimer)"
+			if Farm.has("robo"): return "Läuft von allein   (mithelfen: gedrückt halten)" if Farm.has("leitung") else "Kuh melken   (Robotermilch kommt dazu)"
 			return "Kuh melken   (die Milch läuft von allein weiter)" if Farm.has("leitung") else "Kuh melken   (gedrückt halten)"
 		"can": return "Robotermilch in den Eimer füllen   (%s L)" % Farm.num(snappedf(Farm.can, 0.1)) if st != "" else "Eimer voll! Ab zum Kessel" if Farm.pail >= Farm.pail_max() else "Der Roboter melkt noch"
 		"kettle":
