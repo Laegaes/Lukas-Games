@@ -57,7 +57,7 @@ static func step(where: String) -> String:
 	match where:
 		"cow": return "" if not Farm.has("leitung") and Farm.pail >= Farm.pail_max() else "milk"
 		"kettle": return "pour" if Farm.pail > 0.0 else "stir" if Farm.milk >= Farm.MILK else ""
-		"press": return "push" if Farm.raw >= 1.0 else "grab" if Farm.done >= 1.0 and Farm.hands < Farm.hands_max() else ""
+		"press": return "grab" if Farm.done >= 1.0 and Farm.hands < Farm.hands_max() else "push" if Farm.raw >= 1.0 else ""
 		"ramp": return "drop" if Farm.hands > 0.0 else ""
 	return ""
 
@@ -88,7 +88,7 @@ static func text(where: String) -> String:
 	match where:
 		"cow":
 			if st == "": return "Eimer voll! Ab zum Kessel"
-			if Farm.has("robo"): return "Läuft von allein   (mithelfen: gedrückt halten)" if Farm.has("leitung") else "Eimer an der Roboterkanne füllen   (%s Liter bereit)" % Farm.num(Farm.can)
+			if Farm.has("robo"): return "Läuft von allein   (mithelfen: gedrückt halten)" if Farm.has("leitung") else "Eimer am Roboter füllen   (%s L)" % Farm.num(snappedf(Farm.can, 0.1))
 			return "Kuh melken   (gedrückt halten)"
 		"kettle":
 			if st == "pour": return "Eimer in den Kessel kippen"
@@ -318,7 +318,7 @@ func setup(main: Node3D) -> void:
 	_ring_text = _label(0.0075)
 	for id: String in SPOTS:
 		_signs[id] = _label(0.0085)
-		_signs[id].position = pos(id, UP[id] + 0.95)
+		_signs[id].position = pos(id, UP[id] + 0.3)
 		_signs[id].modulate = Color("9dff9a")
 		_signs[id].no_depth_test = false
 	_process(0.0)
@@ -382,6 +382,7 @@ func pose() -> String:
 func _process(dt: float) -> void:
 	var on: bool = g.state == g.St.WALK or g.state == g.St.MENU
 	visible = not g.in_round()
+	if g.state != g.St.WALK: _stop()
 	g.walker.slow = slow()
 	_t += dt
 	_sweat = maxf(_sweat - dt * 0.05, 0.0)
@@ -393,7 +394,9 @@ func _process(dt: float) -> void:
 		var to: Vector3 = pos(at) - g.walker.position
 		if at == "ramp": to = g.track.world(3.6, 3.4) - g.walker.position
 		to.y = 0.0
-		if to.length() > 0.3: g.walker.face = g.walker.face.slerp(to.normalized(), minf(dt * 8.0, 1.0)).normalized() if g.walker.face.dot(to.normalized()) > -0.98 else to.normalized()
+		if to.length() > 0.3:
+			var a := lerp_angle(atan2(g.walker.face.x, g.walker.face.z), atan2(to.x, to.z), minf(dt * 8.0, 1.0))
+			g.walker.face = Vector3(sin(a), 0, cos(a))
 	# Eimer
 	var fill := clampf((Farm.pail + (pull * minf(Farm.squirt(), Farm.pail_max() - Farm.pail) if busy and _step == "milk" else 0.0)) / Farm.pail_max(), 0.0, 1.0)
 	_pail.visible = not in_hand and not Farm.has("leitung")
@@ -426,7 +429,10 @@ func _process(dt: float) -> void:
 	_paddle.rotation.y = -_turn
 	# Presse
 	var down := sin(pull * PI) if busy and _step == "push" else (absf(sin(_t * 3.0)) if Farm.has("presse") and Farm.cook_rate() > 0.0 else 0.0)
-	_lever.rotation.z = lerpf(0.6, -0.55, down)
+	_lever.rotation.z = lerpf(0.55, -0.45, down)
+	if busy and _step == "push":               # der Hebel schwenkt zu dem, der zieht
+		var p: Vector3 = _lever.get_parent().to_local(g.walker.position)
+		_lever.rotation.y = lerp_angle(_lever.rotation.y, atan2(-p.z, p.x), minf(dt * 9.0, 1.0))
 	var want := 1.55 - 0.5 * (Farm.push + down) / (Farm.PUSHES + 1.0) if Farm.raw >= 1.0 or Farm.has("presse") else 1.7
 	_plate_y = lerpf(_plate_y, want, minf(dt * 10.0, 1.0)) if dt > 0.0 else want
 	_plate.position.y = _plate_y
@@ -444,7 +450,10 @@ func _process(dt: float) -> void:
 	_ring_text.visible = show
 	if show:
 		_ring.position = pos(at, UP[at])
-		_ring_text.position = _ring.position - Vector3.UP * 0.8
+		var k := _fit(_ring.position)
+		_ring.scale = Vector3.ONE * k
+		_ring_text.scale = _ring.scale
+		_ring_text.position = _ring.position - Vector3.UP * 0.8 * k
 		_ring_text.text = {"milk": "%s / %s Liter" % [Farm.num(snappedf(Farm.pail, 0.1)), Farm.num(snappedf(Farm.pail_max(), 0.1))] if not Farm.has("leitung") else "ab in den Kessel",
 			"stir": "Umdrehung %d / %d" % [Farm.stir, Farm.STIRS], "push": "Pressen %d / %d" % [Farm.push, Farm.PUSHES], "pour": "Schütten ...", "grab": "Hau ruck ...", "drop": "Uff ..."}.get(step(at), "")
 		_ring_mat.set_shader_parameter("prog", progress(at, pull if busy else 0.0))
@@ -453,7 +462,11 @@ func _process(dt: float) -> void:
 	for id: String in _signs:
 		var l: Label3D = _signs[id]
 		l.text = auto(id)
-		l.visible = l.text != "" and g.state == g.St.WALK and g.walker.position.distance_to(pos(id)) < 15.0
+		l.visible = l.text != "" and not (show and id == at) and g.state == g.St.WALK and g.walker.position.distance_to(pos(id)) < 9.0
+		if l.visible: l.scale = Vector3.ONE * _fit(l.position)
+
+## Anzeigen direkt vor der Kamera schrumpfen, damit sie nie das Bild füllen
+func _fit(p: Vector3) -> float: return clampf(g.cam.position.distance_to(p) / 8.0, 0.1, 1.0)
 
 func _loaves(list: Array[MeshInstance3D], n: float, raw: bool) -> void:
 	for i in list.size():
@@ -472,7 +485,8 @@ uniform float prog = 0.0;
 uniform float pull = 0.0;
 uniform float beat = 0.7;
 void vertex() {
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	float k = length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * k, INV_VIEW_MATRIX[1] * k, INV_VIEW_MATRIX[2] * k, MODEL_MATRIX[3]);
 }
 float band(float d, float a, float b) { return smoothstep(a - 0.02, a, d) * (1.0 - smoothstep(b, b + 0.02, d)); }
 void fragment() {

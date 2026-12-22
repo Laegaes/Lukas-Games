@@ -35,7 +35,7 @@ func run() -> bool:
 		ok(Farm.effect(id) != "" and Farm.LIST[id].tab in Farm.TABS and not Farm.buy(id), "%s: %s" % [Farm.LIST[id].name, Farm.effect(id)])
 		Farm.bank = 1e30
 		for i in 3: Farm.buy(id)
-		if Farm.level(id) != 3: ok(false, "Kauf " + id)
+		if Farm.level(id) != mini(3, Farm.LIST[id].max): ok(false, "Kauf " + id)
 		Farm.reset()
 	Farm.sold = 0.0
 	g = load("res://main.tscn").instantiate()
@@ -48,15 +48,35 @@ func run() -> bool:
 	ok(g.state == 4, "ohne Käse keine Fahrt")
 	g.walker.place(-1.5, -5.5)
 	await wait(5)
-	for i in 30: g.interact()
-	ok(Farm.milk >= 30.0 and g.hud.todo().begins_with("2."), "30 Mal melken = %d Liter" % Farm.milk)
+	ok(g._near.get("rep", "") == "cow", "an der Kuh")
+	var pulls := 0
+	while Farm.pail < 5.0 and pulls < 100:
+		g._near.go.call()
+		pulls += 1
+	ok(Farm.pail == 5.0 and Farm.milk == 0.0 and pulls >= 5 and pulls <= 20 and g.hud.todo().begins_with("2."), "%d Mal melken = %d Liter im Eimer" % [pulls, Farm.pail])
 	g.walker.place(-0.5, 4.5)
 	await wait(5)
-	var before := Farm.milk
-	for i in 5: g.interact()
-	ok(Farm.stock == 5.0 and is_equal_approx(before - Farm.milk, 25.0) and g.hud.todo().begins_with("3."), "5 Käse aus 25 Litern")
-	g.walker.place(-1.0, 0.0)
+	g._near.go.call()
+	ok(Farm.pail == 0.0 and Farm.milk == 5.0 and g.hud.todo().begins_with("3."), "Eimer im Kessel")
+	Farm.milk = 26.0
+	for i in 5 * Farm.STIRS: g._near.go.call()
+	ok(Farm.raw == 5.0 and is_equal_approx(Farm.milk, 1.0) and Farm.stock == 0.0 and g.hud.todo().begins_with("4."), "5 Rohkäse aus 25 Litern")
+	g.walker.place(-8.0, -1.5)
 	await wait(5)
+	for i in Farm.PUSHES: g._near.go.call()
+	ok(Farm.done == 1.0 and Farm.raw == 4.0 and g.hud.todo().begins_with("5."), "erster Käse gepresst")
+	for i in 5:                                    # am Anfang passt nur einer auf den Kopf
+		g.walker.place(-8.0, -1.5)
+		await wait(5)
+		if i > 0: for k in Farm.PUSHES: g._near.go.call()
+		g._near.go.call()
+		if Farm.hands != 1.0: ok(false, "mehr als ein Laib auf dem Kopf")
+		g.walker.place(-1.0, 0.0)
+		await wait(5)
+		g._near.go.call()
+	ok(Farm.stock == 5.0 and Farm.done == 0.0 and Farm.hands == 0.0 and g.hud.todo().begins_with("6."), "5 Käse im Lager")
+	g.walker.place(-1.0, 0.0)
+	await wait(60)                                 # kurz nach dem Ablegen fährt man nicht aus Versehen los
 	g.interact()
 	ok(g.state == 0 and g.cargo == 5.0 and Farm.stock == 0.0, "Fahrt lädt 5 Käse")
 	g.launch(0.9)
@@ -91,6 +111,7 @@ func run() -> bool:
 
 	Farm.reset()                                   # Automatik
 	for id in ["robo", "senn", "helper"]: Farm.lv[id] = 5
+	for id in ["leitung", "presse", "band"]: Farm.lv[id] = 1
 	var s0 := Farm.sold
 	for i in 600: Farm.tick(1.0)
 	ok(Farm.sold > s0 and Farm.bank > 0.0, "läuft ganz allein: %.1f Käse in 10 Minuten" % (Farm.sold - s0))

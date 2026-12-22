@@ -220,7 +220,7 @@ static func tick(dt: float) -> Array:
 		pail = 0.0
 	else: can = maxf(can, minf(can + milk_rate() * dt, pail_max() * 3.0))
 	var c := minf(cook_rate() * dt, milk / MILK)
-	milk -= c * MILK
+	milk = maxf(milk - c * MILK, 0.0)
 	raw += c
 	_flow()
 	var n := minf(ship_rate() * dt, stock)
@@ -255,10 +255,12 @@ static func prestige() -> int:
 
 static func data() -> Dictionary:
 	stamp = Time.get_unix_time_from_system()
-	return {"pail": pail, "can": can, "raw": raw, "done": done, "hands": hands, "milk": milk, "stock": stock, "bank": bank, "sold": sold, "run": run, "gold": gold, "lv": lv, "stamp": stamp, "played": played, "won": won}
+	return {"stir": stir, "push": push, "pail": pail, "can": can, "raw": raw, "done": done, "hands": hands, "milk": milk, "stock": stock, "bank": bank, "sold": sold, "run": run, "gold": gold, "lv": lv, "stamp": stamp, "played": played, "won": won}
 
 static func read(d: Dictionary) -> void:
 	reset()
+	stir = clampi(int(_f(d.get("stir"))), 0, STIRS - 1)
+	push = clampi(int(_f(d.get("push"))), 0, PUSHES - 1)
 	pail = _f(d.get("pail"))
 	can = _f(d.get("can"))
 	raw = _f(d.get("raw"))
