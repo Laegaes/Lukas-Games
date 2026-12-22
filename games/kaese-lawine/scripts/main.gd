@@ -189,6 +189,9 @@ func _ready() -> void:
 	_start_walk()
 	_place_hero(1.0)
 	_camera(1.0)
+	var warm := Vorwaermen.new()
+	cam.add_child(warm)
+	warm.setup([Meshes.mat(), Meshes.mat("wind"), Teile.puls(), Skins.material(""), Skins.material("", true), Tiere.herde(), works._mat, works._loaf_mat, Effekte.stoff("wolke")])
 	if not bot:
 		var away := Time.get_unix_time_from_system() - Farm.stamp if Farm.stamp > 0.0 else 0.0
 		var got := Farm.offline(Time.get_unix_time_from_system())
