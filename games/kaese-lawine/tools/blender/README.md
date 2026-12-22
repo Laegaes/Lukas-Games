@@ -3,6 +3,9 @@ Einmalig: `python3 -m venv v && v/bin/pip install bpy==5.3.1`. Danach `v/bin/pyt
 `kit.py` ist der gemeinsame Werkzeugkasten. Im Spiel: `Models.mesh("name")` oder `Models.scene("name", ["stehen"])`.
 Tiere und Roboter: `tiere.py [name]`, im Spiel über `Tiere` (scripts/tiere.gd) und `shaders/tier.gdshader`.
 
+Abfahrt: `kaese.py` (Laib, angebissene Stufen, Stapel-Fassung), `strecke.py` (alle Strecken-Extras, Markt, Zielbogen), `gefaehrte.py` (Anbau je Fahrt-Art), `teilchen.py` (Splitter, Flammen, Konfetti). Gemeinsames in `fahrt_kit.py`.
+Jede Datei baut ein Sammel-glb. Im Spiel: `Teile.raw("strecke", "traktor")`. In den `.import`-Dateien sind LOD und Schattennetze aus, weil die Netze beim Laden zusammengelegt werden.
+
 ## Menschen (`figur.py` → `models/figur.glb`)
 Baut alle Körper, Haare, Hüte, Kleider und Extras in eine Datei, Netze heißen `<teil>__<gruppe>` (z. B. `hat_tirol__head`). `scripts/looks.gd` wählt die Teile aus, färbt sie und verschmilzt sie zu einem Netz mit Skelett.
 - Aufteilung: `figur_mass.py` (Maße, Kopf- und Körperform), `figur_kopf.py`, `figur_hut.py`, `figur_kleid.py`, `figur_extras.py`, Helfer in `figur_kit.py`.
