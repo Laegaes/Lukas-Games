@@ -283,8 +283,13 @@ func _decor(seed_value: int) -> void:
 	stations.append(_prop(Meshes.kettle(), 0.5, 5.0, 0.0))
 	_prop(Meshes.hut(), 664.0, 21.0, -0.5)
 	var cols := [Color("e0412f"), Color("3b82c4"), Color("e8a72e"), Color("4aa35a")]
+	# vier Buden und der Zielbogen als EIN Netz
+	var teile: Array = [Teile.part("ziel")]
+	var mitte := Transform3D(Basis.IDENTITY, world(FINISH, 0.0))
 	for i in 4:
-		_prop(Meshes.stall(cols[i]), 636.0 + (i / 2) * 13.0, -14.0 if i % 2 else 14.0, PI / 2 if i % 2 else -PI / 2)
+		var t := mitte.affine_inverse() * Transform3D(Basis(Vector3.UP, PI / 2 if i % 2 else -PI / 2), world(636.0 + (i / 2) * 13.0, -14.0 if i % 2 else 14.0))
+		teile.append_array([[Teile.raw("strecke", "markt"), t, Color.WHITE], [Teile.raw("strecke", "markt_tuch"), t, cols[i]]])
+	_prop(Meshes.merge(teile), FINISH, 0.0, 0.0)
 
 func _grass(rng: RandomNumberGenerator) -> void:   # Büschel und Blumen: man spürt das Tempo
 	var tuft: Array = []
@@ -424,6 +429,17 @@ func fell(o: Obj, dir: Vector3) -> void:      # Baum kippt in Rollrichtung um
 	o.tween = o.node.create_tween()
 	o.tween.tween_method(tilt, 0.0, 1.5, 0.45).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 
+func plopp(o: Obj) -> void:                   # Ring oder Tor getroffen: springt auf und verschwindet
+	o.tween = o.node.create_tween()
+	o.tween.tween_property(o.node, "scale", Vector3.ONE * 1.35, 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	o.tween.tween_property(o.node, "scale", Vector3(0.02, 0.02, 0.02), 0.16).set_ease(Tween.EASE_IN)
+	o.tween.tween_callback(o.node.hide)
+
+func feder(o: Obj) -> void:                   # Trampolin schwingt nach
+	if o.tween: o.tween.kill()
+	o.tween = o.node.create_tween()
+	for h in [0.3, 1.9, 0.6, 1.3, 1.0]: o.tween.tween_property(o.node, "scale:y", h, 0.09).set_trans(Tween.TRANS_SINE)
+
 func launch(o: Obj, v: Vector3) -> void:      # Kuh fliegt
 	o.alive = false
 	o.vel = v
@@ -439,7 +455,7 @@ func clear_view(cam: Vector3) -> void:
 
 func _swing(o: Obj) -> void:                  # Traktor, Schafe, Pinguine, Aliens pendeln quer zur Piste
 	var a := clock * o.speed + o.phase
-	var hop := 0.0 if o.kind == "traktor" else absf(sin(clock * 9.0 + o.phase * 5.0)) * 0.35
+	var hop := absf(sin(clock * 19.0)) * 0.06 if o.kind == "traktor" else absf(sin(clock * 9.0 + o.phase * 5.0)) * 0.35
 	o.pos = world(o.s, o.lat + sin(a) * o.amp, o.up)
 	var face := PI / 2 if cos(a) > 0.0 else -PI / 2
 	var yaw := lerp_angle(o.node.rotation.y, face, 0.15)

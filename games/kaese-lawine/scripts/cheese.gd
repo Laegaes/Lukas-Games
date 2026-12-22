@@ -41,7 +41,12 @@ var _hop_cd := 0.0
 var _hit_cd := 0.0
 var _roll := 0.0
 var _lean := 0.0
-var _squash := 0.0
+var _squash := 0.0         # > 0 platt, < 0 gestreckt; federt nach
+var _sq_v := 0.0
+var _wear := 0             # wie angebissen der Laib aussieht
+var _trim: MeshInstance3D  # Anbau der Fahrt-Art
+var _flap := 0.0
+var seat := 0.8            # so hoch über der Mitte sitzt der Reiter
 var dir: Vector3:
 	get: return _dir
 var _dir := Vector3.FORWARD
@@ -74,11 +79,26 @@ func setup(t: Track, eco: Economy, role_: String, mesh: Mesh) -> void:
 	visual.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(visual)
 
+## Anbau der Fahrt-Art: Raketen, Flügel, Laternen ... (models/gefaehrte.glb)
+func trim(id: String) -> void:
+	_trim = MeshInstance3D.new()
+	_trim.mesh = Teile.raw("gefaehrte", id)
+	_trim.material_override = Meshes.inked()
+	_trim.top_level = true
+	_trim.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+	_trim.name = id
+	add_child(_trim)
+
+## Stoß: der Laib staucht sich und federt nach (minus = streckt sich). Nur fürs Auge.
+func bump(power: float) -> void:
+	_sq_v = clampf(_sq_v + power, -8.0, 9.0)
+
 func hop() -> bool:
 	if not grounded or _hop_cd > 0.0 or done:
 		return false
 	linear_velocity.y += 14.0 if feather else 8.5
 	_hop_cd = 0.6
+	bump(-3.5)
 	return true
 
 func _physics_process(dt: float) -> void:
@@ -94,7 +114,7 @@ func _physics_process(dt: float) -> void:
 	var was := grounded
 	grounded = gap < 0.35 + r * 0.12
 	if grounded and not was and _air > 0.35:
-		_squash = minf(_air * 0.35, 0.4)
+		bump(clampf(_air * 7.0, 3.0, 8.0))
 		landed.emit(self, _air)
 	_air = 0.0 if grounded else _air + dt
 	var fwd := -v.z
@@ -175,10 +195,28 @@ func _process(dt: float) -> void:
 		_dir = _dir.lerp(flat.normalized(), minf(dt * 14.0, 1.0)).normalized()
 	_roll += flat.length() / r * dt
 	_lean = lerpf(_lean, steer * 0.42, minf(dt * 9.0, 1.0))
-	_squash = lerpf(_squash, 0.0, minf(dt * 9.0, 1.0))
+	var h := minf(dt, 0.033)
+	var rest := 0.0 if grounded else -clampf(absf(linear_velocity.y) * 0.012, 0.0, 0.14)     # im Flug etwas gestreckt
+	_sq_v += ((rest - _squash) * 300.0 - _sq_v * 12.0) * h
+	_squash = clampf(_squash + _sq_v * h, -0.28, 0.42)
+	var w := 0 if hp > 0.7 else 1 if hp > 0.35 else 2
+	if w != _wear and visual.mesh.has_meta("sort"):
+		_wear = w
+		visual.mesh = Meshes.cheese(visual.mesh.get_meta("sort"), w)
 	var side := _dir.cross(Vector3.UP).normalized()
 	var k := r * (0.88 + 0.12 * maxf(hp, 0.0))
 	var b := Basis(_dir, _lean) * Basis(side, Vector3.UP, -_dir) * Basis(Vector3.RIGHT, -_roll)
 	b = Basis.from_scale(Vector3(1.0 + _squash * 0.5, 1.0 - _squash, 1.0 + _squash * 0.5) * k) * b
 	up = Basis(_dir, _lean) * Vector3.UP
 	visual.global_transform = Transform3D(b, p - Vector3(0, r - k + _squash * r, 0))
+	seat = 2.0 * k - r - _squash * (r + k) - 0.03 * r
+	if _trim:
+		_flap += dt * (9.0 if grounded else 26.0)
+		var tb := Basis(_dir, _lean * 0.7) * Basis(side, Vector3.UP, -_dir)
+		var sc := Vector3(1.0 + _squash * 0.5, 1.0 - _squash * 0.6, 1.0 + _squash * 0.3) * r
+		match String(_trim.name):
+			"feder": sc.y *= 0.9 + (0.25 if grounded else 0.75) * sin(_flap)      # Flügelschlag
+			"dreh": tb = tb * Basis(Vector3.UP, _flap * 0.35)
+			_: tb = tb * Basis(Vector3.RIGHT, sin(_roll * 2.0) * 0.05)             # wackelt im Takt der Räder
+		_trim.global_transform = Transform3D(tb * Basis.from_scale(sc), p - Vector3(0, _squash * r, 0))
+		_trim.visible = visual.visible

@@ -20,3 +20,11 @@ static func raw(file: String, id: String) -> ArrayMesh:
 ## Als Baustein für Meshes.merge, col färbt um
 static func part(id: String, col := Color.WHITE, file := "strecke") -> Array:
 	return [raw(file, id), Transform3D.IDENTITY, col]
+
+## Wie das normale Material, aber leuchtende Farben pulsieren als Welle bergab
+static func puls() -> ShaderMaterial:
+	if not _mats.has("puls"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/puls.gdshader")
+		_mats["puls"] = m
+	return _mats["puls"]

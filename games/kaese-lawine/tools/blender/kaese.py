@@ -1,7 +1,7 @@
 """Käselaib, Radius 1, Achse = X. Die Vertexfarbe ist eine Maske, das Spiel malt Sorte und Rinde darüber (Meshes.cheese):
 Rot = Bereich (0 Rinde, 0.25 Siegel, 0.5 Banderole, 1 Teig), Grün = Licht (Rille und Löcher sind dunkler), Blau = wie tief im Loch.
 laib = frisch, laib_1 / laib_2 = angeschlagen mit Bissen, laib_k = einfache Fassung für Stapel."""
-from kit import *
+from fahrt_kit import *
 RIND, SEAL, BAND, TEIG = 0.0, 0.25, 0.5, 1.0
 PROFILE = [(0, .488), (.35, .49), (.62, .484), (.79, .468), (.835, .45), (.858, .452), (.885, .482), (.93, .487), (.968, .455), (.99, .39), (.998, .31), (1.0, .235), (1.016, .205), (1.018, .1)]
 
@@ -15,7 +15,7 @@ BISSE = [[(.5, 15, .34), (-.42, 200, .36)], [(.5, 15, .38), (-.42, 200, .4), (.4
 def rad(r, a, x):
     a = math.radians(a); return (x, r * math.sin(a), r * math.cos(a))
 
-def laib(name, seg=42, holes=True, bisse=()):
+def laib(name, seg=42, holes=True, bisse=(), klein=False):
     prof = PROFILE + [(r, -z) for r, z in reversed(PROFILE)]
     if not holes: prof = [(0, .488), (.80, .468), (.858, .452), (.93, .487), (.985, .40), (1.0, .235), (1.016, .205)]; prof += [(r, -z) for r, z in reversed(prof)]
     body = lathe(prof, None, rot=(0, 90, 0), seg=seg); join(body)
@@ -26,11 +26,13 @@ def laib(name, seg=42, holes=True, bisse=()):
             for d, a, r in SEITE[j]: cut.append((rad(d, a, sd * (.49 + r * .22)), r * 1.05))
         for x, a, r in RAND: cut.append((rad(.96, a, x), r))
         for x, a, r in LAUF: cut.append((rad(1.03, a, x), r))
-    n = len(cut)
+    if klein:
+        for j, sd in enumerate((1, -1)):
+            for d, a, r in SEITE[j][:6]: cut.append((rad(d, a, sd * (.49 + r * .3)), r * 1.05))
     for x, a, r in bisse:                           # ein Biss besteht aus drei Zahnbögen
         for k in (-1, 0, 1): cut.append((rad(1.06, a + k * 17, x), r * (.62 if k else .74)))
     for i, (p, r) in enumerate(cut):
-        c = ball(p, r, None, (i * 40, i * 70, 0), seg=14 if r > .12 else 10)
+        c = ball(p, r, None, (i * 40, i * 70, 0), seg=(8 if klein else 14) if r > .12 else (6 if klein else 10))
         mod(body, "BOOLEAN", operation="DIFFERENCE", object=c, solver="EXACT"); bpy.data.objects.remove(c)
     mod(body, "TRIANGULATE")
     pick(body); bpy.ops.object.shade_smooth_by_angle(angle=math.radians(62))
@@ -74,6 +76,7 @@ def _r(t): return tuple(math.radians(x) for x in t)
 
 if __name__ == "__main__":
     reset()
-    obs = [laib("laib"), laib("laib_1", bisse=BISSE[0]), laib("laib_2", bisse=BISSE[1]), laib("laib_k", 20, False)]
+    obs = [laib("laib"), laib("laib_1", bisse=BISSE[0]), laib("laib_2", bisse=BISSE[1]), laib("laib_k", 20, False, klein=True)]
     for o in obs: print(o.name, tris(o))
     export("kaese", obs)
+    pack("kaese")

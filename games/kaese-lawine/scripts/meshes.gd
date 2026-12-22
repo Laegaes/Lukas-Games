@@ -167,19 +167,9 @@ static func cow() -> ArrayMesh:
 static func astro_helmet() -> Array:
 	return [[torus(0.62, 0.78), xf(Vector3(0, 1.95, 1.0), Vector3(90, 0, 0)), Color("f4f7fb")], [box(0.9, 0.8, 0.5), at(0, 2.2, -0.6), Color("d8dee8")], [ball(0.12, 6), at(0.3, 2.75, -0.6), Color(1.0, 0.2, 0.2, 0.5)]]
 
-static func coin() -> ArrayMesh:
-	var b := Basis(Vector3.RIGHT, PI / 2)
-	return merge([
-		[cyl(0.7, 0.7, 0.18, 14), Transform3D(b, Vector3.ZERO), Color(1.0, 0.75, 0.12, 0.6)],
-		[cyl(0.45, 0.45, 0.24, 14), Transform3D(b, Vector3.ZERO), Color("fff0a0")],
-	])
+static func coin() -> ArrayMesh: return Teile.raw("strecke", "coin")
 
-static func gate() -> ArrayMesh:
-	return merge([
-		[box(0.5, 5.5, 0.5), at(-3.2, 2.5, 0), Color("ff5c8a")],
-		[box(0.5, 5.5, 0.5), at(3.2, 2.5, 0), Color("ff5c8a")],
-		[box(6.9, 1.3, 0.5), at(0, 5.4, 0), Color("ffffff")],
-	])
+static func gate() -> ArrayMesh: return Teile.raw("strecke", "gate")
 
 static func hut() -> ArrayMesh:
 	var roof := PrismMesh.new()
@@ -239,14 +229,7 @@ static func closet() -> ArrayMesh:
 		[ball(0.16, 8), at(0.57, 1.9, 0.48), Color("e0508c")],
 	])
 
-static func stall(c: Color) -> ArrayMesh:
-	return merge([
-		[box(4, 1.2, 1.6), at(0, 0.6, 0), Color("b97a48")],
-		[box(0.2, 3.4, 0.2), at(-1.9, 1.7, -0.7), Color("8a5a34")],
-		[box(0.2, 3.4, 0.2), at(1.9, 1.7, -0.7), Color("8a5a34")],
-		[box(4.6, 0.25, 2.8), at(0, 3.4, 0.2), c],
-		[box(1.5, 0.27, 2.82), at(0, 3.42, 0.2), Color("ffffff")],
-	])
+static func stall(c: Color) -> ArrayMesh: return merge([Teile.part("markt"), Teile.part("markt_tuch", c)])
 
 ## Käselaib mit Radius 1, Achse = X. wear: 0 frisch, 1 und 2 angebissen, -1 einfache Fassung für Stapel.
 ## Das Modell trägt eine Maske (siehe tools/blender/kaese.py), hier kommen die Farben der Sorte dazu. UV = (Schatten, Rinde), UV2.x = 1 im Loch der Seitenfläche.
