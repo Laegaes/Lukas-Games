@@ -67,6 +67,7 @@ var _thrown := false
 var _spin := 0.0
 var _drag := false
 var _auto_cam := 0.0
+var _intro := 0.0             # ganz am Anfang: erst Blick auf den Shop, dann Schwenk zur Kuh. Wer sich rührt, übernimmt
 var _idle := 0.0
 var _konami := 0
 var _near: Dictionary = {}
@@ -75,6 +76,7 @@ var _rained := false
 var _timed := false
 var _mouse_mesh: ArrayMesh
 var _dress_yaw := 0.0
+var _dress := Transform3D.IDENTITY     # Anprobe vor dem Schrank, siehe Hofdinge
 var _step := 0
 var _trail: CPUParticles3D
 var shiny := false            # dieser Laib glitzert
@@ -287,7 +289,6 @@ func _to_alm() -> void:
 	sfx.music_pitch = 1.0
 	sfx.music("alm")
 	track.relay(week * 1000 + Profile.rounds)
-	for m in track.stations: m.visible = true
 	empire.visible = true
 	works.visible = true
 	dinge.visible = true
@@ -306,6 +307,7 @@ func _to_alm() -> void:
 	walker.face = Vector3.FORWARD
 	walker.active = true
 	yaw = 0.55 if Farm.sold < 1.0 else 0.0      # beim ersten Mal schaut man gleich zur Kuh
+	if Farm.sold < 1.0 and Profile.rounds == 0 and not bot: _intro = 4.0
 	pitch = -0.28
 	if Farm.sold >= Farm.GOAL and not Farm.won: _win()
 
@@ -382,7 +384,8 @@ func open_wardrobe() -> void:
 	state = St.DRESS
 	hud.mode(state)
 	walker.active = false
-	walker.place(7.5, -1.5)
+	_dress = dinge.anprobe()
+	walker.place(-_dress.origin.z, _dress.origin.x - Track.cx(-_dress.origin.z))
 	_dress_yaw = 0.0
 	hud.title(false)
 	hud.prompt("")
@@ -409,7 +412,6 @@ func start_round() -> void:
 	hud.title(false)
 	hud.prompt("")
 	if is_instance_valid(lead): _remove(lead)
-	for m in track.stations: m.visible = false
 	empire.visible = false
 	works.visible = false
 	dinge.visible = false
@@ -875,6 +877,10 @@ func _press_jump() -> void:
 	else: hop()
 
 func _look(d: Vector2) -> void:
+	if _intro > 0.0:
+		_intro = 0.0
+		pitch = -0.28
+		zoom = 5.6
 	if state == St.DRESS:
 		_dress_yaw += d.x * 0.012
 		return
@@ -1124,8 +1130,8 @@ func _place_hero(dt: float) -> void:
 			elif _idle > 25.0: hero.pose = "sleep"
 			else: hero.pose = "dance" if secrets.disco_t > 0.0 else "idle"
 		St.DRESS:
-			hero.position = track.world(7.5, -1.5)
-			hero.rotation = Vector3(0, PI - 0.35 + _dress_yaw, 0)
+			hero.position = _dress.origin
+			hero.rotation = Vector3(0, _dress.basis.get_euler().y + PI - 0.35 + _dress_yaw, 0)
 			if hero.pose != "dance": hero.pose = "idle"
 		St.CASINO:
 			hero.position = roulette.ball_pos + Vector3.UP * roulette.ball_r * 0.97
@@ -1166,6 +1172,13 @@ func _camera(k: float) -> void:
 				cam.look_at(view[1])
 				return
 			p = hero.position + Vector3(0, 1.5, 0)
+			if _intro > 0.0:
+				if not hud._title.visible: _intro -= get_process_delta_time()
+				var u := smoothstep(1.8, 0.0, _intro)
+				yaw = lerpf(-0.9, 0.55, u)
+				pitch = lerpf(-0.05, -0.28, u)
+				zoom = lerpf(3.3, 5.6, u)
+				if hero.speed > 0.5 or hand.pose() != "": _look(Vector2.ZERO)
 			_auto_cam -= get_process_delta_time()
 			if _auto_cam < 0.0 and hero.speed > 2.0:
 				var want_yaw := atan2(-walker.face.x, -walker.face.z)
@@ -1182,8 +1195,8 @@ func _camera(k: float) -> void:
 			return
 		St.DRESS:
 			p = hero.position
-			cam.position = cam.position.lerp(p + Vector3(-1.0, 1.5, 3.9), k)
-			cam.look_at(cam.position + Vector3(0.0, -0.1, -1.0))
+			cam.position = cam.position.lerp(p + _dress.basis * Vector3(-1.0, 1.5, 3.9), k)
+			cam.look_at(cam.position + _dress.basis * Vector3(0.0, -0.1, -1.0))
 			cam.fov = lerpf(cam.fov, 52.0, k)
 			return
 		St.MENU, St.BAU:

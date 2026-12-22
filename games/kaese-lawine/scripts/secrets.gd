@@ -26,6 +26,9 @@ var _rain: Array = []
 var _light: OmniLight3D
 var _t := 0.0
 var _said_ufo := false
+var _bande := Node3D.new()     # Mäuse-Mafia, lungert hinter der Hütte herum
+var _regel := Node3D.new()     # Hüttenregel vor der Hütte
+var _bande_spot: Dictionary
 
 func setup(t: Track, s: Sfx, w: Walker) -> void:
 	track = t
@@ -40,7 +43,8 @@ func setup(t: Track, s: Sfx, w: Walker) -> void:
 		say.emit("Schild", "Hinter diesem Berg kommt nichts. Der Entwickler hatte Hunger und ist Käse holen gegangen.")
 		found.emit("schild"))
 	_sign(30.0, -18.5, "ACHTUNG!\nFREILAUFENDER\nKÄSE")
-	_sign(-2.0, 13.0, "HÜTTENREGEL 1:\nNICHT BREMSEN")
+	add_child(_regel)
+	_sign(0.0, 0.0, "HÜTTENREGEL 1:\nNICHT BREMSEN", _regel)
 	_sign(360.0, 21.0, "ANANAS-VERBOT\nAUF 1200 m")
 	_yeti_cave()
 	_ufo_scene()
@@ -86,7 +90,7 @@ func _npc(look: Dictionary, s: float, lat: float, yaw: float, pose := "idle") ->
 	npcs.append(f)
 	return f
 
-func _sign(s: float, lat: float, text: String) -> void:
+func _sign(s: float, lat: float, text: String, halt: Node3D = null) -> void:      # halt = daran hängt es, dann ohne eigenen Platz
 	var l := Label3D.new()
 	l.text = text
 	l.font_size = 56
@@ -95,14 +99,47 @@ func _sign(s: float, lat: float, text: String) -> void:
 	l.outline_size = 0
 	l.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	var back := s < -100.0        # am hinteren Rand kommt man von vorne
-	l.position = track.world(s, lat, 2.2) + Vector3(0, 0, -0.12 if back else 0.1)
+	var fuss := track.world(s, lat) if halt == null else Vector3.ZERO
+	l.position = fuss + Vector3(0, 2.2, -0.12 if back else 0.1)
 	l.rotation.y = PI if back else 0.0
-	_mesh(Meshes.snowy("schild", 2.0), s, lat, l.rotation.y)
-	add_child(l)
+	var m := _mesh(Meshes.snowy("schild", 2.0), s, lat, l.rotation.y)
+	if halt:
+		m.reparent(halt, false)
+		m.position = fuss
+	(halt if halt else self).add_child(l)
+
+## Was zur Hütte gehört, zieht mit ihr um. hof = false: Lieferfahrt, dann ist auf der Piste niemand
+func folge(hof: bool) -> void:
+	var i := Bau.first("huette")
+	if i.is_empty(): return
+	var h := Bau.xf(i)
+	var sz := Bau.size("huette") * 0.5
+	var auf := func(wer: Node3D, wo: Array) -> void:          # der erste freie Platz: [x, z, Drehung, Radius] von der Hütte aus
+		var nimm: Array = wo[0]
+		for w: Array in wo:
+			var p := h * Vector3(w[0], 0, w[1])
+			if Bau.fits_round(p.x, p.z, w[3]):
+				nimm = w
+				break
+		var q := h * Vector3(nimm[0], 0, nimm[1])
+		wer.position = track.world(-q.z, q.x - Track.cx(-q.z))
+		wer.rotation.y = h.basis.get_euler().y + nimm[2]
+		wer.visible = hof or not Hofdinge.piste(q.x, q.z)
+		for c: Node3D in wer.get_children():                    # am Hang steht jeder auf seinem eigenen Fleck
+			if c is MeshInstance3D and wer == _bande:
+				var e := wer.transform * Vector3(c.position.x, 0, c.position.z)
+				c.position.y = track.height(-e.z, e.x - Track.cx(-e.z)) - wer.position.y
+	auf.call(_bande, [[sz.x + 2.4, 0.5, -PI / 2, 1.9], [-sz.x - 2.4, 0.5, PI / 2, 1.9], [0.0, sz.y + 2.4, PI, 1.9], [sz.x + 2.4, 3.5, -PI / 2, 1.9], [-sz.x - 2.4, 3.5, PI / 2, 1.9], [sz.x + 2.4, sz.y + 2.4, PI, 1.9]])
+	_bande_spot.pos = _bande.position
+	auf.call(_regel, [[-sz.x + 0.6, -sz.y - 1.2, PI, 0.9], [sz.x - 0.6, -sz.y - 1.2, PI, 0.9], [-sz.x - 1.6, -sz.y + 0.5, PI, 0.9], [sz.x + 1.6, -sz.y + 0.5, PI, 0.9]])
 
 func _resi() -> void:
-	var f := _npc(Looks.CHARS[2][3], -3.5, 9.5, PI, "wave")
-	_spot(-3.5, 9.5, 3.0, "Mit Oma Resi reden", func() -> void:
+	var shop := Hofdinge.shop_xf()             # sie steht hinter ihrer Theke, man redet mit ihr am rechten Ende davor
+	var ort := shop * Vector3(-0.55, 0, 0.25)
+	var f := _npc(Looks.CHARS[2][3], -ort.z, ort.x, shop.basis.get_euler().y, "wave")
+	f.position.y = track.height(-shop.origin.z, shop.origin.x) + 0.14
+	var davor := shop * Vector3(-1.7, 0, -Bau.SHOP[3].y * 0.5 - 0.7)
+	_spot(-davor.z, davor.x, 2.0, "Mit Oma Resi reden", func() -> void:
 		f.look_at_from_position(f.position, Vector3(walker.position.x, f.position.y, walker.position.z))
 		var open: Array = Profile.SECRETS.keys().filter(func(k): return not Profile.secrets.has(k))
 		if open.is_empty():
@@ -152,11 +189,16 @@ func _fountain() -> void:
 		found.emit("ente"))
 
 func _mafia_mice() -> void:
-	for i in 3:
-		var m := _mesh(Looks.mouse(true), -2.5 - (i % 2) * 1.2, -20.5 + i * 1.3, PI + (i - 1) * 0.4)
+	add_child(_bande)
+	for i in 3:                                # im Halbkreis um den Stumpf, Blick zu dem, der kommt
+		var m := _mesh(Looks.mouse(true), 0, 0, (i - 1) * 0.4)
+		m.reparent(_bande, false)
+		m.position = Vector3((i - 1) * 1.2, 0, 0.9 if i == 1 else 0.4)
 		m.scale = Vector3.ONE * (1.5 if i == 1 else 1.1) * Looks.MAUS
-	_mesh(Models.mesh("stumpf"), -1.0, -19.2)
-	_spot(-2.0, -19.2, 3.8, "Mit den Mäusen reden", func() -> void:
+	var tisch := _mesh(Models.mesh("stumpf"), 0, 0)
+	tisch.reparent(_bande, false)
+	tisch.position = Vector3(0, 0, -0.7)
+	_bande_spot = _spot(0, 0, 3.8, "Mit den Mäusen reden", func() -> void:
 		sfx.play("fieps", 0.0, 0.7)
 		say.emit("Don Camembert", ["Schöne Käserei hast du da. Wäre doch schade, wenn sie jemand ... anknabbert.", "Der Emmentaler von letzter Woche hatte Löcher. Wir waren das nicht. Wir waren NIE da.",
 			"Du redest zu viel. Das gefällt mir. Hier, nimm den Hut."][_mafia % 3])

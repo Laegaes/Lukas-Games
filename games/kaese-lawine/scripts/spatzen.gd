@@ -3,13 +3,15 @@ extends Node3D
 ## Fünf Spatzen auf dem Hof. Sie hüpfen und picken, flattern erschrocken auf, wenn jemand kommt, und lassen sich anderswo wieder nieder.
 ## Drei Haltungen (sitzt, Flügel oben, Flügel unten) sind drei MultiMeshes, mehr kostet das nicht.
 
-const PLATZ := [Vector2(-7, 9), Vector2(-9, -9), Vector2(13, 13), Vector2(12, -9), Vector2(-14, 5), Vector2(4, 14), Vector2(-4, -11), Vector2(17, 4)]     # (s, quer)
+## Lieblingsplätze: [Ding, x, z davon aus], "" = fester Fleck auf dem Hof. Wo etwas im Weg steht, suchen sie sich daneben etwas Freies.
+const PLATZ := [["rampe", 5.5, 9.0], ["melkplatz", -2.5, 4.0], ["", 13.0, -10.0], ["automat", 3.0, -3.0], ["huette", 3.0, -6.0], ["kessel_hand", 3.5, -3.0], ["presse_hand", 3.0, -3.0], ["leine", 0.0, 2.5]]
 const FARBE := [["c98d58", "f2dcb4", "8f5c3a"], ["7f9cc8", "ffffff", "e8683c"], ["d8502c", "ffb84a", "5a2430"], ["8a7ad8", "ffe08a", "5a48a8"]]           # Rücken, Bauch, Flügel je Berg
 const NAH := 3.4
 
 var track: Track
 var _bilder: Array[MultiMeshInstance3D] = []
 var _v: Array[Dictionary] = []
+var _rev := -1
 var _r := RandomNumberGenerator.new()
 
 func setup(t: Track) -> void:
@@ -45,13 +47,24 @@ static func _mesh(haltung: int) -> ArrayMesh:
 	return Meshes.merge(p)
 
 func _nahe(ort: int) -> Vector3:
-	var p: Vector2 = PLATZ[ort]
-	return track.world(p.x + _r.randf_range(-2.2, 2.2), p.y + _r.randf_range(-2.2, 2.2))
+	var p := _fleck(ort)
+	for k in 6:
+		var q := p + Vector2(_r.randf_range(-2.2, 2.2), _r.randf_range(-2.2, 2.2))
+		if Bau.free_at(q.y, -q.x, 0.2): return track.world(q.x, q.y)
+	var frei := Bau.spot("laterne", p.y, -p.x)
+	return track.world(-frei[1], frei[0])
+
+func _fleck(ort: int) -> Vector2:              # (s, quer)
+	var a: Array = PLATZ[ort]
+	return Bau.point(a[0], a[1], a[2]) if a[0] != "" else Vector2(-a[2], a[1])
 
 func tick(dt: float, wer: Vector3, da: bool) -> void:
 	visible = da
 	if not da or track == null: return
 	var t := Time.get_ticks_msec() * 0.001
+	if _rev != Bau.rev:                       # umgebaut: wer jetzt mitten in einem Ding säße, fliegt auf
+		_rev = Bau.rev
+		for i in _v.size(): if _v[i].flug >= 1.0 and not Bau.free_at(_v[i].pos.x, _v[i].pos.z, 0.1) or _v[i].flug < 1.0 and not Bau.free_at(_v[i].nach.x, _v[i].nach.z, 0.1): _auf(i, wer)
 	var n := [0, 0, 0]
 	for i in _v.size():
 		var v := _v[i]
@@ -92,7 +105,7 @@ func _auf(i: int, wer: Vector3) -> void:     # weg, und zwar dorthin, wo gerade 
 	var ort := 0
 	for k in 12:
 		ort = _r.randi() % PLATZ.size()
-		if track.world(PLATZ[ort].x, PLATZ[ort].y).distance_to(wer) > 8.0: break
+		if track.world(_fleck(ort).x, _fleck(ort).y).distance_to(wer) > 8.0: break
 	_v[i].von = _v[i].pos
 	_v[i].nach = _nahe(ort)
 	_v[i].flug = -0.05 * i                 # nicht alle im selben Augenblick

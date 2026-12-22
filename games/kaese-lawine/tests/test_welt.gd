@@ -1,5 +1,5 @@
 # godot --headless --fixed-fps 60 --path . --script res://tests/test_welt.gd
-# Prüft Figuren, Kleiderschrank, Speichern, Laufen, Sturz und alle Geheimnisse.
+# Prüft Hof (hofdinge.gd), Figuren, Kleiderschrank, Speichern, Laufen, Sturz und alle Geheimnisse.
 extends SceneTree
 
 var failed := 0
@@ -49,6 +49,8 @@ func run() -> bool:
 	root.add_child(g)
 	await wait(30)
 	ok(g.state == 4 and g.walker.is_on_floor(), "Start: Figur steht auf der Alm")
+	g._intro = 0.0
+	g.yaw = 0.0
 	g.walker.place(10.0, 0.0)          # vor dem Käse, der steht sonst im Weg
 	await wait(5)
 	var z: float = g.walker.position.z
@@ -66,6 +68,8 @@ func run() -> bool:
 			g.walker.place(sl, la)
 			await wait(20)
 			if g.walker.position.y < g.track.height(sl, la) - 4.0 or not g.walker.position.is_finite(): ok(false, "Boden bei %s/%s" % [sl, la])
+
+	await hof()
 
 	# Kleiderschrank
 	await use(9.0, -7.0)
@@ -93,7 +97,7 @@ func run() -> bool:
 	await use(-170.0, 1.5)
 	await use(20.0, 18.0, 4)
 	await use(10.0, 14.0)
-	await use(-1.5, -17.5, 3)
+	await use(-g.secrets._bande.position.z, g.secrets._bande.position.x, 3)
 	for p in [Vector2(95, 20.0), Vector2(262, -20.5), Vector2(505, 21.0)]: await use(p.x, p.y)
 	await use(211.0, -22.0)
 	g.walker.place(395.0, 22.0)
@@ -143,3 +147,134 @@ func run() -> bool:
 	await wait(120)
 	ok(g.state == 4 and Profile.rounds == 1 and Profile.marks > 0, "nach dem Sturz zurück auf die Alm, Marken gibt es trotzdem")
 	return true
+
+func knoten(i: Dictionary) -> Node3D: return g.dinge._an[i.uid].node if g.dinge._an.has(i.uid) else null
+
+## Stimmt die Lage des Bildes mit Bau.items überein, und steht es weder in der Luft noch im Boden?
+func steht(i: Dictionary) -> bool:
+	var n := knoten(i)
+	if n == null: return false
+	var t := Bau.xf(i)
+	var tief := 0.0
+	for p in Bau.corners(Bau.size(i.k), i.x, i.z, i.r): tief = maxf(tief, n.position.y - g.dinge.boden(p.x, p.y).y)
+	return Vector2(n.position.x - i.x, n.position.z - i.z).length() < 0.01 and (i.k in Hofdinge.SCHIEF or n.basis.is_equal_approx(t.basis)) and absf(n.position.y - g.dinge.boden(i.x, i.z).y) < 3.0 \
+		and (tief < 0.65 or n.has_node("Sockel") or i.k in Hofdinge.SCHIEF + ["melkplatz", "kessel_hand"])
+
+func menge(k: String) -> int: return g.dinge._mm[k].multimesh.visible_instance_count if g.dinge._mm.has(k) and g.dinge._mm[k].visible else 0
+
+## Hof und Deko: Bilder folgen Bau.items
+func hof() -> void:
+	for k: String in Hofdinge.EINZELN + Hofdinge.VIELE + ["kuh", "presse_hand", "rampe"]:
+		var b := Hofdinge.bild(k)
+		var netze := b.find_children("*", "MeshInstance3D", true, false)
+		if netze.is_empty() or netze.any(func(m: MeshInstance3D) -> bool: return m.mesh == null or m.mesh.get_surface_count() == 0): ok(false, "Bild von " + k)
+		b.free()
+	Bau.reset()
+	Bau.sync()
+	await wait(3)
+	var stamm := Hofdinge.STATION + Hofdinge.KULISSE
+	ok(stamm.all(func(k: String) -> bool: return steht(Bau.first(k))), "Hof steht am Stammplatz")
+	for f: Array in Bau.FEST: ok(Bau.fits("laterne", f[0], f[1], 0.0) != "" and not Bau.free_at(f[0], f[1]), "%s bleibt frei" % f[3])
+	g.dinge.visible = false
+	ok(Hofdinge.STATION.all(func(k: String) -> bool: return not knoten(Bau.first(k)).is_visible_in_tree()), "Fahrt: Stationen weg")
+	ok(Hofdinge.KULISSE.all(func(k: String) -> bool: return knoten(Bau.first(k)).is_visible_in_tree()), "Fahrt: Hütte, Garten, Leine und Bienen stehen noch da")
+	g.dinge.visible = true
+	ok(stamm.all(func(k: String) -> bool: return knoten(Bau.first(k)).is_visible_in_tree()), "nach der Fahrt ist alles wieder da")
+
+	# Verschieben: jede Art, gedreht, oben am Hang und auf der flachen Wiese, und der Knoten bleibt derselbe
+	var alt := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
+	for k: String in stamm:
+		var i := Bau.first(k)
+		var n := knoten(i)
+		for wo: Array in [[3.0, 30.0, 45.0], [-3.0, -11.0, 90.0], [8.0, 34.0, 200.0]]:
+			var p := Bau.spot(k, wo[0], wo[1], wo[2], "", i.uid)
+			if not Bau.move(i.uid, p[0], p[1], p[2]): ok(false, "%s nach %s" % [k, wo])
+			await wait(2)
+			if knoten(i) != n or not steht(i): ok(false, "%s folgt nicht nach %s" % [k, p])
+			g.dinge.visible = false
+			var soll: bool = not (k in Hofdinge.STATION or p[1] < 1.0 and absf(p[0]) < 16.0)
+			if n.is_visible_in_tree() != soll: ok(false, "%s in der Fahrt bei %s" % [k, p])
+			g.dinge.visible = true
+			if k == "huette":
+				var b: Node3D = g.secrets._bande
+				if b.position.distance_to(n.position) > 11.0 or not Bau.free_at(b.position.x, b.position.z): ok(false, "Mafia zieht nicht mit um nach %s" % [p])
+			if k == "schrank":
+				var a: Transform3D = g.dinge.anprobe()
+				if not Hofdinge._blickfrei(a.origin, a.basis): ok(false, "Anprobe verstellt bei %s" % [p])
+		var h: Array = Bau.homes(k)[0]
+		Bau.move(i.uid, h[0], h[1], h[2])
+	await wait(3)
+	ok(stamm.all(func(k: String) -> bool: return steht(Bau.first(k))), "alles lässt sich verschieben und zurückstellen")
+
+	# Der Spieler steckt nie fest
+	var hut := Bau.first("huette")
+	g.walker.place(-30.0, 3.0)
+	await wait(3)
+	var p := Bau.spot("huette", 3.0, 30.0, 45.0, "", hut.uid)
+	g.walker.place(-p[1], p[0])
+	Bau.move(hut.uid, p[0], p[1], p[2])
+	await wait(8)
+	ok(Bau.free_at(g.walker.position.x, g.walker.position.z, 0.3), "Hütte auf den Kopf gestellt: man steht daneben")
+	Bau.move(hut.uid, Bau.homes("huette")[0][0], Bau.homes("huette")[0][1], Bau.homes("huette")[0][2])
+	await wait(3)
+	ok(Performance.get_monitor(Performance.OBJECT_NODE_COUNT) <= alt + 2, "Verschieben lässt keine Knoten liegen")
+
+	# Deko kaufen, verschieben, verkaufen
+	Farm.lv.hammer = 1
+	Farm.bank = 1e12
+	alt = Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
+	for k: String in ["laterne", "kuebel", "zaun", "weg", "tor", "denkmal"]:
+		var viele := k in Hofdinge.VIELE
+		var wo := Bau.spot(k, 6.0, 32.0, 45.0)
+		var i := Bau.place(k, wo[0], wo[1], wo[2])
+		await wait(2)
+		var art: String = k if k != "kuebel" else "kuebel%d" % (i.uid % Hofdinge.TOEPFE.size())
+		var ort := func() -> Vector3: return g.dinge._orte[art][0].origin if viele else knoten(i).position
+		ok(not i.is_empty() and (menge(art) == 1 if viele else steht(i)) and is_equal_approx(ort.call().x, wo[0]), k + " steht")
+		wo = Bau.spot(k, 2.0, -11.0, 30.0, "", i.uid) if k != "tor" else Bau.spot(k, 0.0, 40.0, 0.0, "", i.uid)
+		ok(Bau.move(i.uid, wo[0], wo[1], wo[2]), k + " verschoben")
+		await wait(2)
+		ok(is_equal_approx(ort.call().x, wo[0]) and is_equal_approx(ort.call().z, wo[1]), k + " folgt")
+		if wo[1] < 1.0 and absf(wo[0]) < 15.0:
+			g.dinge.visible = false
+			ok(menge(art) == 0 if viele else not knoten(i).is_visible_in_tree(), k + " ist in der Fahrt von der Piste")
+			g.dinge.visible = true
+			ok(menge(art) == 1 if viele else knoten(i).is_visible_in_tree(), k + " ist danach wieder da")
+		var uid: int = i.uid
+		Bau.sell(uid)
+		await wait(2)
+		ok(menge(art) == 0 if viele else not g.dinge._an.has(uid), k + " ist verkauft und weg")
+	Farm.lv.helper = 1
+	await wait(40)
+	ok(not Bau.first("helper").is_empty() and steht(Bau.first("helper")), "KI-Rampe steht")
+	Farm.lv.helper = 0
+	await wait(40)
+	ok(Bau.first("helper").is_empty(), "KI-Rampe wieder weg")
+	for j in 9:
+		var wo := Bau.spot("laterne", 6.0, 32.0)
+		Bau.place("laterne", wo[0], wo[1], 0.0)
+	await wait(2)
+	ok(menge("laterne") == mini(9, Bau.slots("laterne")), "viele Laternen, ein Netz (%d)" % menge("laterne"))
+	for i: Dictionary in Bau.all("laterne"): Bau.sell(i.uid)
+	await wait(3)
+	ok(menge("laterne") == 0 and Performance.get_monitor(Performance.OBJECT_NODE_COUNT) <= alt + 12, "Deko lässt keine Knoten liegen")
+
+	# Shop
+	var t := Hofdinge.shop_xf()
+	var vorn := t * Vector3(0.8, 0, -3.2)
+	g.walker.place(-vorn.z, vorn.x)
+	await wait(5)
+	ok(g._near.get("text", "").begins_with("Shop"), "Shop: " + str(g._near.get("text", "nichts")))
+	g.interact()
+	ok(g.panels.visible, "Oma Resi macht den Laden auf")
+	g.panels.close()
+	var links := t * Vector3(-2.6, 0, -2.9)
+	g.walker.place(-links.z, links.x)
+	await wait(5)
+	ok(g._near.get("text", "").contains("Oma Resi reden"), "Oma Resi erzählt auch noch was: " + str(g._near.get("text", "nichts")))
+	ok(g.dinge._an.size() == Bau.items.filter(func(i: Dictionary) -> bool: return i.k in Hofdinge.EINZELN).size(), "zu jedem Ding genau ein Bild")
+	Farm.lv.hammer = 0
+	Farm.bank = 0.0
+	Bau.reset()
+	Bau.sync()
+	await wait(3)

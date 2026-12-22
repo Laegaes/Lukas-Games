@@ -85,7 +85,7 @@ func run() -> bool:
 	ok(Farm.sold == 5.0 and Farm.bank >= 19.9 and g.sale > 0.0, "verkauft: 5 Käse, %.1f Taler" % Farm.bank)
 	g._to_alm()
 	await wait(5)
-	ok(g.state == 4 and g.walker.active and g.track.stations.all(func(m): return m.visible), "zurück auf der Alm")
+	ok(g.state == 4 and g.walker.active and Hofdinge.STATION.all(func(k): return g.dinge._an[Bau.first(k).uid].node.visible), "zurück auf der Alm")
 
 	for id: String in Rides.LIST:                  # jede Fahrt-Art bis zum Ziel
 		await ride_on(id)
