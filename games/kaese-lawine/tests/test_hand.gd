@@ -15,6 +15,7 @@ func wait(n: int) -> void:
 
 func _initialize() -> void:
 	await process_frame
+	await process_frame
 	Profile.write = false
 	if await run() != true: ok(false, "Abgebrochen (Skriptfehler?)")
 	print("Ergebnis: %d Fehler" % failed)
@@ -64,6 +65,8 @@ func run() -> bool:
 	await tempo()
 	return true
 
+func says(at: String) -> String: return Handwork.text(at)
+
 func rules() -> void:
 	fresh()
 	ok(Handwork.todo() == "cow" and Farm.cook() == -1.0 and Farm.press() == -1.0 and Farm.grab() == 0.0 and Farm.drop() == 0.0 and Farm.pour() == 0.0 and total() == 0.0, "aus nichts wird nichts")
@@ -97,8 +100,11 @@ func rules() -> void:
 		for k: String in got: if got[k] != (k == m): bad += " " + k
 		var add := Farm.milk_rate() * 20.0 if m == "robo" else 0.0
 		ok(bad == "" and absf(total() - before - add) < 0.001, "nur %s: tut genau das Seine%s" % [Farm.LIST[m].name, bad])
-		var st := {"robo": "cow", "leitung": "cow", "senn": "kettle", "presse": "press", "band": "ramp"}
-		if m in st: ok(Handwork.auto(st[m]).contains("allein") or Handwork.auto(st[m]).contains("Roboter"), "Station sagt: " + Handwork.auto(st[m]).replace("\n", " "))
+		var st := {"robo": "cow", "leitung": "cow", "senn": "kettle", "presse": "press"}
+		Farm.pail = 0.0
+		Farm.hands = 0.0
+		Farm.milk = 50.0
+		if m in st: ok(says(st[m]).contains("allein") or says(st[m]).contains("Roboter"), "Station sagt: " + says(st[m]))
 	fresh(["robo"])
 	Farm.can = 9.0
 	ok(is_equal_approx(Farm.squeeze(true), 5.0) and is_equal_approx(Farm.can, 9.0 - (5.0 - Farm.squirt() * 5.0)), "Goldstrahl frisst keine Robotermilch")
@@ -109,7 +115,9 @@ func rules() -> void:
 	Farm.lv.robo = 20
 	for i in 900: Farm.tick(1.0)
 	ok(Farm.sold > 0.0 and Farm.bank > 0.0, "mit allen sechs läuft es ohne einen Handgriff (%.1f Käse)" % Farm.sold)
-	for id in ["cow", "press"]: ok(Handwork.auto(id) == "Läuft von allein", id + ": Läuft von allein")
+	for id in ["cow", "kettle", "press"]:
+		Farm.milk = 50.0
+		ok(says(id).begins_with("Läuft von allein"), id + ": Läuft von allein")
 
 func saves() -> void:
 	fresh()
@@ -204,6 +212,7 @@ func world() -> void:
 	key(false)
 	ok(Farm.pail == 5.0 and g._near.text.contains("Kessel"), "voll: " + g._near.text)
 	await process_frame
+	await process_frame
 	ok(h._pail.visible != h._held.visible, "genau ein Eimer zu sehen")
 	await go("ramp")
 	ok(h._held.visible and g.hero.carry == 1 and g.walker.slow < 0.7, "Eimer an der Hand, Gang langsam")
@@ -211,6 +220,7 @@ func world() -> void:
 	ok(Farm.raw == 1.0 and Farm.milk == 0.0 and Farm.pail == 0.0, "kippen und rühren am Stück in %.1f s" % (n / 60.0))
 	n = await hold("press")
 	ok(Farm.hands == 1.0 and Farm.done == 0.0 and Farm.raw == 0.0, "pressen und aufheben am Stück in %.1f s" % (n / 60.0))
+	await process_frame
 	await process_frame
 	ok(h._load[0].visible and g.hero.carry == 2, "Laib auf dem Kopf")
 	n = await hold("ramp")
@@ -240,22 +250,41 @@ func world() -> void:
 	g.open_panel("shop")
 	await process_frame
 	await process_frame
+	await process_frame
 	ok(not h.busy, "Shop auf: Pause")
 	g.panels.close()
 	Farm.lv.senn = 1
 	Farm.lv.presse = 1
 	Farm.lv.band = 1
+	g.works.refresh()
 	await go("press")
 	await process_frame
-	ok(g._near.text == "Läuft von allein" and h._signs.press.visible, "Presse: " + g._near.text)
+	await process_frame
+	ok(g._near.text == "Läuft von allein" and not h._press_node.visible and not h._pallet.visible and not h._paddle.visible and g.works._mods.has("presse"), "Dampfpresse statt Handpresse: " + g._near.text)
 	g.interact()
 	ok(not h.busy, "und braucht dich nicht")
+	for id in MACHINES: Farm.lv[id] = 3 if Farm.LIST[id].max > 1 else 1
+	g.works.refresh()
+	for way in [["ramp", "cow"], ["cow", "kettle"], ["kettle", "press"], ["press", "ramp"]]:
+		await go(way[0])
+		var to: Vector3 = h.pos(way[1])
+		var steps := 0
+		while g.walker.position.distance_to(to) > Handwork.REACH[way[1]] - 0.3 and steps < 400:
+			var d: Vector3 = to - g.walker.position
+			if way[1] == "kettle" and g.walker.position.x < 1.0: d = Vector3(1.5, 0, -3.0) - g.walker.position      # um den Käse an der Rampe herum
+			g.touch = {0: {"start": Vector2(100, 400), "pos": Vector2(100, 400) + Vector2(d.x, d.z).rotated(g.yaw).normalized() * 60.0}}
+			await physics_frame
+			steps += 1
+		g.touch = {}
+		ok(steps < 400 and g.walker.position.distance_to(to) < Handwork.REACH[way[1]] + 0.5, "mit allen Maschinen im Hof: Weg %s > %s frei (%.1f s)" % [way[0], way[1], steps / 60.0])
 	Farm.stock = 1.0
 	Farm.hands = 0.0
 	g.start_round()
 	await process_frame
+	await process_frame
 	ok(not h.visible and g.hero.carry == 0, "auf der Fahrt ist alles weggeräumt")
 	g._to_alm()
+	await process_frame
 	await process_frame
 	ok(h.visible, "danach wieder da")
 

@@ -28,7 +28,7 @@ Godot 4.8, alles im Code. `handwork.gd` ist die Handarbeit auf der Alm, `farm.gd
 
 ```bash
 godot --headless --path . --import            # einmal vorab
-for t in farm hand welt neu runner hud ki imperium strecke ton; do godot --headless --fixed-fps 60 --path . --script res://tests/test_$t.gd; done
+for t in farm hand fabrik welt neu runner hud ki imperium strecke ton; do godot --headless --fixed-fps 60 --path . --script res://tests/test_$t.gd; done
 python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuft per Doppelklick
 ```
 
