@@ -98,7 +98,7 @@ func _state(id: int, d: Dictionary) -> void:
 	n.age = 0.0
 	n.fig.speed = clampf(num(d.get("s")), 0, 90)
 	var pose := str(d.get("o", "idle"))
-	n.fig.pose = pose if pose in ["idle", "run", "push", "ride", "air", "fly", "slide", "lie", "dance", "wave", "sleep", "sit", "milk", "stir", "lever", "pour", "lift"] else "idle"
+	n.fig.pose = pose if pose in ["idle", "run", "push", "ride", "air", "fly", "slide", "lie", "dance", "wave", "sleep", "sit", "milk", "stir", "lever", "pour", "lift", "drop"] else "idle"
 	n.r = clampf(num(d.get("r")), 0.0, 5.0)
 	n.cheese.visible = n.r > 0.0
 	n.cheese.material_override = Skins.material(mates[id].skin, d.get("g", false) == true)

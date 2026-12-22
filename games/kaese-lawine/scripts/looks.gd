@@ -1,6 +1,6 @@
 class_name Looks
 extends RefCounted
-## Katalog aller Figuren und Kleidungsstücke und ihr Aussehen (aus einfachen Formen gebaut).
+## Katalog aller Figuren und Kleidungsstücke und ihr Aussehen (Teile aus models/figur.glb, Quelle tools/blender/figur*.py).
 
 const SLOTS := [
 	["body", "Körper"], ["hair", "Haare"], ["hat", "Hut"], ["face", "Gesicht"],
@@ -50,364 +50,210 @@ const SKIN := {"hell": "f3c7a2", "mittel": "dca276", "braun": "a86f47", "dunkel"
 static func default_look() -> Dictionary:
 	return (CHARS[0][3] as Dictionary).duplicate()
 
-## Ergibt {gelenk: [[Mesh, Transform3D, Color], ...]}. Blickrichtung ist -Z.
+## Große Hüte: darunter sind die Haare an der Hutlinie abgeschnitten. Kleine Hüte rutschen über die Frisur.
+const BIG_HATS := ["tirol", "stroh", "eimer", "koch", "helm", "propeller", "wikinger", "zylinder", "fedora", "zwerg"]
+const HAIR_UP := {"glatze": 0.0, "kurz": 0.04, "zopf": 0.035, "dutt": 0.03, "lang": 0.05, "afro": 0.2, "iro": 0.01, "vokuhila": 0.05}
+## Ausdruck der fertigen Figuren: [Lid 0..1, Braue rechts, Braue links (m), Brauenwinkel (+ = böse), Mundbreite, Mundwinkel (+ = Lächeln)]
+const MOOD := [[0.1, 0.0, 0.0, -0.1, 1.0, 0.5], [0.0, 0.012, 0.012, -0.05, 1.12, 1.0], [0.16, 0.012, 0.012, -0.28, 0.95, 0.9], [0.34, 0.022, -0.004, -0.12, 0.8, -0.2],
+	[0.2, -0.018, -0.018, 0.3, 0.85, -0.6], [0.36, 0.03, -0.006, 0.02, 0.75, 0.1], [0.12, -0.012, 0.004, 0.24, 1.1, 0.8], [0.0, 0.01, 0.01, 0.0, 0.8, 0.0]]
+## Knochen: [Eltern, Drehpunkt in Ruhehaltung (Spielkoordinaten, rechte Seite)]. L/R entsteht durch Spiegeln.
+const BONES := {
+	"hips": ["", Vector3(0, 0.74, 0)], "torso": ["hips", Vector3(0, 0.86, 0)], "head": ["torso", Vector3(0, 1.34, 0)],
+	"armR": ["torso", Vector3(0.262, 1.19, 0)], "foreR": ["armR", Vector3(0.265, 0.95, 0)], "handR": ["foreR", Vector3(0.265, 0.725, 0)],
+	"armL": ["torso", Vector3(-0.262, 1.19, 0)], "foreL": ["armL", Vector3(-0.265, 0.95, 0)], "handL": ["foreL", Vector3(-0.265, 0.725, 0)],
+	"legR": ["hips", Vector3(0.125, 0.72, 0)], "shinR": ["legR", Vector3(0.125, 0.41, 0)], "footR": ["shinR", Vector3(0.125, 0.12, 0)],
+	"legL": ["hips", Vector3(-0.125, 0.72, 0)], "shinL": ["legL", Vector3(-0.125, 0.41, 0)], "footL": ["shinL", Vector3(-0.125, 0.12, 0)],
+	"eyeR": ["head", Vector3(0.137, 1.755, -0.2)], "eyeL": ["head", Vector3(-0.137, 1.755, -0.2)], "lidR": ["head", Vector3(0.137, 1.888, -0.31)], "lidL": ["head", Vector3(-0.137, 1.888, -0.31)],
+	"browR": ["head", Vector3(0.137, 1.9, -0.33)], "browL": ["head", Vector3(-0.137, 1.9, -0.33)], "mouth": ["head", Vector3(0, 1.55, -0.37)], "jaw": ["head", Vector3(0, 1.55, -0.37)], "grin": ["head", Vector3(0, 1.55, -0.37)],
+	"braidR": ["head", Vector3(0.37, 1.58, 0.02)], "braidL": ["head", Vector3(-0.37, 1.58, 0.02)], "tip": ["head", Vector3(0, 2.4, 0.1)], "prop": ["head", Vector3(0, 2.37, 0.08)],
+	"cape1": ["torso", Vector3(0, 1.26, 0.15)], "cape2": ["cape1", Vector3(0, 0.8, 0.28)], "wingR": ["torso", Vector3(0.07, 1.1, 0.25)], "wingL": ["torso", Vector3(-0.07, 1.1, 0.25)],
+	"bell": ["torso", Vector3(0, 1.15, -0.28)], "key": ["torso", Vector3(0, 1.05, 0.33)], "flame": ["torso", Vector3(0, 0.72, 0.36)],
+}
+## Stauchung der gebauten Teile: Körper breiter und kürzer, Kopf größer
+const BODY := Vector3(1.07, 0.93, 1.07)
+const HEAD := 1.12
+const NECK := Vector3(0, 1.34, 0)
+const ON_HEAD := ["head", "eye", "lid", "brow", "mouth", "jaw", "grin", "braid", "tip", "prop"]
+const TIP := {"zwerg": Vector3(0, 2.4, 0.13), "antenne": Vector3(0, 2.09, 0.0), "klorolle": Vector3(0, 2.2, 0.28)}
+const PAIRED := ["arm", "hand", "leg", "foot", "eye", "lid", "brow", "wing", "braid"]
+
+static var _shelf := {}        # Teil -> [[Gruppe, Netz], ...]
+static var _baked := {}        # Netz -> fertige Felder mit Knochen und Gewichten
+
+static func _open() -> void:
+	if not _shelf.is_empty(): return
+	var n: Node = (load("res://models/figur.glb") as PackedScene).instantiate()
+	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		var id := str(m.name).split("__")
+		if not _shelf.has(id[0]): _shelf[id[0]] = []
+		_shelf[id[0]].append([id[1], m.mesh])
+	n.free()
+
+static func part(id: String) -> ArrayMesh:       # einzelnes Teil, z. B. "schemel"
+	_open()
+	return _shelf[id][0][1]
+
+static func perch(l: Dictionary) -> float: return HAIR_UP[l.hair] if not l.hat in BIG_HATS else 0.0
+
+## Welche Teile gehören zu diesem Aussehen
+static func _wear(l: Dictionary) -> Array[String]:
+	var r: Array[String] = ["kopf_f" if l.hat in BIG_HATS else "kopf", "hals", "mund", "handschuh" if l.top == "held" else "hand"]
+	var mask: bool = l.face in ["skibrille", "schlaf"]
+	if not mask:
+		if l.body != "alien": r.append_array(["auge", "iris", "lid"])
+		r.append("braue")
+	if not l.body in ["kuh", "robo", "alien"] and l.face != "clown": r.append("nase")
+	if l.top in ["shirt", "traeger", "schuerze", "weste", "hemd"]: r.append("arm")
+	if l.legs in ["leder", "rock", "bade", "tutu"]: r.append("bein")
+	if l.legs == "leder" and l.shoes in ["stiefel", "sneaker"]: r.append("socke")
+	if l.body == "kuh" and not l.hat in BIG_HATS and l.hair != "afro": r.append("body_kuh_horn")
+	var under: bool = l.hat in BIG_HATS or (l.hair in ["iro", "dutt"] and not l.hat in ["ohne", "antenne"])
+	r.append("hair_%s%s" % [l.hair, "_f" if under else ""])
+	if l.hair == "zopf": r.append("hair_zopf_z")
+	if l.hair == "dutt" and under: r.append("hair_dutt_f2")
+	for s in ["body", "hat", "face", "top", "legs", "shoes", "back"]: r.append("%s_%s" % [s, l[s]])
+	return r
+
+## Ergibt {gruppe: [[Mesh, Transform3D, Color], ...]}. Blickrichtung ist -Z, paarige Gruppen enthalten nur die rechte Seite.
 static func build(l: Dictionary) -> Dictionary:
-	var P := {"torso": [], "head": [], "armL": [], "armR": [], "foreL": [], "foreR": [], "legL": [], "legR": [], "shinL": [], "shinR": []}
-	var skin := Color(SKIN[l.body])
-	var c := {}
-	for s: String in COLORED:
-		c[s] = Color(PALETTE[l["c_" + s]])
-	var white := Color("f7f5ee")
-	var dark := Color("2b2622")
-	var gold := Color("ffcc33")
-	var add := func(j: String, m: Mesh, p: Vector3, col: Color, deg := Vector3.ZERO, sc := Vector3.ONE) -> void:
-		P[j].append([m, Meshes.xf(p, deg, sc), col])
+	_open()
+	var r := {}
+	for id in _wear(l):
+		for e: Array in _shelf.get(id, []):
+			var up := Vector3(0, perch(l), 0) if id == "hat_" + l.hat else Vector3.ZERO
+			if id == "face_clown" and l.body == "kuh": up.z = -0.07
+			if not r.has(e[0]): r[e[0]] = []
+			r[e[0]].append([e[1], Transform3D(Basis.IDENTITY, up), Color(PALETTE[l["c_" + id.get_slice("_", 0)]]) if id.get_slice("_", 0) in COLORED else Color.WHITE])
+	return r
 
-	# --- Körper und Oberteil ---
-	var top: Color = c.top
-	if l.top == "skelett": top = Color("23242a")
-	if l.top == "muskel": top = skin
-	if l.top == "zeit": top = Color("c8412f")
-	var fat := 1.18 if l.top == "muskel" else 1.0
-	add.call("torso", Meshes.cap(0.27, 0.74, 14), Vector3(0, 0.32, 0), top, Vector3.ZERO, Vector3(1.08 * fat, 1, 0.84))
-	var sleeve: Color = top
-	var long: bool = l.top in ["hemd", "anzug", "pulli", "skelett", "held", "ringel"]
-	for sd in [-1.0, 1.0]:
-		var a := "armL" if sd < 0 else "armR"
-		var f := "foreL" if sd < 0 else "foreR"
-		add.call(a, Meshes.cap(0.095 * fat, 0.36), Vector3(0, -0.13, 0), sleeve if l.top != "schuerze" else white)
-		add.call(f, Meshes.cap(0.08 * fat, 0.33), Vector3(0, -0.12, 0), sleeve if long else skin)
-		add.call(f, Meshes.ball(0.1, 10), Vector3(0, -0.31, 0), white if l.top == "held" else skin)
-	match l.top:
-		"traeger":
-			for x in [-0.13, 0.13]:
-				for z in [-0.235, 0.235]:
-					add.call("torso", Meshes.box(0.055, 0.5, 0.03), Vector3(x, 0.36, z), Color("7a4f2c"))
-			add.call("torso", Meshes.box(0.3, 0.06, 0.03), Vector3(0, 0.38, -0.245), Color("7a4f2c"))
-		"hemd":
-			for y in [0.12, 0.28, 0.44]:
-				add.call("torso", Meshes.cyl(0.285, 0.285, 0.05, 14), Vector3(0, y, 0), white, Vector3.ZERO, Vector3(1.05, 1, 0.83))
-			for x in [-0.14, 0.0, 0.14]:
-				add.call("torso", Meshes.box(0.04, 0.42, 0.03), Vector3(x, 0.3, -0.225), top.darkened(0.35))
-		"ringel":
-			for y in [0.08, 0.22, 0.36, 0.5]:
-				add.call("torso", Meshes.cyl(0.284 if y < 0.45 else 0.255, 0.284 if y < 0.45 else 0.235, 0.07, 14), Vector3(0, y, 0), white, Vector3.ZERO, Vector3(1.06, 1, 0.84))
-		"schuerze":
-			add.call("torso", Meshes.box(0.38, 0.62, 0.04), Vector3(0, 0.2, -0.235), white)
-			add.call("torso", Meshes.cyl(0.1, 0.1, 0.03, 3), Vector3(0, 0.26, -0.265), Color("ffd25a"), Vector3(90, 0, 0))
-		"weste":
-			for y in [0.18, 0.36]:
-				add.call("torso", Meshes.cyl(0.287, 0.287, 0.06, 14), Vector3(0, y, 0), Color("eef27a"), Vector3.ZERO, Vector3(1.07, 1, 0.85))
-		"pulli":
-			add.call("torso", Meshes.torus(0.1, 0.2), Vector3(0, 0.62, 0), top.lightened(0.2))
-			for i in 5:
-				add.call("torso", Meshes.ball(0.045, 6), Vector3(-0.18 + i * 0.09, 0.34 + (i % 2) * 0.07, -0.225), [white, gold][i % 2])
-		"anzug":
-			add.call("torso", Meshes.cyl(0.13, 0.02, 0.36, 3), Vector3(0, 0.42, -0.19), white, Vector3(188, 0, 0), Vector3(1, 1, 0.5))
-			add.call("torso", Meshes.box(0.06, 0.32, 0.03), Vector3(0, 0.38, -0.25), Color("d8402f"))
-			for y in [0.08, 0.17]:
-				add.call("torso", Meshes.ball(0.025, 6), Vector3(0.06, y, -0.235), gold)
-		"held":
-			add.call("torso", Meshes.cyl(0.15, 0.15, 0.03, 3), Vector3(0, 0.4, -0.24), gold, Vector3(90, 180, 0))
-			add.call("torso", Meshes.ball(0.03, 6), Vector3(-0.03, 0.4, -0.26), Color("d99a2b"))
-			add.call("torso", Meshes.cyl(0.28, 0.28, 0.07, 14), Vector3(0, 0.04, 0), gold, Vector3.ZERO, Vector3(1.05, 1, 0.85))
-		"skelett":
-			for y in [0.2, 0.31, 0.42]:
-				add.call("torso", Meshes.box(0.34, 0.05, 0.03), Vector3(0, y, -0.235), white)
-			add.call("torso", Meshes.box(0.05, 0.42, 0.03), Vector3(0, 0.28, -0.24), white)
-			for a in ["armL", "armR"]:
-				add.call(a, Meshes.box(0.05, 0.26, 0.02), Vector3(0, -0.13, -0.095), white)
-		"muskel":
-			for x in [-0.12, 0.12]:
-				add.call("torso", Meshes.ball(0.14, 10), Vector3(x, 0.45, -0.16), skin.lightened(0.06))
-				for y in [0.1, 0.22]:
-					add.call("torso", Meshes.ball(0.06, 8), Vector3(x * 0.55, y, -0.215), skin.lightened(0.06))
-			for a in ["armL", "armR"]:
-				add.call(a, Meshes.ball(0.145, 10), Vector3(0, -0.12, -0.02), skin)
-		"zeit":
-			for y in [0.12, 0.24, 0.36, 0.48]:
-				add.call("torso", Meshes.torus(0.24, 0.32), Vector3(0, y, 0), top.lightened(0.08), Vector3.ZERO, Vector3(1.0, 0.8, 0.82))
-			add.call("torso", Meshes.box(0.12, 0.55, 0.03), Vector3(0, 0.3, -0.265), Color("3d78c9"))
+static func bone(id: String) -> int: return BONES.keys().find(id)
 
-	# --- Hose ---
-	var legc: Color = c.legs
-	if l.legs == "gold": legc = gold
-	var short: bool = l.legs in ["leder", "rock", "bade", "tutu"]
-	add.call("torso", Meshes.cap(0.25, 0.5, 14), Vector3(0, 0.03, 0), legc, Vector3.ZERO, Vector3(1.08, 0.72, 0.86))
-	for j in ["legL", "legR"]:
-		add.call(j, Meshes.cap(0.12, 0.44), Vector3(0, -0.18, 0), skin if l.legs in ["rock", "bade", "tutu"] else legc)
-	for j in ["shinL", "shinR"]:
-		add.call(j, Meshes.cap(0.095, 0.42), Vector3(0, -0.17, 0), skin if short else legc)
-	match l.legs:
-		"leder":
-			for j in ["legL", "legR"]:
-				add.call(j, Meshes.cyl(0.145, 0.13, 0.08, 10), Vector3(0, -0.34, 0), legc.lightened(0.25))
-			for j in ["shinL", "shinR"]:
-				add.call(j, Meshes.cyl(0.11, 0.115, 0.17, 10), Vector3(0, -0.2, 0), white)
-			add.call("torso", Meshes.box(0.2, 0.16, 0.03), Vector3(0, 0.03, -0.22), legc.lightened(0.18))
+static func fit(v: Vector3, id: String) -> Vector3:
+	return (v - NECK) * HEAD + NECK * BODY - Vector3(0, 0.015, 0) if id.trim_suffix("R").trim_suffix("L") in ON_HEAD else v * BODY
+
+static func pivot(id: String) -> Vector3: return fit(BONES[id][1], id)
+
+static func _step(a: float, b: float, x: float) -> float: return smoothstep(a, b, x) if a < b else 1.0 - smoothstep(b, a, x)
+
+## Gewichte für einen Punkt in Ruhehaltung: [[Knochen, Anteil], ...]
+static func _weigh(group: String, v: Vector3) -> Array:
+	match group:
+		"torso":
+			var k := _step(0.78, 0.94, v.y)
+			return [["hips", 1.0 - k], ["torso", k]]
+		"arm":
+			var f := _step(1.03, 0.87, v.y)
+			var h := _step(0.76, 0.70, v.y)
+			return [["armR", 1.0 - f], ["foreR", f * (1.0 - h)], ["handR", f * h]]
+		"leg":
+			var s := _step(0.49, 0.33, v.y)
+			var h := _step(0.17, 0.09, v.y)
+			return [["legR", 1.0 - s], ["shinR", s * (1.0 - h)], ["footR", s * h]]
+		"foot":
+			var s := _step(0.13, 0.22, v.y) if v.z > -0.05 else 0.0
+			return [["footR", 1.0 - s], ["shinR", s]]
 		"rock":
-			add.call("torso", Meshes.cyl(0.42, 0.24, 0.48, 14), Vector3(0, -0.13, 0), legc)
-			add.call("torso", Meshes.cyl(0.43, 0.415, 0.06, 14), Vector3(0, -0.34, 0), white)
-		"tutu":
-			for i in 3:
-				add.call("torso", Meshes.cyl(0.56 - i * 0.07, 0.28, 0.07, 16), Vector3(0, -0.06 + i * 0.045, 0), legc.lightened(0.15 * i), Vector3(4 * (i - 1), 0, 0))
-		"bade":
-			for i in 4:
-				add.call("torso", Meshes.ball(0.045, 6), Vector3(-0.15 + i * 0.1, 0.0 + (i % 2) * 0.08, -0.215), white)
-		"schlaf":
-			for j in ["legL", "legR", "shinL", "shinR"]:
-				for i in 3:
-					add.call(j, Meshes.ball(0.035, 6), Vector3(0.04 * (i - 1), -0.05 - i * 0.12, -0.1), white)
-		"schlag":
-			for j in ["shinL", "shinR"]:
-				add.call(j, Meshes.cyl(0.21, 0.1, 0.28, 12), Vector3(0, -0.24, 0), legc)
-		"gold", "jeans":
-			add.call("torso", Meshes.cyl(0.275, 0.275, 0.06, 14), Vector3(0, 0.13, 0), dark, Vector3.ZERO, Vector3(1.06, 1, 0.86))
-			add.call("torso", Meshes.box(0.1, 0.08, 0.03), Vector3(0, 0.13, -0.245), gold)
+			var k := _step(0.8, 0.46, v.y) * 0.8
+			var r := _step(-0.2, 0.2, v.x)
+			return [["hips", 1.0 - k], ["legR", k * r], ["legL", k * (1.0 - r)]]
+		"cape":
+			var a := _step(1.27, 1.12, v.y)
+			var b := _step(0.98, 0.6, v.y)
+			return [["torso", 1.0 - a], ["cape1", a * (1.0 - b)], ["cape2", a * b]]
+		"mouth":                       # oben fest, unten zieht der Kiefer
+			var w := clampf((1.545 + 3.0 * v.x * v.x - v.y) / 0.1, 0.0, 1.0)
+			var g := minf(v.x * v.x / 0.0132, 1.0 - w)      # Mundwinkel
+			return [["mouth", 1.0 - w - g], ["jaw", w], ["grin", g]]
+	return [[group + "R" if group in PAIRED else group, 1.0]]
 
-	# --- Schuhe ---
-	var sh: Color = c.shoes
-	for j in ["shinL", "shinR"]:
-		match l.shoes:
-			"stiefel":
-				add.call(j, Meshes.cap(0.11, 0.34), Vector3(0, -0.4, -0.07), sh, Vector3(90, 0, 0))
-				add.call(j, Meshes.cyl(0.12, 0.125, 0.14, 10), Vector3(0, -0.31, 0), sh.darkened(0.15))
-			"sneaker":
-				add.call(j, Meshes.cap(0.105, 0.34), Vector3(0, -0.4, -0.07), sh, Vector3(90, 0, 0))
-				add.call(j, Meshes.box(0.2, 0.05, 0.36), Vector3(0, -0.47, -0.07), white)
-			"gummi":
-				add.call(j, Meshes.cap(0.115, 0.36), Vector3(0, -0.4, -0.07), sh, Vector3(90, 0, 0))
-				add.call(j, Meshes.cyl(0.115, 0.135, 0.3, 12), Vector3(0, -0.24, 0), sh)
-			"latschen":
-				add.call(j, Meshes.cap(0.1, 0.32), Vector3(0, -0.4, -0.06), white, Vector3(90, 0, 0))
-				add.call(j, Meshes.cyl(0.1, 0.1, 0.2, 10), Vector3(0, -0.26, 0), white)
-				add.call(j, Meshes.box(0.22, 0.05, 0.4), Vector3(0, -0.48, -0.08), sh)
-				add.call(j, Meshes.box(0.23, 0.05, 0.1), Vector3(0, -0.32, -0.12), sh, Vector3(20, 0, 0))
-			"clown":
-				add.call(j, Meshes.ball(0.17, 12), Vector3(0, -0.4, -0.32), sh, Vector3.ZERO, Vector3(1, 0.7, 1.2))
-				add.call(j, Meshes.cap(0.11, 0.5), Vector3(0, -0.41, -0.12), gold, Vector3(90, 0, 0))
-			"hase":
-				add.call(j, Meshes.ball(0.15, 12), Vector3(0, -0.4, -0.12), sh.lightened(0.35), Vector3.ZERO, Vector3(1, 0.8, 1.35))
-				for x in [-0.06, 0.06]:
-					add.call(j, Meshes.cap(0.035, 0.24), Vector3(x, -0.22, -0.16), sh.lightened(0.35), Vector3(-15, 0, x * 200))
-					add.call(j, Meshes.ball(0.022, 6), Vector3(x, -0.36, -0.29), dark)
-			"flossen":
-				add.call(j, Meshes.cap(0.1, 0.3), Vector3(0, -0.4, -0.05), sh, Vector3(90, 0, 0))
-				add.call(j, Meshes.box(0.36, 0.04, 0.5), Vector3(0, -0.46, -0.32), sh)
-			"ski":
-				add.call(j, Meshes.cap(0.115, 0.34), Vector3(0, -0.38, -0.05), dark, Vector3(90, 0, 0))
-				add.call(j, Meshes.box(0.13, 0.04, 1.3), Vector3(0, -0.48, -0.15), sh)
-				add.call(j, Meshes.box(0.13, 0.04, 0.22), Vector3(0, -0.42, -0.88), sh, Vector3(35, 0, 0))
+static func _bake(m: ArrayMesh, group: String, tuck := false) -> Dictionary:
+	var key := [m, tuck]
+	if _baked.has(key): return _baked[key]
+	var arr := m.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	if tuck:                               # Hosenbein steckt im Stiefel
+		var keep := PackedInt32Array()
+		var old: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		for i in range(0, old.size(), 3):
+			if v[old[i]].y > 0.31 or v[old[i + 1]].y > 0.31 or v[old[i + 2]].y > 0.31: keep.append_array([old[i], old[i + 1], old[i + 2]])
+		arr[Mesh.ARRAY_INDEX] = keep
+	var bones := PackedInt32Array()
+	var w := PackedFloat32Array()
+	var bl := PackedInt32Array()           # gespiegelte Seite
+	bones.resize(v.size() * 4)
+	bl.resize(v.size() * 4)
+	w.resize(v.size() * 4)
+	for i in v.size():
+		var ws := _weigh(group, v[i])
+		for k in ws.size():
+			bones[i * 4 + k] = bone(ws[k][0])
+			bl[i * 4 + k] = bone((ws[k][0] as String).trim_suffix("R") + "L") if (ws[k][0] as String).ends_with("R") else bone(ws[k][0])
+			w[i * 4 + k] = ws[k][1]
+	for i in v.size(): v[i] = fit(v[i], group)
+	var d := {"v": v, "n": arr[Mesh.ARRAY_NORMAL], "c": arr[Mesh.ARRAY_COLOR], "i": arr[Mesh.ARRAY_INDEX], "b": bones, "w": w, "pair": group in PAIRED}
+	if d.pair:
+		var mv := v.duplicate()
+		var mn: PackedVector3Array = d.n.duplicate()
+		var mi: PackedInt32Array = d.i.duplicate()
+		for i in mv.size():
+			mv[i].x = -mv[i].x
+			mn[i].x = -mn[i].x
+		for i in range(0, mi.size(), 3):
+			var t := mi[i]
+			mi[i] = mi[i + 1]
+			mi[i + 1] = t
+		d.merge({"mv": mv, "mn": mn, "mi": mi, "mb": bl})
+	_baked[key] = d
+	return d
 
-	# --- Kopf ---
-	add.call("head", Meshes.cyl(0.1, 0.1, 0.12, 10), Vector3(0, 0.02, 0), skin)
-	add.call("head", Meshes.ball(0.3, 18), Vector3(0, 0.3, 0), skin, Vector3.ZERO, Vector3(1, 1.04, 0.96))
-	for x in [-1.0, 1.0]:
-		add.call("head", Meshes.ball(0.085, 10), Vector3(x * 0.115, 0.35, -0.235), white)
-		add.call("head", Meshes.ball(0.042, 8), Vector3(x * 0.105, 0.35, -0.302), dark)
-		add.call("head", Meshes.ball(0.07, 8), Vector3(x * 0.295, 0.29, 0), skin.darkened(0.06))
-		add.call("head", Meshes.box(0.13, 0.03, 0.04), Vector3(x * 0.12, 0.475, -0.255), (c.hair as Color).darkened(0.25), Vector3(0, 0, -x * 9))
-	if l.body != "robo":
-		add.call("head", Meshes.ball(0.06, 8), Vector3(0, 0.27, -0.305), skin.darkened(0.1))
-	match l.body:
-		"robo":
-			add.call("head", Meshes.box(0.1, 0.1, 0.06), Vector3(0, 0.26, -0.29), Color("ff5a4a"))
-			for x in [-0.32, 0.32]:
-				add.call("head", Meshes.cyl(0.06, 0.06, 0.1, 8), Vector3(x, 0.3, 0), Color("6d7580"), Vector3(0, 0, 90))
-		"yeti":
-			for i in 9:
-				var a := i * TAU / 9
-				add.call("head", Meshes.cyl(0.09, 0.0, 0.2, 5), Vector3(cos(a) * 0.27, 0.1 + 0.05 * sin(i * 3.0), sin(a) * 0.25 + 0.03), skin.darkened(0.05), Vector3(180, 0, 0))
-			for x in [-0.07, 0.07]:
-				add.call("head", Meshes.cyl(0.025, 0.0, 0.09, 5), Vector3(x, 0.14, -0.27), white)
-		"alien":
-			for x in [-1.0, 1.0]:
-				add.call("head", Meshes.ball(0.13, 12), Vector3(x * 0.13, 0.36, -0.22), Color("15151c"), Vector3(0, 0, x * 25), Vector3(0.75, 1.15, 0.7))
-		"kuh":
-			add.call("head", Meshes.ball(0.16, 10), Vector3(0, 0.2, -0.24), Color("f2a7a0"), Vector3.ZERO, Vector3(1.2, 0.8, 0.8))
-			add.call("head", Meshes.ball(0.13, 8), Vector3(0.14, 0.42, -0.16), Color("3a2f2c"))
-			for x in [-1.0, 1.0]:
-				add.call("head", Meshes.cyl(0.05, 0.0, 0.2, 6), Vector3(x * 0.2, 0.6, 0), Color("e8dcc0"), Vector3(0, 0, -x * 25))
-				add.call("head", Meshes.ball(0.035, 6), Vector3(x * 0.07, 0.2, -0.365), dark)
+static func _mix(c: Color, m: Color) -> Color:          # m = 0.5: Farbe wie sie ist, darunter dunkler, darüber heller
+	return Color(c.r * minf(m.r * 2.0, 1.0) + (1.0 - c.r) * maxf(m.r * 2.0 - 1.0, 0.0), c.g * minf(m.g * 2.0, 1.0) + (1.0 - c.g) * maxf(m.g * 2.0 - 1.0, 0.0), c.b * minf(m.b * 2.0, 1.0) + (1.0 - c.b) * maxf(m.b * 2.0 - 1.0, 0.0))
 
-	# --- Haare (Hüte drücken hohe Frisuren platt) ---
-	var h: Color = c.hair
-	var flat: bool = l.hat not in ["ohne", "antenne", "ente", "krone"]
-	if l.hair != "glatze" and l.hair != "iro":
-		add.call("head", Meshes.ball(0.315, 16), Vector3(0, 0.36, 0.045), h, Vector3.ZERO, Vector3(1.02, 0.96, 0.98))
-	match l.hair:
-		"zopf":
-			for x in [-1.0, 1.0]:
-				for i in 4:
-					add.call("head", Meshes.ball(0.075 - i * 0.008, 8), Vector3(x * (0.31 + i * 0.015), 0.2 - i * 0.1, 0.03), h)
-				add.call("head", Meshes.ball(0.045, 6), Vector3(x * 0.36, -0.19, 0.03), Color("d8402f"))
-		"dutt":
-			add.call("head", Meshes.ball(0.15, 10), Vector3(0, 0.62 if not flat else 0.42, 0.14 if not flat else 0.34), h)
-		"lang":
-			add.call("head", Meshes.cap(0.25, 0.75, 12), Vector3(0, 0.12, 0.17), h, Vector3.ZERO, Vector3(1.12, 1, 0.6))
-		"afro":
-			add.call("head", Meshes.ball(0.5 if not flat else 0.42, 14), Vector3(0, 0.5 if not flat else 0.36, 0.14), h, Vector3.ZERO, Vector3(1, 0.95, 0.9))
-		"iro":
-			for i in 7:
-				var a := -0.9 + i * 0.42
-				add.call("head", Meshes.cyl(0.07, 0.01, 0.3 if not flat else 0.1, 5), Vector3(0, 0.3 + cos(a) * 0.38, sin(a) * 0.36), h, Vector3(rad_to_deg(a), 0, 0))
-		"vokuhila":
-			add.call("head", Meshes.cap(0.2, 0.6, 10), Vector3(0, 0.08, 0.22), h, Vector3(-12, 0, 0), Vector3(1.2, 1, 0.55))
+## Alles angezogen als EIN Netz fürs Skelett (ein Material, ein Zeichenaufruf plus Kontur)
+static func dressed(l: Dictionary) -> ArrayMesh:
+	var skin := Color(SKIN[l.body])
+	var hair := Color(PALETTE[l.c_hair])
+	var V := PackedVector3Array()
+	var N := PackedVector3Array()
+	var C := PackedColorArray()
+	var I := PackedInt32Array()
+	var B := PackedInt32Array()
+	var W := PackedFloat32Array()
+	var parts := build(l)
+	for g: String in parts:
+		for e: Array in parts[g]:
+			var d := _bake(e[0], g, g == "leg" and l.shoes in ["gummi", "ski"] and l.legs != "schlag")
+			var col: PackedColorArray = d.c.duplicate()
+			for i in col.size():
+				var a := col[i].a
+				if a < 0.85 and a > 0.55: col[i] = _mix(e[2] if a > 0.75 else (skin if a > 0.65 else hair), col[i])
+			var off: Vector3 = e[1].origin * HEAD
+			for side in (2 if d.pair else 1):
+				var at := V.size()
+				V.append_array(Transform3D(Basis.IDENTITY, off) * (d.mv if side else d.v) if off != Vector3.ZERO else (d.mv if side else d.v))
+				N.append_array(d.mn if side else d.n)
+				C.append_array(col)
+				B.append_array(d.mb if side else d.b)
+				W.append_array(d.w)
+				var ix: PackedInt32Array = (d.mi if side else d.i).duplicate()
+				for i in ix.size(): ix[i] += at
+				I.append_array(ix)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = V
+	arr[Mesh.ARRAY_NORMAL] = N
+	arr[Mesh.ARRAY_COLOR] = C
+	arr[Mesh.ARRAY_INDEX] = I
+	arr[Mesh.ARRAY_BONES] = B
+	arr[Mesh.ARRAY_WEIGHTS] = W
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
 
-	# --- Gesicht ---
-	match l.face:
-		"schnauz":
-			for x in [-1.0, 1.0]:
-				add.call("head", Meshes.cap(0.045, 0.2), Vector3(x * 0.08, 0.205, -0.29), h.darkened(0.1), Vector3(0, 0, x * 68))
-		"bart":
-			add.call("head", Meshes.ball(0.24, 12), Vector3(0, 0.1, -0.11), h, Vector3.ZERO, Vector3(1.1, 0.95, 0.85))
-			add.call("head", Meshes.cap(0.05, 0.3), Vector3(0, 0.21, -0.285), h, Vector3(0, 0, 90))
-		"brille", "sonne", "disco":
-			var g := {"brille": Color("a5d4ea"), "sonne": Color("17181d"), "disco": Color("ff4fd0")}
-			for x in [-1.0, 1.0]:
-				var gc: Color = g[l.face] if l.face != "disco" or x < 0 else Color("3df0ff")
-				if l.face == "brille":
-					add.call("head", Meshes.torus(0.085, 0.115), Vector3(x * 0.12, 0.35, -0.3), dark, Vector3(90, 0, 0))
-				else:
-					add.call("head", Meshes.cyl(0.12, 0.12, 0.04, 12 if l.face == "sonne" else 5), Vector3(x * 0.125, 0.35, -0.315), gc, Vector3(90, 0, 0))
-				add.call("head", Meshes.box(0.02, 0.03, 0.3), Vector3(x * 0.27, 0.36, -0.15), dark)
-			add.call("head", Meshes.box(0.08, 0.025, 0.03), Vector3(0, 0.37, -0.325), dark)
-		"clown":
-			add.call("head", Meshes.ball(0.095, 12), Vector3(0, 0.27, -0.34), Color("ff2a2a"))
-		"monokel":
-			add.call("head", Meshes.torus(0.09, 0.12), Vector3(0.12, 0.35, -0.3), gold, Vector3(90, 0, 0))
-			add.call("head", Meshes.box(0.012, 0.3, 0.012), Vector3(0.21, 0.2, -0.27), gold)
-			add.call("head", Meshes.cap(0.03, 0.14), Vector3(0.07, 0.2, -0.29), h, Vector3(0, 0, 65))
-			add.call("head", Meshes.cap(0.03, 0.14), Vector3(-0.07, 0.2, -0.29), h, Vector3(0, 0, -65))
-		"klappe":
-			add.call("head", Meshes.cyl(0.11, 0.11, 0.04, 10), Vector3(-0.12, 0.35, -0.305), dark, Vector3(90, 0, 0))
-			add.call("head", Meshes.torus(0.29, 0.32), Vector3(0, 0.4, 0), dark, Vector3(0, 0, 16))
-		"skibrille", "schlaf":
-			var sc := Color("ff9a2e") if l.face == "skibrille" else Color("6a4bb0")
-			add.call("head", Meshes.cap(0.11, 0.48), Vector3(0, 0.36, -0.25), sc, Vector3(0, 0, 90), Vector3(1, 1, 0.75))
-			add.call("head", Meshes.torus(0.29, 0.33), Vector3(0, 0.37, 0), dark)
-
-	# --- Hut ---
-	var hc: Color = c.hat
-	match l.hat:
-		"tirol":
-			add.call("head", Meshes.cyl(0.44, 0.42, 0.04, 16), Vector3(0, 0.52, 0), hc)
-			add.call("head", Meshes.cyl(0.3, 0.19, 0.27, 14), Vector3(0, 0.66, 0), hc)
-			add.call("head", Meshes.cyl(0.31, 0.29, 0.06, 14), Vector3(0, 0.57, 0), dark)
-			add.call("head", Meshes.cyl(0.05, 0.01, 0.42, 5), Vector3(0.27, 0.78, 0.04), white, Vector3(15, 0, -18))
-		"stroh":
-			add.call("head", Meshes.cyl(0.58, 0.54, 0.04, 18), Vector3(0, 0.51, 0), Color("ecc862"))
-			add.call("head", Meshes.ball(0.31, 14), Vector3(0, 0.53, 0), Color("e2b94e"), Vector3.ZERO, Vector3(1, 0.8, 1))
-			add.call("head", Meshes.cyl(0.325, 0.32, 0.07, 14), Vector3(0, 0.56, 0), hc)
-		"eimer":
-			add.call("head", Meshes.cyl(0.36, 0.27, 0.42, 14), Vector3(0, 0.66, 0), Color("aeb8c2"))
-			add.call("head", Meshes.torus(0.33, 0.38), Vector3(0, 0.46, 0), hc)
-		"koch":
-			add.call("head", Meshes.cyl(0.29, 0.29, 0.22, 14), Vector3(0, 0.6, 0), white)
-			for i in 6:
-				var a := i * TAU / 6
-				add.call("head", Meshes.ball(0.19, 10), Vector3(cos(a) * 0.2, 0.8, sin(a) * 0.2), white)
-		"party":
-			add.call("head", Meshes.cyl(0.24, 0.0, 0.55, 12), Vector3(0, 0.82, 0), hc)
-			add.call("head", Meshes.ball(0.08, 8), Vector3(0, 1.1, 0), gold)
-			for i in 6:
-				add.call("head", Meshes.ball(0.035, 6), Vector3(cos(i * 2.2) * (0.2 - i * 0.022), 0.62 + i * 0.06, sin(i * 2.2) * (0.2 - i * 0.022)), white)
-		"kaese":
-			var pr := PrismMesh.new()
-			pr.size = Vector3(0.75, 0.75, 0.32)
-			add.call("head", pr, Vector3(0, 0.68, -0.05), Color("ffd040"), Vector3(-90, 0, 0))
-			for p in [[-0.12, 0.05], [0.14, 0.12], [0.02, -0.12]]:
-				add.call("head", Meshes.ball(0.07, 8), Vector3(p[0], 0.84, p[1]), Color("dd9f1e"), Vector3.ZERO, Vector3(1, 0.4, 1))
-		"helm":
-			add.call("head", Meshes.ball(0.35, 16), Vector3(0, 0.47, 0), hc, Vector3.ZERO, Vector3(1, 0.85, 1.05))
-			add.call("head", Meshes.cyl(0.39, 0.37, 0.04, 16), Vector3(0, 0.46, -0.06), hc)
-			add.call("head", Meshes.box(0.08, 0.06, 0.62), Vector3(0, 0.755, 0), hc.lightened(0.25))
-		"propeller":
-			add.call("head", Meshes.ball(0.33, 16), Vector3(0, 0.45, 0), hc, Vector3.ZERO, Vector3(1, 0.85, 1))
-			add.call("head", Meshes.box(0.3, 0.04, 0.24), Vector3(0, 0.46, -0.36), Color("3d78c9"))
-			add.call("head", Meshes.cyl(0.02, 0.02, 0.2, 6), Vector3(0, 0.8, 0), dark)
-			add.call("head", Meshes.box(0.62, 0.03, 0.09), Vector3(0, 0.89, 0), gold, Vector3(12, 35, 0))
-		"wikinger":
-			add.call("head", Meshes.ball(0.34, 14), Vector3(0, 0.46, 0), Color("9aa3ad"), Vector3.ZERO, Vector3(1, 0.88, 1))
-			add.call("head", Meshes.cyl(0.35, 0.35, 0.07, 14), Vector3(0, 0.47, 0), Color("b98a3a"))
-			for x in [-1.0, 1.0]:
-				add.call("head", Meshes.cyl(0.09, 0.05, 0.22, 8), Vector3(x * 0.4, 0.56, 0), white, Vector3(0, 0, -x * 65))
-				add.call("head", Meshes.cyl(0.055, 0.0, 0.3, 8), Vector3(x * 0.53, 0.74, 0), white, Vector3(0, 0, -x * 8))
-		"zylinder", "fedora":
-			var tall := 0.5 if l.hat == "zylinder" else 0.25
-			add.call("head", Meshes.cyl(0.45, 0.45, 0.04, 16), Vector3(0, 0.52, 0), hc)
-			add.call("head", Meshes.cyl(0.28, 0.3 if tall > 0.3 else 0.24, tall, 16), Vector3(0, 0.53 + tall / 2, 0), hc)
-			add.call("head", Meshes.cyl(0.29, 0.29, 0.08, 16), Vector3(0, 0.58, 0), Color("d8402f") if tall > 0.3 else white)
-		"kaktus":
-			add.call("head", Meshes.cyl(0.18, 0.24, 0.2, 10), Vector3(0, 0.66, 0), Color("c46a3a"))
-			add.call("head", Meshes.cap(0.13, 0.55), Vector3(0, 0.98, 0), Color("4a9a4e"))
-			add.call("head", Meshes.cap(0.06, 0.26), Vector3(0.2, 1.05, 0), Color("4a9a4e"))
-			add.call("head", Meshes.cap(0.06, 0.2), Vector3(0.14, 0.95, 0), Color("4a9a4e"), Vector3(0, 0, 90))
-			add.call("head", Meshes.ball(0.07, 6), Vector3(0, 1.28, 0), Color("ff6fb0"))
-		"krone":
-			add.call("head", Meshes.cyl(0.27, 0.3, 0.14, 12), Vector3(0, 0.62, 0), gold)
-			for i in 6:
-				var a := i * TAU / 6
-				add.call("head", Meshes.cyl(0.08, 0.0, 0.2, 4), Vector3(cos(a) * 0.27, 0.77, sin(a) * 0.27), gold)
-				add.call("head", Meshes.ball(0.04, 6), Vector3(cos(a + 0.5) * 0.3, 0.62, sin(a + 0.5) * 0.3), Color("e02850"))
-		"antenne":
-			for x in [-1.0, 1.0]:
-				add.call("head", Meshes.cyl(0.015, 0.015, 0.4, 5), Vector3(x * 0.16, 0.75, 0), dark, Vector3(0, 0, -x * 18))
-				add.call("head", Meshes.ball(0.08, 10), Vector3(x * 0.23, 0.96, 0), Color("a6ff5a"))
-		"klorolle":
-			add.call("head", Meshes.cyl(0.24, 0.24, 0.34, 16), Vector3(0, 0.76, 0), white)
-			add.call("head", Meshes.cyl(0.09, 0.09, 0.35, 10), Vector3(0, 0.765, 0), Color("a98560"))
-			add.call("head", Meshes.box(0.3, 0.75, 0.02), Vector3(0, 0.5, 0.36), white, Vector3(12, 0, 0))
-		"ente":
-			add.call("head", Meshes.ball(0.2, 12), Vector3(0, 0.72, 0.05), Color("ffd62e"), Vector3.ZERO, Vector3(1, 0.75, 1.3))
-			add.call("head", Meshes.ball(0.14, 12), Vector3(0, 0.94, -0.1), Color("ffd62e"))
-			add.call("head", Meshes.box(0.12, 0.04, 0.13), Vector3(0, 0.92, -0.27), Color("ff7a1e"))
-			for x in [-0.07, 0.07]:
-				add.call("head", Meshes.ball(0.025, 6), Vector3(x, 0.98, -0.21), dark)
-		"zwerg":
-			add.call("head", Meshes.cyl(0.32, 0.0, 0.8, 14), Vector3(0, 0.86, 0.06), Color("d8302f"), Vector3(10, 0, 0))
-			add.call("head", Meshes.torus(0.27, 0.36), Vector3(0, 0.49, 0), white)
-
-	# --- Extras ---
-	var bc: Color = c.back
-	match l.back:
-		"glocke":
-			add.call("torso", Meshes.torus(0.13, 0.17), Vector3(0, 0.6, -0.02), Color("7a4f2c"), Vector3(-20, 0, 0))
-			add.call("torso", Meshes.cyl(0.13, 0.08, 0.18, 10), Vector3(0, 0.42, -0.31), gold)
-			add.call("torso", Meshes.ball(0.04, 6), Vector3(0, 0.32, -0.31), dark)
-		"rucksack":
-			add.call("torso", Meshes.cap(0.2, 0.55), Vector3(0, 0.36, 0.33), bc, Vector3.ZERO, Vector3(1.15, 1, 0.8))
-			add.call("torso", Meshes.cap(0.08, 0.5), Vector3(0, 0.68, 0.33), Color("c9b48a"), Vector3(0, 0, 90))
-		"umhang":
-			add.call("torso", Meshes.flat(0.8, 0.5, 0.98), Vector3(0, 0.12, 0.36), bc, Vector3(-11, 0, 0), Vector3(1, 1, 0.09))
-			add.call("torso", Meshes.torus(0.17, 0.25), Vector3(0, 0.58, 0.02), bc.darkened(0.12), Vector3(-8, 0, 0))
-		"brot":
-			add.call("torso", Meshes.cap(0.08, 1.1), Vector3(0.02, 0.45, 0.32), Color("d99a4a"), Vector3(0, 0, 35))
-			for i in 4:
-				add.call("torso", Meshes.box(0.12, 0.03, 0.03), Vector3(0.2 - i * 0.13, 0.2 + i * 0.19, 0.4), Color("f3d08c"), Vector3(0, 0, 60))
-		"alphorn":
-			add.call("torso", Meshes.cyl(0.07, 0.035, 1.6, 10), Vector3(-0.05, 0.55, 0.32), Color("b97a48"), Vector3(0, 0, -28))
-			add.call("torso", Meshes.cyl(0.17, 0.07, 0.3, 12), Vector3(-0.46, -0.2, 0.36), Color("c98d52"), Vector3(25, 0, -45))
-		"fluegel":
-			for x in [-1.0, 1.0]:
-				for i in 4:
-					add.call("torso", Meshes.cap(0.09 - i * 0.008, 0.75 - i * 0.13), Vector3(x * (0.36 + i * 0.05), 0.62 - i * 0.14, 0.3), white, Vector3(0, 0, -x * (48 + i * 16)), Vector3(1, 1, 0.5))
-		"jetpack":
-			for x in [-0.14, 0.14]:
-				add.call("torso", Meshes.cap(0.13, 0.6), Vector3(x, 0.38, 0.34), Color("cfd6de"))
-				add.call("torso", Meshes.cyl(0.0, 0.13, 0.18, 10), Vector3(x, 0.74, 0.34), bc, Vector3(180, 0, 0))
-				add.call("torso", Meshes.cyl(0.13, 0.07, 0.12, 10), Vector3(x, 0.03, 0.34), dark)
-				add.call("torso", Meshes.cyl(0.0, 0.08, 0.24, 8), Vector3(x, -0.14, 0.34), Color("ff8a1e"))
-		"ring":
-			add.call("torso", Meshes.torus(0.27, 0.5), Vector3(0, 0.1, 0), bc)
-			for i in 6:
-				var a := i * TAU / 6
-				add.call("torso", Meshes.ball(0.06, 6), Vector3(cos(a) * 0.4, 0.19, sin(a) * 0.4), white)
-		"schluessel":
-			add.call("torso", Meshes.cyl(0.03, 0.03, 0.3, 8), Vector3(0, 0.38, 0.35), gold, Vector3(90, 0, 0))
-			for x in [-0.13, 0.13]:
-				add.call("torso", Meshes.torus(0.07, 0.15), Vector3(x, 0.38, 0.5), gold, Vector3(90, 0, 0))
-	return P
+static func mood(l: Dictionary) -> Array:
+	for i in CHARS.size():
+		if l == CHARS[i][3]: return MOOD[i]
+	return [0.06, 0.0, 0.0, -0.05, 1.0, 0.6]
 
 static func mouse(mafia := false) -> ArrayMesh:
 	var g := Color("8d8894")
