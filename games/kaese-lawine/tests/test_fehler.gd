@@ -286,7 +286,24 @@ func friends() -> void:
 	Net.testing = false
 	p.free()
 
+## Bei wenigen Bildern je Sekunde schaukelten sich die Beinfedern auf, danach blieb die Figur unsichtbar
+func slow_frames() -> void:
+	for fps: int in [60, 15, 10, 5, 2]:
+		var f := Figure.new()
+		root.add_child(f)
+		f.set_process(false)
+		f.dress(Profile.look)
+		var weit := 0.0
+		for i in 400:
+			f.pose = ["run", "ride", "push", "air"][(i / 20) % 4]
+			f.speed = 40.0
+			f._process(1.0 / fps)
+			for x: Vector3 in f._x: weit = maxf(weit, x.length()) if x.is_finite() else INF
+		ok(weit < 12.0, "Figur bleibt heil bei %d Bildern je Sekunde (%.1f)" % [fps, weit])
+		f.free()
+
 func run() -> bool:
+	slow_frames()
 	old_saves()
 	round_trip()
 	await files()

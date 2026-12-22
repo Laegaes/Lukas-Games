@@ -66,12 +66,13 @@ void fragment() {
 		float g = (t.a - 0.2) * 1.25;
 		leucht += g * nah * pow(max(sin(p.x * 3.1 + p.y * 2.3 + dot(VIEW, vec3(9.0, 14.0, 5.0))), 0.0), 6.0) * 0.9;
 	} else if (art == 2) {                               // Glut in den Ritzen, atmet
-		float g = (t.a - 0.2) * 1.25 * smoothstep(0.42, 0.66, r.g + hang * 0.12);
+		float rand = max(smoothstep(12.0, 16.5, d + (hoch - 0.5) * 3.0), platt * 0.35);      // auf der Fahrbahn nur dunkle Ritzen, dort sollen Pfützen und Münzen leuchten
+		float g = (t.a - 0.2) * 1.25 * smoothstep(mix(0.54, 0.42, rand), mix(0.74, 0.66, rand), r.g + hang * 0.12);
 		float puls = 0.75 + 0.25 * sin(TIME * 1.3 + p.x * 0.4 + p.y * 0.3);
-		c = mix(c, vec3(1.0, 0.24, 0.02), g * 0.9);
-		leucht += g * 1.5 * puls;
+		c = mix(c, mix(vec3(0.20, 0.035, 0.03), vec3(1.0, 0.24, 0.02), rand), g * 0.9);
+		leucht += g * 1.5 * puls * rand;
 	} else {                                             // Löcher im Käsemond
-		c = mix(c, c * vec3(0.80, 0.58, 0.34), clamp((t.a - 0.2) * 1.25, 0.0, 1.0) * 0.55 * (0.35 + 0.65 * nah));
+		c = mix(c, c * vec3(0.80, 0.58, 0.34), clamp((t.a - 0.2) * 1.25, 0.0, 1.0) * mix(0.32, 0.55, smoothstep(11.0, 16.0, d)) * (0.35 + 0.65 * nah));      // auf der Fahrbahn schwächer
 	}
 
 	// Fels, Zungen und Gipfel gibt es nur am Hang: auf der Piste spart das vier Bildzugriffe

@@ -6,6 +6,7 @@ extends Node3D
 const FINISH := 610.0
 const HALF := 16.0
 const BACK := 175.0            # so weit reicht das Plateau hinter dem Start (s = -BACK)
+const SICHT := 16               # diese Ebene prüft nur die Kamera
 const WIDE := 88.0             # halbe Breite des Plateaus
 const SMASH := {"fence": 1.0, "hay": 2.0, "can": 3.0, "cow": 6.0, "tree": 4.0, "rock": 9.0, "coin": 2.0,
 	"stand": 7.0, "kiste": 2.0, "fahne": 1.5, "kegel": 3.0, "schaf": 4.0, "traktor": 15.0, "zapfen": 5.0, "pinguin": 4.0, "meteor": 9.0, "alien": 4.0, "saeule": 9.0, "ring": 12.0}
@@ -376,6 +377,16 @@ func _yard(rng: RandomNumberGenerator) -> void:
 	var hut := _at(3.0, -15.5, 0.5)
 	_fused([[Meshes.hut(), hut], [Models.mesh("leine"), line], [Models.mesh("garten"), _at(2.5, 16.0, -0.35)], [Models.mesh("bienen"), _at(15.5, 14.8, -0.5)]])
 	_smoke(hut * Vector3(2.72, 8.4, -1.2))
+	var wand := StaticBody3D.new()             # hält nur die Kamera draußen
+	wand.collision_layer = SICHT
+	wand.collision_mask = 0
+	wand.transform = hut
+	var form := CollisionShape3D.new()
+	form.shape = Meshes.hut().create_trimesh_shape()
+	wand.add_child(form)
+	var halter := Node3D.new()                 # nicht direkt am Berg: riders.gd gibt dessen Körpern die Boden-Ebene
+	halter.add_child(wand)
+	add_child(halter)
 	_laundry = _prop(Models.mesh("waesche"), -3.2, 18.0, -0.55)
 	_laundry.position = line * Vector3(0, 2.4, 0)
 	_bees = _prop(Models.mesh("biene"), 15.0, 14.6, 0.0)

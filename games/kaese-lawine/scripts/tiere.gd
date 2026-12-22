@@ -52,7 +52,7 @@ static func netz(datei: String, teile: Array, stoff: Material) -> ArrayMesh:
 			if base == 0: a[Mesh.ARRAY_INDEX].append_array(r[Mesh.ARRAY_INDEX])
 			else: for i: int in r[Mesh.ARRAY_INDEX]: a[Mesh.ARRAY_INDEX].append(base + i)
 		var m := ArrayMesh.new()
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], Meshes.fern(teile.map(func(t: String) -> Array: return [roh(datei).netze[t], 1.0])))
 		m.surface_set_material(0, stoff)
 		_netze[key] = m
 	return _netze[key]
@@ -98,6 +98,7 @@ static func kuh_netz(zubehoer: String, klein: bool) -> ArrayMesh:
 	if not klein: return netz("kuh_tier", ["kuh"] if zubehoer == "" else ["kuh", zubehoer], herde())
 	if zubehoer == "": return netz("kuh_herde", ["kuh"], herde())
 	roh("kuh_herde").teile[zubehoer] = roh("kuh_tier").teile[zubehoer]
+	roh("kuh_herde").netze[zubehoer] = roh("kuh_tier").netze[zubehoer]
 	return netz("kuh_herde", ["kuh", zubehoer], herde())
 
 static func getoent(c: PackedColorArray, f: Color) -> PackedColorArray:
@@ -142,7 +143,8 @@ static func robo_netz(lack: Color, wesen: String, hut: String) -> ArrayMesh:
 	var b := PackedInt32Array()
 	var w := PackedFloat32Array()
 	var ix := PackedInt32Array()
-	for id: String in ["rumpf", "kopf", "armL", "armR", "beinL", "beinR", "rotor", "motor", "feuer", AUGEN[wesen], hut]:
+	var teile := ["rumpf", "kopf", "armL", "armR", "beinL", "beinR", "rotor", "motor", "feuer", AUGEN[wesen], hut]
+	for id: String in teile:
 		var r: Array = roh("robo").teile[id]
 		var base := v.size()
 		v.append_array(r[Mesh.ARRAY_VERTEX])
@@ -162,7 +164,7 @@ static func robo_netz(lack: Color, wesen: String, hut: String) -> ArrayMesh:
 	a[Mesh.ARRAY_WEIGHTS] = w
 	a[Mesh.ARRAY_INDEX] = ix
 	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], Meshes.fern(teile.map(func(id: String) -> Array: return [roh("robo").netze[id], 1.0])))
 	m.surface_set_material(0, Meshes.mat())
 	return m
 

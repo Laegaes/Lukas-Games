@@ -58,7 +58,7 @@ func baue(i: int, r: int) -> void:
 	_uhr = _rng.randf() * 50.0
 
 func _netz() -> void:
-	lod_bias = 1.0 if _klein else 4.0          # von nah keine groben Fernstufen
+	lod_bias = 1.0 if _klein else 2.0          # von nah keine groben Fernstufen
 	mesh = Tiere.kuh_netz("raum" if Maps.cur == 3 else Tiere.RASSEN[rasse % Tiere.RASSEN.size()][2], _klein)
 
 ## Ein Handgriff am Euter: kurz zusammengedrückt, dann federt sie nach
