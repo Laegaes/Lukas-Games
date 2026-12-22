@@ -290,7 +290,7 @@ def klo():
     fertig("klo", out, lambda v: Vector((v.x + .05 * v.z + .05 * math.sin(v.z * 1.5), v.y, v.z)), dist=.6)
 
 def klotuer():                                            # Drehpunkt Mitte, Blatt in der Ebene X = 0 wie vorher
-    out = [brett((0, -.45 + i * .3, 1.35), (.1, .29, 2.3 + R.uniform(-.05, .05)), bunt(HELL, .12), fase=.03) for i in range(4)] + [brett((-.07, 0, z), (.07, 1.15, .16), DUNKEL, fase=.03) for z in (.6, 1.6)]
+    out = [brett((0, -.45 + i * .3, 1.4), (.1, .29, 2.5 + R.uniform(-.05, .05)), bunt(HELL, .12), fase=.03) for i in range(4)] + [brett((-.07, 0, z), (.07, 1.15, .16), DUNKEL, fase=.03) for z in (.6, 1.6)]
     h = platte(herz(.42), .08, "4a3430", fase=.01); h.rotation_euler = grad(0, 0, -90); h.location = (-.06, 0, 2.05); out += [h, ico((-.12, -.42, 1.2), .07, KAESE, 1)]
     fertig("klotuer", out, dist=.3)
 
@@ -298,6 +298,7 @@ def schild():                                             # Tafel 2.7 x 1.4, Mit
     out = [tube([(0, .05, -.25), (.05, .05, .9), (-.02, .05, 1.8)], [.15, .11, .11], DUNKEL, 7, 2), ico((0, .05, 0), (.28, .28, .16), STEIN, 1, wild=.1)]
     out += [brett((R.uniform(-.05, .05), 0, 1.74 + i * .46), (2.75 + R.uniform(-.1, .1), .12, .45), bunt(HELL, .05), (0, 0, 0), .04) for i in range(3)] + [ico((x, y, z), (.05, .03, .05), "8a7468", 1) for x in (-1.22, 1.22) for z in (1.74, 2.66) for y in (-.07, .07)]
     out += [ico((1.2, 0, 2.95), (.16, .13, .11), "5aa84a", 1), ico((1.05, -.03, 3.0), (.07, .07, .07), "ff7a8a", 1), ico((1.22, .02, 3.05), (.08, .08, .08), "ff7a8a", 1)]
+    out += [ico((-.9, 0, 3.0), (.17, .12, .12), "f0604c", 1), ico((-.76, 0, 3.13), .09, "f0604c", 1), brett((-.66, 0, 3.13), (.08, .04, .04), KAESE, fase=0), brett((-1.09, 0, 3.02), (.16, .07, .03), "a83a34", (0, 25, 0), 0)]        # Spatz
     fertig("schild", out, shade=.3, dist=.4)
 
 def stumpf():                                             # Konferenztisch der Mäuse-Mafia, mit Blatt und Käsewürfeln

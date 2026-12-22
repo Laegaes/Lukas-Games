@@ -339,7 +339,7 @@ func _grass(rng: RandomNumberGenerator) -> void:   # Büschel und Blumen: man sp
 		_many(k[0], at)
 
 func _sky(rng: RandomNumberGenerator) -> void:      # Wolken und die Bergketten vorne und hinten
-	_many(Models.mesh("kette%d" % Maps.cur), [Transform3D(Basis.IDENTITY, Vector3(0, _h[759] - 4.0, -790.0)), Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * 0.9), Vector3(20, 6.0, BACK + 70.0))])
+	_many(Models.mesh("kette%d" % Maps.cur), [Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * (0.66 if Maps.cur == 2 else 0.9)), Vector3(0, _h[759] - 4.0, -790.0)), Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * 0.9), Vector3(20, 6.0, BACK + 70.0))])
 	if Maps.cur == 3:
 		return
 	var at: Array = [[], []]

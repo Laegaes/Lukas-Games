@@ -112,7 +112,6 @@ def zaun():
     for x in (-1.4, 1.4): k = R.uniform(-.05, .05); out += [stamm((x, 0, -.2), (x + k, 0, 1.22), .14, bunt(HOLZ), .12, 7), ico((x + k, 0, 1.24), (.15, .15, .1), ENDE_, 1)]
     for z, w in ((.48, 2), (.98, -2.5)): out.append(brett((0, -.08, z), (3.0, .1, .26), bunt(HELL, .06), (0, w, 0), .04))
     out += [ico((x, -.15, z), (.045, .03, .045), "8a7a70", 1) for x in (-1.36, 1.36) for z in (.5, 1.0)]
-    out += [ico((.55, -.05, 1.2), (.17, .12, .12), "f0604c", 1), ico((.69, -.05, 1.33), .09, "f0604c", 1), brett((.79, -.05, 1.33), (.08, .04, .04), KAESE, fase=0), brett((.36, -.05, 1.22), (.16, .07, .03), "a83a34", (0, 25, 0), 0)]       # Spatz
     fertig("zaun", out, shade=.4)
 ENDE_ = "f0cc94"
 
@@ -174,8 +173,8 @@ def bluete(p, r, n, col, mitte, heben=.25):
     return [o, ico((x, y, z + .03), (r * .32, r * .32, r * .26), mitte, 1)]
 def gras(): fertig("gras", bueschel(6, .5), shade=0, winkel=80)
 def blume_stern(): fertig("blume_stern", bueschel(3, .34) + [halm(0, 0, .58, .05, -.02, .03)] + bluete((.05, -.02, .56), .2, 7, FARBE2, KAESE) + [halm(.1, .05, .42, .16, .05, .03)] + bluete((.26, .1, .4), .15, 6, FARBE2, KAESE), shade=0, winkel=80)
-def blume_busch(): fertig("blume_busch", [ico((0, 0, .16), (.26, .24, .2), SCHLUESSEL, 1, wild=.1)] + [ico((math.cos(a) * r, math.sin(a) * r, z), q, FARBE2, 1) for a, r, z, q in ((0, .16, .32, .1), (1.3, .17, .28, .09), (2.5, .14, .35, .11), (3.8, .18, .29, .09), (5.0, .15, .33, .1), (0, 0, .42, .1))], shade=0, winkel=80)
-def blume_glocke(): fertig("blume_glocke", bueschel(3, .3) + [halm(x * .3, 0, h - .05, x * .7, y, .03) for x, y, h in ((.12, .04, .5), (-.12, .0, .42))] + [lathe([(.02, 0), (.05, .08), (.15, .2), (.09, .17), (0, .1)], FARBE2, (x * 1.0, y, h - .08), (12, x * 120, 0), 6) for x, y, h in ((.12, .04, .5), (-.12, 0, .42))], shade=0, winkel=80)
+def blume_busch(): fertig("blume_busch", [ico((0, 0, .16), (.26, .24, .2), SCHLUESSEL, 1, wild=.1)] + [ico((math.cos(a) * r, math.sin(a) * r, z), q * .85, FARBE2, 1) for a, r, z, q in ((0, .16, .32, .1), (1.3, .17, .28, .09), (2.5, .14, .35, .11), (3.8, .18, .29, .09), (5.0, .15, .33, .1), (0, 0, .42, .1))], shade=0, winkel=180)
+def blume_glocke(): fertig("blume_glocke", bueschel(3, .3) + [halm(x * .3, 0, h - .05, x * .7, y, .03) for x, y, h in ((.12, .04, .5), (-.12, .0, .42))] + [lathe([(.02, 0), (.05, .08), (.12, .19), (.08, .17), (0, .1)], FARBE2, (x * 1.0, y, h - .08), (12, x * 120, 0), 6) for x, y, h in ((.12, .04, .5), (-.12, 0, .42))], shade=0, winkel=80)
 
 # --- Himmel und Ferne ------------------------------------------------------
 def wolke(i, teile):
@@ -203,18 +202,25 @@ def kette(i, fels_, wiese, gipfel, form, grenze, zusatz=None):
     for f in o.data.polygons:                             # je Fläche eine Farbe: klare Kanten wie gemalt
         c = cs[max(f.vertices)] if gipfel in [cs[v] for v in f.vertices] and sum(cs[v] == gipfel for v in f.vertices) >= 2 else mix(cs[f.vertices[0]], cs[f.vertices[2]], .5) if gipfel not in (cs[f.vertices[0]], cs[f.vertices[2]]) else fels_
         for l in f.loop_indices: a.data[l].color = rgb(c)
-    fertig("kette%d" % i, [o] + (zusatz() if zusatz else []), shade=0, winkel=42)
+    baum = BVHTree.FromObject(o, bpy.context.evaluated_depsgraph_get())
+    vorn = lambda x, z: (baum.ray_cast(Vector((x, -300, z)), Vector((0, 1, 0)))[0] or Vector((x, 55, z)))      # Punkt auf der Vorderseite
+    fertig("kette%d" % i, [o] + (zusatz(vorn) if zusatz else []), shade=0, winkel=42)
 def zacken(spitzen): return lambda x: max(18 + 8 * noise.noise(Vector((x * .02, 0, 0))), *[h * max(1 - abs(x - p) / b, 0) ** .9 for p, h, b in spitzen])
 def kette0(): kette(0, "a4a4ac", "6cb458", "fbfdff", zacken([(-170, 78, 70), (-95, 105, 75), (-20, 68, 60), (48, 122, 85), (125, 82, 65), (190, 98, 70)]), lambda x, h: 58)
 def kette1(): kette(1, "8aa4c0", "c4d6e8", "ffffff", zacken([(-185, 95, 45), (-130, 70, 40), (-85, 120, 50), (-30, 85, 38), (25, 130, 52), (80, 88, 40), (130, 112, 48), (190, 90, 45)]), lambda x, h: 34)
 def kette2():                                             # der grosse Vulkan, läuft gerade über
     def form(x): h = zacken([(-190, 60, 60), (-110, 48, 50), (120, 52, 55), (190, 68, 60)])(x); return max(h, min(132 * max(1 - abs(x) / 115, 0) ** 1.35 * 1.1, 104))
-    def lava(): return [tube([(x, y, z) for x, y, z in p], r, "ff8a26", 5, 2, True) for p, r in (([(-10, 45, 101), (-16, 36, 80), (-8, 26, 58), (-20, 10, 32)], [5, 4, 5, 3]), ([(9, 45, 100), (14, 38, 82), (24, 28, 60)], [4, 4, 2]), ([(0, 45, 101), (3, 36, 84), (1, 30, 70)], [4, 3, 1]))] + [ico((0, 60, 100), (17, 12, 6), "ffc23a", 2, glow=True)] + [ico((x, 66, z), s, c, 2, wild=.06) for x, z, s, c in ((-4, 114, 12, "8a6a70"), (10, 128, 16, "9a7a80"), (-8, 146, 20, "a88a90"), (14, 162, 18, "b89aa0"))]
+    def lava(vorn):
+        out = [ico((0, 62, 101), (19, 12, 6), "ffc23a", 2, glow=True)]
+        for pts in ([(-9, 100), (-14, 84), (-10, 66), (-22, 48), (-18, 30), (-28, 12)], [(8, 100), (15, 86), (12, 70), (26, 54), (30, 38)], [(-1, 100), (2, 88), (-3, 74), (3, 60)], [(-24, 60), (-36, 46), (-40, 30)]):
+            q = [vorn(x, z) for x, z in pts]; n = len(q)
+            for k, c, dy in ((1.0, "ff6a1a", 0), (.5, "ffd046", -1.6)): out.append(tube([p + Vector((0, dy, 0)) for p in q], [5.5 * k * (1 - .92 * (j / (n - 1)) ** 2) for j in range(n)], c, 5, 3, True))
+        return out + [ico((x, 66, z), s, c, 2, wild=.06) for x, z, s, c in ((-4, 114, 12, "8a6a70"), (10, 128, 16, "9a7a80"), (-8, 146, 20, "a88a90"), (14, 162, 18, "b89aa0"))]
     kette(2, "6a5058", "7a5a5c", "8a4a40", form, lambda x, h: 84, lava)
 def kette3():                                             # Mondkäse mit Löchern
     rnd = [(-175, 22, 14), (-120, 40, 10), (-60, 26, 13), (-25, 60, 9), (20, 34, 15), (70, 20, 10), (105, 52, 11), (165, 30, 14)]
     f = zacken([(-150, 58, 90), (-30, 88, 95), (100, 74, 85), (200, 50, 60)])
-    kette(3, "d8b050", "e8cc78", "fff0b0", f, lambda x, h: 62, lambda: [ico((x, 60 * (z / max(f(x), z)) ** .8 - 2, z - 4), (r, 5, r * .85), "a87c2c", 2) for x, z, r in rnd])
+    kette(3, "d8b050", "e8cc78", "fff0b0", f, lambda x, h: 62, lambda vorn: [ico(vorn(x, z * .62), (r * .8, 3.5, r * .65), "b08632", 2) for x, z, r in rnd])
 
 if __name__ == "__main__":
     alle({n: f for n, f in list(globals().items()) if n in "baum0a baum0b baum0c baum1a baum1b baum1c baum2a baum2b baum2c baum3a baum3b baum3c fels0 fels1 fels2 fels3 zaun heu0 heu1 heu2 heu3 dose muenze tor gras blume_stern blume_busch blume_glocke wolke0 wolke1 puff kette0 kette1 kette2 kette3".split()})
