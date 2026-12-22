@@ -44,10 +44,14 @@ static func grafik(g: Node) -> void:
 ## Gilt auch für alles, was später dazukommt. Dinge auf der Strecke regelt Track selbst.
 static var _weit := 1.0
 static func _neu(n: Node) -> void:
-	if n is MeshInstance3D: _sparen.call_deferred(n)
+	if n is MeshInstance3D: _spaeter.call_deferred(n.get_instance_id())      # als Nummer, falls es bis dahin schon wieder weg ist
+
+static func _spaeter(id: int) -> void:
+	var m := instance_from_id(id) as MeshInstance3D
+	if m: _sparen(m)
 
 static func _sparen(m: MeshInstance3D) -> void:
-	if not is_instance_valid(m) or m.has_meta("art") or m.mesh == null or not m.is_inside_tree(): return
+	if m.has_meta("art") or m.mesh == null or not m.is_inside_tree(): return
 	if m.visibility_range_end > 0.0 and not m.has_meta("spar"): return      # hat schon eine eigene Regel
 	var d := m.mesh.get_aabb().size.length() * maxf(m.global_basis.get_scale().x, 1.0)
 	m.set_meta("spar", true)
