@@ -51,6 +51,7 @@ var _bubble_t := 0.0
 
 class Bot:
 	extends Node3D
+	const SCHNELL := [13.0, 8.0, 14.0, 14.0, 10.0, 10.0, 18.0, 18.0, 20.0, 20.0]      # Kopf und Hände kommen etwas später an
 	var id := 0
 	var nick := ""
 	var kind := ""
@@ -71,17 +72,14 @@ class Bot:
 	var walk := 0.0
 	var clock := 0.0
 	var look := 0.0            # Kopfdrehung
-	var p := {}
-
-	func part(k: String, parts: Array, pos: Vector3, parent: Node3D, ink := true) -> void:
-		var m := MeshInstance3D.new()
-		m.mesh = Meshes.merge(parts)
-		m.material_override = Meshes.inked() if ink else Meshes.mat()
-		m.position = pos
-		m.visibility_range_end = 170.0
-		if k != "rumpf": m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		parent.add_child(m)
-		p[k] = m
+	var wink := 0.0            # winkt dir zu
+	var sk: Skeleton3D
+	var mi: MeshInstance3D
+	var q: Array[Quaternion] = []
+	var y_ := 0.92
+	var vy := 0.0
+	var flug := 0.0
+	var rot_ := 0.0
 
 	func build(i: int) -> void:
 		physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
@@ -89,49 +87,19 @@ class Bot:
 		nick = CAST[i][0]
 		kind = CAST[i][1]
 		clock = i * 1.7
-		var c := Color(CAST[i][2])
-		var dark := Color("4a5262")
-		var steel := Color("b4bfcf")
-		part("rumpf", [[Meshes.cyl(0.3, 0.4, 0.62, 12), Meshes.at(0, 0, 0), c], [Meshes.ball(0.4, 12), Meshes.xf(Vector3(0, 0.3, 0), Vector3.ZERO, Vector3(1, 0.4, 1)), c.lightened(0.15)], [Meshes.cyl(0.33, 0.33, 0.1, 12), Meshes.at(0, -0.3, 0), dark],
-			[Meshes.cyl(0.19, 0.19, 0.06, 14), Meshes.xf(Vector3(0, 0.08, -0.35), Vector3(90, 0, 0)), Color("fff4d8")], [Meshes.box(0.05, 0.17, 0.05), Meshes.xf(Vector3(0.03, 0.12, -0.39), Vector3(0, 0, -35)), Color("e04030")]], Vector3(0, 0.92, 0), self)
-		var eye := Color(0.35, 1.0, 1.0, 0.6) if kind != "wild" else Color(1.0, 0.8, 0.25, 0.6)
-		var lid := 0.055 if kind == "müde" else 0.15
-		var head := [[Meshes.box(0.7, 0.5, 0.5), Meshes.at(0, 0.28, 0), steel], [Meshes.box(0.6, 0.34, 0.05), Meshes.at(0, 0.3, -0.26), Color("20283a")], [Meshes.cyl(0.13, 0.13, 0.1, 8), Meshes.at(0, 0, 0), dark],
-			[Meshes.cyl(0.1, 0.1, 0.82, 10), Meshes.xf(Vector3(0, 0.28, 0), Vector3(0, 0, 90)), c]]
-		for x in [-1.0, 1.0]:
-			var big := 1.35 if kind == "verpeilt" and x > 0.0 else 1.0
-			head.append([Meshes.ball(1.0, 10), Meshes.xf(Vector3(x * 0.15, 0.34, -0.285), Vector3.ZERO, Vector3(0.085 * big, lid * 0.65 * big, 0.03)), eye])
-		head.append([Meshes.box(0.2, 0.035, 0.03), Meshes.xf(Vector3(0, 0.185, -0.29), Vector3(0, 0, 12 if kind == "angeber" else 0)), eye])
-		part("kopf", head + _hat(CAST[i][3], c), Vector3(0, 0.42, 0), p.rumpf)
-		for k in ["armL", "armR"]:
-			var x := -1.0 if k == "armL" else 1.0
-			part(k, [[Meshes.ball(0.11, 8), Meshes.at(0, 0, 0), dark], [Meshes.cyl(0.055, 0.055, 0.42, 7), Meshes.at(0, -0.22, 0), steel], [Meshes.ball(0.12, 8), Meshes.at(0, -0.47, 0), c.darkened(0.15)]], Vector3(x * 0.42, 0.2, 0), p.rumpf)
-		for k in ["beinL", "beinR"]:
-			var x := -1.0 if k == "beinL" else 1.0
-			part(k, [[Meshes.cyl(0.07, 0.07, 0.5, 7), Meshes.at(0, -0.24, 0), steel], [Meshes.box(0.22, 0.14, 0.36), Meshes.at(0, -0.5, -0.05), c.darkened(0.25)]], Vector3(x * 0.17, -0.33, 0), p.rumpf)
-		part("rotor", [[Meshes.cyl(0.03, 0.03, 0.4, 5), Meshes.at(0, 0.0, 0), dark], [Meshes.box(1.7, 0.03, 0.17), Meshes.xf(Vector3(0, 0.2, 0), Vector3(8, 0, 0)), Color("ffd84a")]], Vector3(0, 0.95, 0), p.kopf)
-		p.rotor.visible = false
-		part("motor", [[Meshes.cyl(0.14, 0.12, 0.5, 9), Meshes.at(-0.16, 0, 0), Color("e8ecf2")], [Meshes.cyl(0.14, 0.12, 0.5, 9), Meshes.at(0.16, 0, 0), Color("e8ecf2")], [Meshes.cyl(0.12, 0.0, 0.2, 9), Meshes.at(-0.16, 0.34, 0), Color("e04030")], [Meshes.cyl(0.12, 0.0, 0.2, 9), Meshes.at(0.16, 0.34, 0), Color("e04030")]], Vector3(0, 0.05, 0.42), p.rumpf)
-		part("feuer", [[Meshes.cyl(0.02, 0.13, 0.6, 7), Meshes.at(-0.16, -0.3, 0), Color(1.0, 0.55, 0.12, 0.5)], [Meshes.cyl(0.02, 0.13, 0.6, 7), Meshes.at(0.16, -0.3, 0), Color(1.0, 0.55, 0.12, 0.5)], [Meshes.cyl(0.02, 0.07, 0.35, 6), Meshes.at(-0.16, -0.2, 0.08), Color(1.0, 0.95, 0.5, 0.5)], [Meshes.cyl(0.02, 0.07, 0.35, 6), Meshes.at(0.16, -0.2, 0.08), Color(1.0, 0.95, 0.5, 0.5)]], Vector3(0, -0.24, 0), p.motor, false)
-		p.feuer.visible = false
+		sk = Tiere.robo_skelett()
+		add_child(sk)
+		mi = MeshInstance3D.new()
+		mi.mesh = Tiere.robo_netz(Color(CAST[i][2]), kind, CAST[i][3])
+		mi.material_override = Meshes.inked()
+		mi.visibility_range_end = 170.0
+		mi.extra_cull_margin = 0.6
+		sk.add_child(mi)
+		mi.skeleton = NodePath("..")
+		for n: String in Tiere.KNOCHEN: q.append(Quaternion.IDENTITY)
 
-	func _hat(h: String, c: Color) -> Array:
-		var y := 0.53
-		match h:
-			"helm": return [[Meshes.ball(0.4, 12), Meshes.xf(Vector3(0, y - 0.02, 0), Vector3.ZERO, Vector3(1, 0.7, 0.9)), Color("ffc82a")], [Meshes.cyl(0.48, 0.48, 0.05, 14), Meshes.at(0, y, -0.04), Color("ffc82a")]]
-			"blitz": return [[Meshes.box(0.16, 0.34, 0.06), Meshes.xf(Vector3(-0.05, y + 0.14, 0), Vector3(0, 0, -28)), Color(1, 0.85, 0.1, 0.7)], [Meshes.box(0.16, 0.34, 0.06), Meshes.xf(Vector3(0.05, y + 0.38, 0), Vector3(0, 0, -28)), Color(1, 0.85, 0.1, 0.7)]]
-			"trichter": return [[Meshes.cyl(0.32, 0.05, 0.34, 12), Meshes.xf(Vector3(0.05, y + 0.16, 0), Vector3(0, 0, -10)), Color("98a4b4")], [Meshes.cyl(0.05, 0.05, 0.22, 8), Meshes.xf(Vector3(0.1, y + 0.4, 0), Vector3(0, 0, -10)), Color("98a4b4")]]
-			"krone":
-				var k := [[Meshes.cyl(0.26, 0.29, 0.16, 12), Meshes.at(0, y + 0.07, 0), Color("ffd030")]]
-				for j in 6: k.append([Meshes.cyl(0.07, 0.0, 0.2, 4), Meshes.at(cos(j * 1.047) * 0.25, y + 0.24, sin(j * 1.047) * 0.25), Color("ffd030")])
-				return k
-			"muetze": return [[Meshes.cyl(0.33, 0.12, 0.42, 10), Meshes.xf(Vector3(0.08, y + 0.17, 0), Vector3(0, 0, -20)), Color("e8e4f8")], [Meshes.cyl(0.12, 0.02, 0.36, 8), Meshes.xf(Vector3(0.32, y + 0.3, 0), Vector3(0, 0, -110)), Color("8a90d8")], [Meshes.ball(0.1, 8), Meshes.at(0.5, y + 0.22, 0), Color("ffffff")]]
-			"kugel": return [[Meshes.cyl(0.03, 0.03, 0.3, 5), Meshes.at(0, y + 0.1, 0), Color("4a5262")], [Meshes.ball(0.23, 7), Meshes.at(0, y + 0.38, 0), Color(0.85, 0.75, 1.0, 0.7)], [Meshes.torus(0.2, 0.25), Meshes.at(0, y + 0.38, 0), Color("f070b8")]]
-			"toast": return [[Meshes.box(0.5, 0.06, 0.34), Meshes.at(0, y + 0.02, 0), Color("3a404c")], [Meshes.box(0.34, 0.3, 0.07), Meshes.xf(Vector3(0, y + 0.16, -0.08), Vector3(0, 0, 5)), Color("e0a050")], [Meshes.box(0.34, 0.3, 0.07), Meshes.xf(Vector3(0.02, y + 0.12, 0.09), Vector3(0, 0, -6)), Color("c88438")]]
-			"brille": return [[Meshes.box(0.76, 0.1, 0.54), Meshes.at(0, y - 0.02, 0), Color("5a3820")], [Meshes.cyl(0.15, 0.15, 0.09, 12), Meshes.xf(Vector3(-0.17, y + 0.05, -0.27), Vector3(65, 0, 0)), Color("bfe8ff")], [Meshes.cyl(0.15, 0.15, 0.09, 12), Meshes.xf(Vector3(0.17, y + 0.05, -0.27), Vector3(65, 0, 0)), Color("bfe8ff")]]
-			"dutt": return [[Meshes.ball(0.38, 10), Meshes.xf(Vector3(0, y - 0.02, 0.04), Vector3.ZERO, Vector3(1, 0.45, 0.8)), Color("f0eef4")], [Meshes.ball(0.2, 10), Meshes.at(0, y + 0.24, 0.06), Color("f0eef4")], [Meshes.cyl(0.02, 0.02, 0.6, 5), Meshes.xf(Vector3(0, y + 0.26, 0.06), Vector3(0, 0, 70)), Color("e05070")]]
-			"pirat": return [[Meshes.cyl(0.5, 0.3, 0.3, 10), Meshes.xf(Vector3(0, y + 0.14, 0), Vector3.ZERO, Vector3(1.1, 1, 0.5)), Color("2a2c38")], [Meshes.ball(0.1, 8), Meshes.xf(Vector3(0, y + 0.15, -0.23), Vector3.ZERO, Vector3(1, 1, 0.4)), Color("ffffff")], [Meshes.box(0.2, 0.17, 0.03), Meshes.at(0.15, 0.34, -0.31), Color("15161c")]]
-		return [[Meshes.cyl(0.02, 0.02, 0.42, 5), Meshes.at(-0.18, y + 0.15, 0), Color("4a5262")], [Meshes.cyl(0.02, 0.02, 0.42, 5), Meshes.at(0.18, y + 0.15, 0), Color("4a5262")], [Meshes.ball(0.09, 8), Meshes.at(-0.18, y + 0.4, 0), Color(1, 0.35, 0.3, 0.6)], [Meshes.ball(0.09, 8), Meshes.at(0.18, y + 0.4, 0), Color(0.4, 1, 0.5, 0.6)]]
+	func _zeig(k: int, an: float) -> void:          # Rotor, Rakete, Feuer: versteckt = winzig im Körper
+		sk.set_bone_pose_scale(k, Vector3.ONE * maxf(an, 0.001))
 
 	func to(m: int) -> void:
 		mode = m
@@ -230,17 +198,79 @@ class Bot:
 				al.z = -1.6
 				ar.z = 1.6
 				y = 0.42
-		var k := minf(dt * 14.0, 1.0)
-		var goal := {"rumpf": body, "kopf": hd, "armL": al, "armR": ar, "beinL": Vector3(bl, 0, 0), "beinR": Vector3(br, 0, 0)}
-		for n: String in goal: p[n].quaternion = p[n].quaternion.slerp(Quaternion.from_euler(goal[n]), k).normalized()
-		p.rumpf.position.y = lerpf(p.rumpf.position.y, y, k)
-		p.rotor.visible = mode == M.FLY
-		if mode == M.FLY: p.rotor.rotation.y += dt * 26.0
+		wink = maxf(wink - dt, 0.0)
+		if wink > 0.0 and pose == "steh":
+			ar = Vector3(0, 0, 2.6 + sin(c * 13.0) * 0.35)
+			hd.z = 0.18
+		# Ellbogen und Knie laufen den Oberarmen und Beinen hinterher
+		var el := Vector3(0.35, 0, 0)
+		var er := Vector3(0.35, 0, 0)
+		var kl := 0.0
+		var kr := 0.0
+		match pose:
+			"lauf":
+				el.x = 1.1 + maxf(-w, 0.0) * 0.5
+				er.x = 1.1 + maxf(w, 0.0) * 0.5
+				kl = -maxf(sin(walk + 1.9), 0.0) * 1.1
+				kr = -maxf(sin(walk + 1.9 + PI), 0.0) * 1.1
+			"schieb":
+				el.x = 0.25 + 0.2 * absf(w)
+				er.x = el.x
+				kl = -maxf(sin(walk + 1.9), 0.0) * 0.9
+				kr = -maxf(sin(walk + 1.9 + PI), 0.0) * 0.9
+			"fahr":
+				el = Vector3(0, 0, -0.55 + 0.3 * sin(c * 8.0 - 0.9))
+				er = Vector3(0, 0, 0.55 - 0.3 * sin(c * 8.0 + 0.1))
+				kl = -maxf(sin(walk + 1.9), 0.0) * 1.0
+				kr = -maxf(sin(walk + 1.9 + PI), 0.0) * 1.0
+				if kind in ["vorsichtig", "angeber"]: el = Vector3(1.0 if kind == "vorsichtig" else 0.0, 0, 1.4 if kind == "angeber" else 0.0)
+				if kind == "vorsichtig": er = el
+			"jubel":
+				kl = -0.5 * absf(sin(c * 9.0))
+				kr = kl
+				el = Vector3(0, 0, -0.5 * sin(c * 18.0))
+				er = Vector3(0, 0, 0.5 * sin(c * 18.0))
+			"flug":
+				kl = -0.6 + sin(c * 5.0 - 1.0) * 0.3
+				kr = -0.6 - sin(c * 5.0 - 1.0) * 0.3
+			"sturz":
+				el = Vector3(sin(c * 23.0), 0, -0.8)
+				er = Vector3(sin(c * 21.0), 0, 0.8)
+				kl = -0.8 - 0.6 * sin(c * 19.0)
+				kr = -0.8 - 0.6 * cos(c * 17.0)
+			"platt":
+				kl = -0.9 if fmod(c, 1.2) < 0.15 else 0.0       # ein Bein zuckt noch
+			"steh":
+				if kind == "angeber": el = Vector3(0, 0, 1.75)
+				if kind == "angeber" and fmod(c, 7.0) >= 2.0: er = Vector3(0, 0, -1.75)
+				if kind == "wild": kr = -0.5 * maxf(sin(c * 12.0), 0.0)
+				if wink > 0.0: er = Vector3(0, 0, sin(c * 13.0 - 0.8) * 0.4)
+				if kind == "vorsichtig":                       # hält lieber die Hände vor dem Bauch
+					al.x = 0.35
+					ar.x = 0.35 if wink <= 0.0 else 0.0
+					el = Vector3(0.9, 0, 0.7)
+					er = Vector3(0.9, 0, -0.7) if wink <= 0.0 else er
+		var goal := [body, hd, al, ar, el, er, Vector3(bl, 0, 0), Vector3(br, 0, 0), Vector3(kl, 0, 0), Vector3(kr, 0, 0)]
+		for i in 10:
+			q[i] = q[i].slerp(Quaternion.from_euler(goal[i]), minf(dt * SCHNELL[i], 1.0)).normalized()
+			sk.set_bone_pose_rotation(i, q[i])
+		vy += ((y - y_) * 420.0 - vy * 26.0) * minf(dt, 0.03)          # der Rumpf federt
+		y_ += vy * minf(dt, 0.03)
+		sk.set_bone_pose_position(0, Vector3(0, y_, 0))
+		var st := clampf(1.0 + vy * 0.035, 0.88, 1.12)
+		sk.set_bone_pose_scale(0, Vector3(1.0 / sqrt(st), st, 1.0 / sqrt(st)))
+		var bz := 0.08 if fmod(c, 3.7) < 0.13 or pose == "platt" else 1.0 + bump * 0.35
+		sk.set_bone_pose_scale(13, Vector3(1, bz, 1))
+		flug = move_toward(flug, 1.0 if mode == M.FLY else 0.0, dt * 4.0)
+		_zeig(10, flug * (1.0 + 0.3 * sin(flug * PI)))
+		if flug > 0.0:
+			rot_ = fmod(rot_ + dt * 26.0, TAU)
+			sk.set_bone_pose_rotation(10, Quaternion(Vector3.UP, rot_))
 		var n := Farm.level("kitempo")
-		p.motor.visible = n > 0
-		p.motor.scale = Vector3.ONE * (0.8 + 0.05 * mini(n, 12))
-		p.feuer.visible = mode == M.RIDE
-		if mode == M.RIDE: p.feuer.scale = Vector3(1, 0.6 + 0.09 * mini(n, 12) + sin(c * 40.0) * 0.2, 1)
+		_zeig(11, 0.8 + 0.05 * mini(n, 12) if n > 0 else 0.0)
+		sk.set_bone_pose_position(11, sk.get_bone_rest(11).origin if n > 0 else Vector3.ZERO)
+		var fl := 0.6 + 0.09 * mini(n, 12) + sin(c * 40.0) * 0.2 if mode == M.RIDE and n > 0 else 0.0
+		sk.set_bone_pose_scale(12, Vector3(1, fl, 1) if fl > 0.0 else Vector3.ONE * 0.001)
 
 func setup(main: Node3D) -> void:
 	g = main
@@ -483,6 +513,7 @@ func _process(dt: float) -> void:
 					b.look = clampf(angle_difference(b.rotation.y, atan2(-to.x, -to.z)), -1.3, 1.3)
 					if not b.greeted and to.length() < 4.0:
 						b.greeted = true
+						b.wink = 1.8
 						talk(b, "hallo", 1.0)
 				elif to.length() > 15.0: b.greeted = false
 			M.PREP:                # hinter den Laib laufen, dann anschieben
@@ -549,6 +580,7 @@ func _process(dt: float) -> void:
 					b.to(M.QUEUE)
 		b.rotation.y = lerp_angle(b.rotation.y, yaw, minf(dt * 9.0, 1.0))
 		b.anim(dt, speed)
+		b.mi.material_override = Meshes.inked() if _near(b, 45.0) else Meshes.mat()
 	_labels(dt)
 
 func _home(b: Bot) -> void:

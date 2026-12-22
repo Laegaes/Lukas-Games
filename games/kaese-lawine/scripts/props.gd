@@ -17,7 +17,7 @@ const BERG := [["schaf", "traktor"], ["zapfen", "pinguin", "eis"], ["saeule", "l
 static func kit() -> Dictionary:
 	var k := {"tree": Meshes.tree(), "rock": Meshes.rock(), "fence": Meshes.fence(), "hay": Meshes.hay(), "can": Meshes.can(), "cow": Meshes.cow(), "coin": Meshes.coin(), "gate": Meshes.gate()}
 	for id: String in ALL + BERG[Maps.cur]:
-		if not k.has(id): k[id] = Meshes.merge(parts(id))
+		if not k.has(id): k[id] = {"schaf": Tiere.schaf, "pinguin": Tiere.pinguin, "alien": Tiere.alien}[id].call() if id in ["schaf", "pinguin", "alien"] else Meshes.merge(parts(id))
 	return k
 
 static func parts(id: String) -> Array:
@@ -41,12 +41,9 @@ static func parts(id: String) -> Array:
 		"schlund": return [[Meshes.cyl(1.7, 0.95, 0.7, 10), Meshes.at(0, 0.2, 0), Maps.col("stone").darkened(0.15)], [Meshes.cyl(0.85, 0.85, 0.06, 10), Meshes.at(0, 0.55, 0), Color(1.0, 0.8, 0.25, 0.5)]]
 		"geysir": return _geysir()
 		"saeule": return [[Meshes.cyl(1.0, 0.8, 2.6, 6), Meshes.at(0, 1.1, 0), Color("4a3a42")], [Meshes.cyl(0.8, 0.45, 1.2, 6), Meshes.xf(Vector3(0.1, 2.9, 0), Vector3(0, 20, 6)), Color("5a4650")], [Meshes.cyl(0.84, 0.84, 0.16, 6), Meshes.at(0, 1.6, 0), Color(1.0, 0.5, 0.1, 0.5)], [Meshes.cyl(0.94, 0.94, 0.14, 6), Meshes.at(0, 0.7, 0), Color(1.0, 0.6, 0.15, 0.5)]]
-		"schaf": return _schaf()
 		"traktor": return _traktor()
 		"zapfen": return _zapfen()
-		"pinguin": return _pinguin()
 		"meteor": return _meteor()
-		"alien": return _alien()
 		"trampolin": return _trampolin()
 		"brocken": return _brocken()
 	return []
@@ -142,15 +139,6 @@ static func _geysir() -> Array:                  # Fondue-Fontäne, wird im Takt
 	for i in 6: p.append([Meshes.ball(0.5, 7), Meshes.at(cos(i * 1.05) * 1.2, 4.3 + (i % 2) * 0.7, sin(i * 1.05) * 1.2), c])
 	return p
 
-static func _schaf() -> Array:
-	var w := Color("fffdf6")
-	var d := Color("3a3338")
-	var p := [[Meshes.ball(0.62, 9), Meshes.xf(Vector3(0, 0.95, 0), Vector3.ZERO, Vector3(1, 0.95, 1.35)), w], [Meshes.ball(0.34, 8), Meshes.xf(Vector3(0, 1.3, 0.92), Vector3.ZERO, Vector3(0.85, 1.1, 0.9)), d], [Meshes.ball(0.3, 7), Meshes.at(0, 1.62, 0.75), w],
-		[Meshes.box(0.8, 0.12, 0.18), Meshes.at(0, 1.42, 0.8), d], [Meshes.ball(0.06, 5), Meshes.at(-0.14, 1.4, 1.2), Color("ffffff")], [Meshes.ball(0.06, 5), Meshes.at(0.14, 1.4, 1.2), Color("ffffff")]]
-	for i in 6: p.append([Meshes.ball(0.34, 7), Meshes.at(cos(i * 1.05) * 0.42, 1.15 + (i % 2) * 0.2, sin(i * 1.05) * 0.6), w])
-	for i in 4: p.append([Meshes.box(0.16, 0.5, 0.16), Meshes.at(-0.28 + (i % 2) * 0.56, 0.24, -0.4 + (i / 2) * 0.8), d])
-	return p
-
 static func _traktor() -> Array:                 # fährt Richtung +Z des Modells
 	var c := Color("d8402e")
 	var p := [[Meshes.box(1.2, 0.9, 1.9), Meshes.at(0, 1.35, 0.9), c], [Meshes.box(1.6, 0.5, 1.6), Meshes.at(0, 1.2, -0.7), c], [Meshes.box(1.5, 0.12, 1.5), Meshes.at(0, 3.0, -0.7), Color("fff2dc")], [Meshes.box(0.9, 0.9, 0.3), Meshes.at(0, 1.8, -1.2), Color("3a3338")],
@@ -166,24 +154,11 @@ static func _zapfen() -> Array:                  # Eiszapfen, die aus dem Boden 
 	return [[Meshes.cyl(0.8, 0.0, 4.6, 6), Meshes.xf(Vector3(0, 2.0, 0), Vector3(4, 0, 3)), a], [Meshes.cyl(0.5, 0.0, 3.0, 6), Meshes.xf(Vector3(0.75, 1.3, 0.2), Vector3(0, 30, -14)), Color("c4ecff")], [Meshes.cyl(0.5, 0.0, 2.5, 6), Meshes.xf(Vector3(-0.7, 1.1, 0.25), Vector3(0, 10, 16)), Color("aee2fc")],
 		[Meshes.cyl(0.36, 0.0, 1.7, 6), Meshes.xf(Vector3(0.1, 0.7, 0.8), Vector3(18, 0, 0)), Color("e8f8ff")], [Meshes.ball(1.1, 8), Meshes.xf(Vector3(0, 0, 0), Vector3.ZERO, Vector3(1.1, 0.35, 1.1)), Color("ffffff")]]
 
-static func _pinguin() -> Array:
-	var d := Color("2b3040")
-	var o := Color("ff9a2e")
-	return [[Meshes.cap(0.48, 1.5, 10), Meshes.at(0, 0.8, 0), d], [Meshes.cap(0.4, 1.15, 10), Meshes.at(0, 0.68, 0.15), Color("ffffff")], [Meshes.ball(0.36, 9), Meshes.at(0, 1.55, 0), d], [Meshes.ball(0.11, 6), Meshes.at(-0.15, 1.65, 0.28), Color("ffffff")], [Meshes.ball(0.11, 6), Meshes.at(0.15, 1.65, 0.28), Color("ffffff")],
-		[Meshes.cyl(0.13, 0.0, 0.36, 6), Meshes.xf(Vector3(0, 1.5, 0.48), Vector3(90, 0, 0)), o], [Meshes.box(0.1, 0.8, 0.34), Meshes.xf(Vector3(-0.55, 0.9, 0), Vector3(0, 0, -22)), d], [Meshes.box(0.1, 0.8, 0.34), Meshes.xf(Vector3(0.55, 0.9, 0), Vector3(0, 0, 22)), d],
-		[Meshes.box(0.3, 0.1, 0.45), Meshes.at(-0.22, 0.05, 0.2), o], [Meshes.box(0.3, 0.1, 0.45), Meshes.at(0.22, 0.05, 0.2), o], [Meshes.torus(0.36, 0.52), Meshes.at(0, 1.25, 0), Color("e0412f")]]
-
 static func _meteor() -> Array:                  # glüht noch
 	var p := [[Meshes.ball(1.35, 7), Meshes.xf(Vector3(0, 0.95, 0), Vector3(12, 30, 0), Vector3(1.1, 0.95, 1)), Color("6a5a78")], [Meshes.torus(1.7, 2.5), Meshes.xf(Vector3(0, 0.05, 0), Vector3.ZERO, Vector3(1, 0.7, 1)), Color("cdb060")]]
 	for d in [Vector3(0.8, 1.6, 0.9), Vector3(-0.9, 1.3, 0.85), Vector3(0.1, 0.8, 1.35), Vector3(0.2, 2.1, 0.3), Vector3(-0.5, 0.6, 1.2)]: p.append([Meshes.ball(0.34, 7), Meshes.at(d.x, d.y, d.z), Color(1.0, 0.45, 0.1, 0.5)])
 	for i in 3: p.append([Meshes.cyl(0.22, 0.0, 0.8, 5), Meshes.xf(Vector3((i - 1) * 0.5, 2.4 + (i % 2) * 0.3, 0), Vector3(0, 0, (1 - i) * 14)), Color(1.0, 0.7, 0.2, 0.5)])
 	return p
-
-static func _alien() -> Array:
-	var c := Color("7ae86a")
-	return [[Meshes.cyl(0.42, 0.25, 0.9, 9), Meshes.at(0, 0.6, 0), Color("c8d0e8")], [Meshes.ball(0.55, 10), Meshes.xf(Vector3(0, 1.45, 0), Vector3.ZERO, Vector3(1.15, 0.95, 1)), c], [Meshes.ball(0.2, 8), Meshes.at(-0.24, 1.5, 0.42), Color("1a1626")], [Meshes.ball(0.2, 8), Meshes.at(0.24, 1.5, 0.42), Color("1a1626")],
-		[Meshes.cyl(0.04, 0.04, 0.6, 5), Meshes.xf(Vector3(-0.3, 2.1, 0), Vector3(0, 0, 18)), c], [Meshes.cyl(0.04, 0.04, 0.6, 5), Meshes.xf(Vector3(0.3, 2.1, 0), Vector3(0, 0, -18)), c], [Meshes.ball(0.14, 7), Meshes.at(-0.4, 2.4, 0), Color(1.0, 0.4, 0.9, 0.5)], [Meshes.ball(0.14, 7), Meshes.at(0.4, 2.4, 0), Color(1.0, 0.4, 0.9, 0.5)],
-		[Meshes.box(0.14, 0.7, 0.14), Meshes.xf(Vector3(-0.55, 1.0, 0), Vector3(0, 0, 130)), c], [Meshes.box(0.14, 0.7, 0.14), Meshes.xf(Vector3(0.55, 1.0, 0), Vector3(0, 0, -130)), c]]
 
 static func _trampolin() -> Array:
 	var p := [[Meshes.torus(2.1, 2.6), Meshes.at(0, 0.25, 0), Color(1.0, 0.35, 0.75, 0.6)], [Meshes.cyl(2.2, 2.2, 0.08, 18), Meshes.at(0, 0.24, 0), Color("3a2a6a")], [Meshes.torus(0.9, 1.15), Meshes.xf(Vector3(0, 0.3, 0), Vector3.ZERO, Vector3(1, 0.3, 1)), Color(0.5, 1.0, 1.0, 0.5)]]

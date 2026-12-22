@@ -409,21 +409,6 @@ static func build(l: Dictionary) -> Dictionary:
 				add.call("torso", Meshes.torus(0.07, 0.15), Vector3(x, 0.38, 0.5), gold, Vector3(90, 0, 0))
 	return P
 
-static func mouse(mafia := false) -> ArrayMesh:
-	var g := Color("8d8894")
-	var parts := [
-		[Meshes.ball(0.3, 10), Meshes.xf(Vector3(0, 0.3, 0.05), Vector3.ZERO, Vector3(1, 1.05, 1.15)), g],
-		[Meshes.ball(0.2, 10), Meshes.xf(Vector3(0, 0.62, -0.16)), g],
-		[Meshes.cyl(0.13, 0.03, 0.2, 8), Meshes.xf(Vector3(0, 0.59, -0.36), Vector3(-90, 0, 0)), g.lightened(0.1)],
-		[Meshes.ball(0.04, 6), Meshes.xf(Vector3(0, 0.59, -0.47)), Color("ff8fa0")],
-		[Meshes.cap(0.025, 0.7), Meshes.xf(Vector3(0, 0.22, 0.6), Vector3(75, 0, 0)), Color("e8a0a8")],
-	]
-	for x in [-1.0, 1.0]:
-		parts.append([Meshes.cyl(0.16, 0.16, 0.05, 10), Meshes.xf(Vector3(x * 0.2, 0.82, -0.08), Vector3(80, 0, x * 15)), g])
-		parts.append([Meshes.cyl(0.1, 0.1, 0.055, 10), Meshes.xf(Vector3(x * 0.2, 0.82, -0.09), Vector3(80, 0, x * 15)), Color("f2a7b4")])
-		parts.append([Meshes.ball(0.09 if mafia else 0.045, 8), Meshes.xf(Vector3(x * 0.1, 0.68, -0.3), Vector3.ZERO, Vector3(1, 0.8, 0.5)), Color("15151a")])
-	if mafia:
-		parts.append([Meshes.cyl(0.32, 0.32, 0.03, 12), Meshes.xf(Vector3(0, 0.82, -0.12)), Color("2b2c33")])
-		parts.append([Meshes.cyl(0.2, 0.17, 0.2, 12), Meshes.xf(Vector3(0, 0.92, -0.12)), Color("2b2c33")])
-		parts.append([Meshes.box(0.07, 0.3, 0.03), Meshes.xf(Vector3(0, 0.33, -0.3)), Color("d8402f")])
-	return Meshes.merge(parts)
+## Käsemaus, 1,5 m mit Ohren (MAUS = üblicher Maßstab). lauf = Beine trippeln mit dem Weg
+const MAUS := 0.72
+static func mouse(mafia := false, lauf := false) -> ArrayMesh: return Tiere.maus("mafia" if mafia else "", 1.0 if lauf else 0.0, 0.9)

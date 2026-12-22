@@ -183,6 +183,7 @@ func put(kind: String, s: float, lat: float, yaw := 0.0, up := 0.0) -> Obj:
 	o.up = up + (1.5 if kind == "coin" else 0.0)
 	o.pos = world(s, o.lat, o.up)
 	o.node = _take(kind)
+	if kind == "cow": o.node.material_override = Tiere.herde(int(s))      # vier Fleckenmuster
 	_reset(o)
 	objs.append(o)
 	buckets[int(s / 10.0)].append(o)
@@ -409,7 +410,7 @@ func gild(from: float) -> void:                 # eine Kuh wird golden
 		return
 	var o: Obj = c.pick_random()
 	o.gold = true
-	var m: ShaderMaterial = Meshes.mat().duplicate()
+	var m: ShaderMaterial = Tiere.herde(int(o.s)).duplicate()
 	m.set_shader_parameter("tint", Color(1.6, 1.0, 0.15))
 	m.set_shader_parameter("glow", 0.7)
 	o.node.material_override = m
@@ -439,11 +440,25 @@ func clear_view(cam: Vector3) -> void:
 
 func _swing(o: Obj) -> void:                  # Traktor, Schafe, Pinguine, Aliens pendeln quer zur Piste
 	var a := clock * o.speed + o.phase
-	var hop := 0.0 if o.kind == "traktor" else absf(sin(clock * 9.0 + o.phase * 5.0)) * 0.35
 	o.pos = world(o.s, o.lat + sin(a) * o.amp, o.up)
 	var face := PI / 2 if cos(a) > 0.0 else -PI / 2
 	var yaw := lerp_angle(o.node.rotation.y, face, 0.15)
-	o.node.transform = Transform3D(Basis(Vector3.UP, yaw), o.pos + Vector3.UP * hop)
+	var b := Basis(Vector3.UP, yaw)
+	var y := 0.0
+	if o.kind == "pinguin":                    # watschelt, und wenn er schnell ist, geht es auf dem Bauch weiter
+		var bauch := smoothstep(0.55, 0.8, absf(cos(a))) if int(o.phase * 2.5 + o.s) % 2 == 0 else 0.0
+		b = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, bauch * 1.42)
+		y = bauch * 0.42 + sin(bauch * PI) * 0.45
+	elif o.kind != "traktor":                  # ducken, abspringen, strecken, landen. Beine und Ohren folgen im Shader
+		var u := fposmod(clock * (2.2 if o.kind == "schaf" else 1.5) + o.phase * 1.7, 1.0)
+		var sy := 1.0
+		if u < 0.22: sy = 1.0 - 0.2 * sin(u / 0.22 * PI)
+		else:
+			var f := (u - 0.22) / 0.78
+			y = 4.0 * f * (1.0 - f) * (0.55 if o.kind == "schaf" else 0.8)
+			sy = 1.0 + 0.16 * cos(f * PI * 0.5) * smoothstep(0.0, 0.15, f)
+		b = b.scaled_local(Vector3(1.0 / sqrt(sy), sy, 1.0 / sqrt(sy)))
+	o.node.transform = Transform3D(b, o.pos + Vector3.UP * y)
 
 func _process(dt: float) -> void:
 	clock += dt
