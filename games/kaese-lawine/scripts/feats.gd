@@ -7,6 +7,14 @@ const LIST := {
 	"milch1": ["Erste Tropfen", "Melke 10 Mal von Hand", "milk", 10, 20],
 	"milch2": ["Eiserner Griff", "Melke 1.000 Mal von Hand", "milk", 1000, 100],
 	"koch1": ["Rührstück", "Rühre 100 Mal im Kessel", "cook", 100, 40],
+	"schlepp": ["Eimerweise Muskeln", "Leere 25 Eimer in den Kessel", "pour", 25, 40],
+	"press1": ["Presswurst", "Zieh 100 Mal am Presshebel", "press", 100, 40],
+	"trag1": ["Käse-Kellner", "Trag 40 Laibe zur Rampe", "carry", 40, 40],
+	"masch1": ["Ein Hoch auf den Strom", "Kauf deine erste Maschine", "autos", 1, 40],
+	"masch3": ["Halbautomatisch", "Automatisiere 3 Handgriffe", "autos", 3, 60],
+	"masch6": ["Chef, was machen Sie da?", "Automatisiere alle 6 Handgriffe", "autos", 6, 150],
+	"linie1": ["Fließbandarbeit", "Bau die erste Fertigungsstraße dazu", "lines", 1, 80],
+	"linie5": ["Käse vom laufenden Meter", "Bau 5 Fertigungsstraßen dazu", "lines", 5, 200],
 	"tal1": ["Einmal Tal, bitte", "Schließ eine Fahrt ab", "rides", 1, 20],
 	"tal2": ["Stammgast im Tal", "Schließ 50 Fahrten ab", "rides", 50, 100],
 	"kauf1": ["Investor", "Kauf 1 Upgrade", "buys", 1, 20],
@@ -34,7 +42,8 @@ const LIST := {
 	"million": ["Käsekönig", "Verkaufe 1 Million Käse", "sold", 1000000, 500],
 }
 ## Statistikseite: [Text, Zähler]
-const PAGE := [["Käse verkauft", "sold"], ["Fahrten", "rides"], ["Beste Fahrt (Taler)", "best"], ["Höchsttempo (km/h)", "tempo"], ["Beste Kombo", "combo"], ["Von Hand gemolken", "milk"], ["Im Kessel gerührt", "cook"],
+const PAGE := [["Käse verkauft", "sold"], ["Fahrten", "rides"], ["Beste Fahrt (Taler)", "best"], ["Höchsttempo (km/h)", "tempo"], ["Beste Kombo", "combo"], ["Von Hand gemolken", "milk"], ["Eimer geschleppt", "pour"], ["Im Kessel gerührt", "cook"],
+	["Hebel gezogen", "press"], ["Laibe getragen", "carry"], ["Handgriffe automatisiert", "autos"], ["Fertigungsstraßen dazu", "lines"],
 	["Upgrades gekauft", "buys"], ["Gebäude-Stufen", "floors"], ["Taler pro Sekunde", "income"], ["Goldene Laibe", "gold"], ["Spielzeit", "played"],
 	["Umgeschubste Kühe", "cow"], ["Zerlegte Zäune", "fence"], ["Gefällte Bäume", "tree"], ["Münzen", "coin"], ["Werttore", "gate"], ["Perfekte Starts", "perfect"], ["Käserausch", "rausch"], ["Abstürze", "crash"],
 	["Abgesprungen", "bail"], ["Roulette gewonnen", "casino"], ["Aufträge erledigt", "quests"], ["Geheimnisse", "secrets"]]
@@ -49,6 +58,8 @@ static func value(k: String) -> float:
 		"sold": return Farm.sold
 		"rides": return Profile.rounds
 		"best": return Profile.best
+		"autos": return Calc.autos()
+		"lines": return Farm.level("linien")
 		"cows": return Farm.cows()
 		"houses": return Empire.LIST.keys().filter(func(id): return Empire.level(id) > 0).size()
 		"floors": return Empire.LIST.keys().reduce(func(a, id): return a + Empire.level(id), 0)

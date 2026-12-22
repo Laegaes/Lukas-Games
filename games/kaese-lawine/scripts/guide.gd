@@ -2,8 +2,7 @@ class_name Guide
 extends Node3D
 ## Führt durch die ersten Minuten: sagt den nächsten Schritt und zeigt mit einem Pfeil in der Welt darauf.
 
-const SPOTS := {"cow": [0.6, -6.4, 3.1], "kettle": [0.5, 5.0, 3.9], "start": [0.0, 0.0, 3.4]}   # s, quer, Höhe
-const AUTO := [["robo", "7. ", "einen Melkroboter: dann melkt es von allein"], ["senn", "8. ", "einen Mäuse-Senn: der rührt von allein"], ["helper", "9. ", "KI-Fahrer: die liefern von allein"]]
+const SPOTS := {"cow": [1.0, -7.0, 3.3], "kettle": [0.5, 5.0, 3.9], "press": [-9.0, -3.0, 3.9], "start": [0.0, 0.0, 3.4]}   # s, quer, Höhe
 static var touch := false
 var track: Track
 
@@ -44,32 +43,41 @@ func point(on: bool) -> Vector3:
 	position = track.world(p[0], p[1], p[2] + 0.35 * sin(Time.get_ticks_msec() * 0.006))
 	return position
 
-## Der Handgriff, der gerade dran ist: [Ort, Text]
+## Der Handgriff, der gerade dran ist: [Ort, Text, Nummer]. Immer das, was am nächsten an der Rampe liegt.
 static func work() -> Array:
-	var need := maxf(Farm.load_max() - floorf(Farm.stock), 0.0)
-	if need < 1.0: return ["start", "Schieb den Käse an und bring ihn ins Tal" + (" (E)" if not touch else "")]
-	var hold := " (E halten)" if not touch else " (Knopf halten)"
-	if Farm.milk >= Farm.MILK * need: return ["kettle", "Rühr im Kessel Käse%s   %s / %s" % [hold, Economy.fmt(Farm.stock), Economy.fmt(Farm.load_max())]]
-	return ["cow", "Melk die Kuh im Stall%s   %s / %s Liter" % [hold, Economy.fmt(Farm.milk), Economy.fmt(Farm.MILK * need)]]
+	var need := 1.0 if Farm.sold < 1.0 else Farm.load_max()      # beim ersten Mal reicht ein einziger Käse
+	var e := " (Knopf)" if touch else " (E)"
+	var hold := " (Knopf halten)" if touch else " (E halten)"
+	if Farm.hands >= 1.0: return ["start", "Trag %s zur Rampe" % ("den Laib" if Farm.hands < 2.0 else "die %s Laibe" % Economy.fmt(Farm.hands)) + e, 5]
+	if Farm.stock >= need: return ["start", "Schieb den Käse an, ab ins Tal" + e, 6]
+	if Farm.done >= 1.0 and not Farm.has("band"): return ["press", "Hol den fertigen Käse an der Presse" + e, 5]
+	if Farm.raw >= 1.0 and not Farm.has("presse"): return ["press", "Zieh am Presshebel%s   %d / %d" % [hold, Farm.push, Farm.PUSHES], 4]
+	var liter := Farm.MILK * clampf(minf(Farm.batch(), ceilf(need - Farm.stock)), 1.0, 1.0e9)
+	if Farm.milk >= liter or (Farm.stir > 0 and Farm.milk >= Farm.MILK): return ["kettle", "Rühr im Kessel%s   %d / %d" % [hold, Farm.stir, Farm.STIRS], 3]
+	if not Farm.has("leitung"):
+		if Farm.pail > 0.0 and (Farm.pail >= Farm.pail_max() - 0.01 or Farm.milk + Farm.pail >= liter): return ["kettle", "Leer den Eimer in den Kessel" + e, 2]
+		if Farm.has("robo") and Farm.can > 0.0: return ["cow", "Hol die Robotermilch im Stall" + e, 1]
+		return ["cow", "Melk die Kuh%s   %s / %s Liter" % [hold, Farm.num(snappedf(Farm.pail, 0.01)), Farm.num(Farm.pail_max())], 1]
+	return ["cow", ("Melk mit, dann geht es schneller" if Farm.has("robo") else "Melk die Kuh") + "%s   %s / %s Liter" % [hold, Economy.fmt(Farm.milk), Economy.fmt(liter)], 1]
 
-## {text, at}: at ist cow, kettle, start, shop:<Reiter> oder ""
+## {text, at}: at ist cow, kettle, press, start, shop:<Reiter> oder ""
 static func step() -> Dictionary:
 	if Farm.gold > 0 or Farm.won: return {"text": "", "at": ""}
 	var w := work()
-	if Farm.sold < 1.0: return {"text": {"cow": "1. ", "kettle": "2. ", "start": "3. "}[w[0]] + w[1], "at": w[0]}
+	if Farm.sold < 1.0: return {"text": "%d. %s" % [w[2], w[1]], "at": w[0]}
 	if Farm.LIST.keys().all(func(k): return Farm.level(k) == 0):
-		if Farm.buyable() > 0: return _shop("4. Kauf dein erstes Upgrade", "stall")
-		return _save("4. Noch %s Taler bis zur zweiten Kuh" % Economy.fmt(ceilf(Farm.cost("kuh") - Farm.bank)), w)
-	if Empire.lv.is_empty():
-		var need: int = Empire.LIST.stall.unlock
-		if Empire.buyable() > 0: return _shop("6. Bau dein erstes Gebäude", "imperium")
-		if Farm.sold < need: return _save("5. Noch %d Käse verkaufen, dann darfst du bauen" % ceili(need - Farm.sold), w)
-		return _save("6. Spar auf den Kuhstall: %s / %s Taler" % [Economy.fmt(Farm.bank), Economy.fmt(Empire.cost("stall"))], w)
-	for a in AUTO:
-		if Farm.level(a[0]) > 0: continue
-		if Farm.can_buy(a[0]): return _shop(a[1] + "Kauf " + a[2], Farm.LIST[a[0]].tab)
-		return _save("%sSpar auf %s: %s / %s Taler" % [a[1], Farm.LIST[a[0]].name, Economy.fmt(Farm.bank), Economy.fmt(Farm.cost(a[0]))], w)
-	return {"text": "", "at": ""}
+		var first := Calc.cheapest(Farm.LIST.keys())
+		if Farm.can_buy(first): return _shop("7. Kauf dein erstes Upgrade", Farm.LIST[first].tab)
+		return _save("7. Spar auf dein erstes Upgrade: %s / %s Taler" % [Economy.fmt(Farm.bank), Economy.fmt(Farm.cost(first))], w)
+	var id := Calc.next()
+	# Das erste Gebäude kommt dran, sobald es freigeschaltet und billiger als die nächste Maschine ist
+	if Empire.lv.is_empty() and Empire.unlocked("stall") and (id == "" or Empire.cost("stall") < Farm.cost(id)):
+		if Empire.can_buy("stall"): return _shop("Bau dein erstes Gebäude: " + Empire.LIST.stall.name, "imperium")
+		return _save("Spar auf dein erstes Gebäude: %s / %s Taler" % [Economy.fmt(Farm.bank), Economy.fmt(Empire.cost("stall"))], w)
+	if id == "": return {"text": "", "at": ""}
+	var nr := "Maschine %d/%d: " % [Calc.autos() + 1, Calc.CHAIN.size()]
+	if Farm.can_buy(id): return _shop("%sKauf %s, dann musst du nie wieder %s" % [nr, Calc.thing(id), Calc.CHAIN[Calc.index(id)].gone], Farm.LIST[id].tab)
+	return _save("%sSpar auf %s: %s / %s Taler" % [nr, Calc.thing(id), Economy.fmt(Farm.bank), Economy.fmt(Farm.cost(id))], w)
 
 static func _shop(t: String, tab: String) -> Dictionary: return {"text": t + ("" if touch else "\nTaste B oder Knopf SHOP"), "at": "shop:" + tab}
 static func _save(t: String, w: Array) -> Dictionary: return {"text": t + "\n" + w[1], "at": w[0]}

@@ -1175,6 +1175,7 @@ func _wire_extras() -> void:
 		walker.active = true
 		party.hello())                # vielleicht mit neuem Namen
 	panels.bought.connect(_farm_props)
+	panels.counted.connect(quest)
 	panels.wiped.connect(func() -> void:
 		save_now()                    # sonst holt die zweite Kopie im Browser den alten Stand zurück
 		get_tree().reload_current_scene())

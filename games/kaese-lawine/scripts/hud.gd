@@ -70,8 +70,11 @@ var _mid: VBoxContainer       # Aufgabe und Meldungen untereinander
 var _goal_box: PanelContainer
 var _toast_box: PanelContainer
 var _rate: Label
-var _milk: Label
-var _milk_rate: Label
+var _chips := {}              # Eimer, Kessel, Rohkäse ...: nur sichtbar, was gerade zählt
+var _chip_row: HFlowContainer
+var _auto: HBoxContainer
+var _auto_text: Label
+var _pips: Array = []
 var _load: ProgressBar
 var _load_text: Label
 var _goal_text: Label
@@ -317,7 +320,7 @@ func _extra() -> void:
 	_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(_white, Control.PRESET_FULL_RECT, Rect2())
 
-## Linke Spalte: Taler, Milch, Käselager, Weg zur Million, Engpass, Aufträge
+## Linke Spalte: Taler, was gerade zählt, Käselager, Weg zur Million, Automatik, Engpass, Aufträge
 func _side() -> void:
 	_panel = PanelContainer.new()
 	_panel.add_theme_stylebox_override("panel", style(Color(0.08, 0.08, 0.12, 0.62), 10))
@@ -330,9 +333,19 @@ func _side() -> void:
 	var a := _row(v, "coin", 34)
 	_bank = _part(a, 32, Color("ffe26b"), true)
 	_rate = _part(a, 19, Color("9dff9d"))
-	var b := _row(v, "milk", 26)
-	_milk = _part(b, 19, Color.WHITE, true)
-	_milk_rate = _part(b, 17, Color("9dff9d"))
+	_chip_row = HFlowContainer.new()
+	_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chip_row.add_theme_constant_override("h_separation", 14)
+	_chip_row.add_theme_constant_override("v_separation", 3)
+	v.add_child(_chip_row)
+	for x in [["pail", "eimer"], ["can", "robo"], ["milk", "kessel"], ["raw", "raw"], ["done", "done"], ["hands", "tragen"]]:
+		var c := HBoxContainer.new()
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_theme_constant_override("separation", 6)
+		c.add_child(Icon.make(x[1], 26))
+		_part(c, 18, Color.WHITE)
+		_chip_row.add_child(c)
+		_chips[x[0]] = c
 	for x in [["cheese", Color("f0b429")], ["goal", Color("6fc26a")]]:
 		var r := _row(v, x[0], 26)
 		var p := ProgressBar.new()
@@ -358,6 +371,15 @@ func _side() -> void:
 		else:
 			_goal_bar = p
 			_goal_text = l
+	_auto = _row(v, "auto", 26)
+	_auto_text = _part(_auto, 17, Color("7dffb0"), true)
+	for i in Calc.CHAIN.size():
+		var q := Panel.new()
+		q.custom_minimum_size = Vector2(16, 12)
+		q.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_auto.add_child(q)
+		_pips.append(q)
 	_jam = text("", 17, Color("ffb347"))
 	_jam.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_jam)
@@ -457,10 +479,13 @@ func _arrange() -> void:
 	var y := 96.0
 	if _state == 4 and _title.visible: y = 240.0
 	elif _state in [0, 1]: y = 216.0
-	elif _state == 2: y = full.y / 2 - 20.0
+	elif _state == 2: y = full.y / 2 - 28.0
 	elif _state == 6: y = 70.0
 	_mid.position = Vector2(clampf(full.x / 2 - w / 2, left, maxf(right - w, left)), y)
 	_mid.size = Vector2(w, 0)
+	var x := maxf(-240.0, left - full.x / 2) if _panel.visible else -240.0      # am Handy rückt der Knopf neben die linke Spalte
+	_prompt.offset_left = x
+	_prompt.offset_right = x + 480.0
 
 func tick(g: Node, speed: float) -> void:
 	var dt := get_process_delta_time()
@@ -500,8 +525,8 @@ func _walk_tick(g: Node, dt: float) -> void:
 	var inc := Calc.income()
 	_bank.text = Economy.fmt(_shown) + (" Taler" if inc <= 0.0 else "")
 	_rate.text = "+%s/s" % Farm.num(inc) if inc > 0.0 else ""
-	_milk.text = "%s Liter Milch" % Economy.fmt(Farm.milk)
-	_milk_rate.text = "+%s/s" % Farm.num(Farm.milk_rate()) if Farm.milk_rate() > 0.0 else ""
+	var step := Guide.step()
+	_show_chips(step.at)
 	var full := Farm.stock / Farm.load_max()
 	_load.value = minf(full, 1.0)
 	_load_text.text = "%s / %s Käse%s" % [Economy.fmt(Farm.stock), Economy.fmt(Farm.load_max()), "   VOLL!" if full >= 1.0 else ""]
@@ -509,7 +534,16 @@ func _walk_tick(g: Node, dt: float) -> void:
 	var to := float(Farm.STEPS[mini(g._step, Farm.STEPS.size() - 1)][1])
 	_goal_bar.value = clampf((Farm.sold - from) / maxf(to - from, 1.0), 0.0, 1.0)
 	_goal_text.text = "%s / %s: %s" % [Economy.fmt(Farm.sold), Economy.fmt(to), Farm.STEPS[g._step][0]] if g._step < Farm.STEPS.size() else "Käsekönig!"
-	var step := Guide.step()
+	var n_auto := Calc.autos()
+	_auto.visible = Farm.sold >= 1.0
+	_auto_text.text = "Automatisiert %d/%d" % [n_auto, _pips.size()] if n_auto < _pips.size() else "Alles automatisch!"
+	for i in _pips.size():
+		var on := Farm.has(Calc.CHAIN[i].id)
+		if _pips[i].has_meta("on") and _pips[i].get_meta("on") == on: continue
+		_pips[i].set_meta("on", on)
+		var sb := style(Color("5fdc82") if on else Color(1, 1, 1, 0.2), 0)
+		sb.set_corner_radius_all(3)
+		_pips[i].add_theme_stylebox_override("panel", sb)
 	_goal.text = step.text
 	_goal_box.visible = step.text != ""
 	_jam.text = Calc.jam()[0] if step.text == "" else ""
@@ -534,6 +568,25 @@ func _walk_tick(g: Node, dt: float) -> void:
 		_stick.tilt = g.walker.move.rotated(g.yaw)
 		_stick.queue_redraw()
 	_point(g, g.guide.point(not _title.visible))
+
+## Eimer, Kessel, Rohkäse, gepresst, in der Hand: nur was da ist. Was der Einstieg gerade meint, ist gelb.
+func _show_chips(at: String) -> void:
+	var own := not Farm.has("leitung")
+	var rate := Farm.milk_rate()
+	var show := {
+		"pail": "%s / %s L" % [Farm.num(snappedf(Farm.pail, 0.01)), Farm.num(snappedf(Farm.pail_max(), 0.01))] if own else "",
+		"can": "%s L im Stall" % Economy.fmt(Farm.can) if own and Farm.can >= 1.0 else "",
+		"milk": "Rühren %d / %d" % [Farm.stir, Farm.STIRS] if Farm.stir > 0 else "%s L%s" % [Economy.fmt(Farm.milk), "  +%s/s" % Farm.num(rate) if not own and rate > 0.0 else ""] if Farm.milk >= 1.0 or not own else "",
+		"raw": ("Pressen %d / %d" % [Farm.push, Farm.PUSHES] if Farm.push > 0 else "%s roh" % Economy.fmt(Farm.raw)) if Farm.raw >= 1.0 else "",
+		"done": "%s gepresst" % Economy.fmt(Farm.done) if Farm.done >= 1.0 else "",
+		"hands": "%s / %s in der Hand" % [Economy.fmt(Farm.hands), Economy.fmt(Farm.hands_max())] if Farm.hands >= 1.0 else ""}
+	var hot := "hands" if Farm.hands >= 1.0 else str({"cow": "pail" if own else "milk", "kettle": "pail" if Farm.stir == 0 and Farm.pail > 0.0 and Farm.milk < Farm.MILK else "milk", "press": "done" if Farm.done >= 1.0 else "raw"}.get(at, ""))
+	for k: String in _chips:
+		var l: Label = _chips[k].get_child(1)
+		l.text = show[k]
+		_chips[k].visible = show[k] != ""
+		l.modulate = Color("ffd83d") if k == hot else Color.WHITE
+	_chip_row.visible = _chips.values().any(func(c): return c.visible)
 
 func _point(g: Node, p: Vector3) -> void:
 	_ptr.visible = false
