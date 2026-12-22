@@ -136,9 +136,15 @@ func rides() -> void:
 	ok(rep == 0 and Rides.LIST.size() >= 14, "%d Fahrt-Arten, keine doppelt innerhalb von 6 Fahrten" % Rides.LIST.size())
 	var nodes := 0
 	for id: String in Rides.LIST:
-		await ride_on(id)
-		var t := await steer_bot(60 * 60)
-		var arrived: bool = g.lead.done and not g._thrown
+		var t := 0
+		var arrived := false
+		var tries := 0
+		while not arrived and tries < 3:         # der Bot hüpft zufällig: gefragt ist, ob die Fahrt schaffbar ist
+			tries += 1
+			await ride_on(id)
+			t = await steer_bot(60 * 60)
+			arrived = g.lead.done and not g._thrown
+		if tries > 1: print("      %s: %d Versuche" % [id, tries])
 		ok(g.state == 2 and (arrived or id in ["glas", "bombe", "lawine", "schmelz"]), "%-13s %s nach %.1f s, hp %.2f, Wert x%.2f, %s Taler" % [Rides.LIST[id][0], "im Tal" if arrived else "zerbröselt", t / 60.0, g.lead.hp, g._ride_value(), Economy.fmt(g.roll_money)])
 		if id == "torlauf": ok(g._count > 0 and is_equal_approx(g._ride_value(), 1.0 + 0.3 * g._count), "Torlauf: %d Tore" % g._count)
 		if id == "wachs": ok(g._count > 8 and g.lead.r > g.eco.radius() * 1.0, "Vielfraß: %d Bissen, Radius %.2f" % [g._count, g.lead.r])

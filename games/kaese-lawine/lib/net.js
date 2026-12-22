@@ -50,11 +50,16 @@ window.KLNet = (() => {
     join(code) {
       close(); const g = gen; peer = new Peer(opt()); let ok = false;
       peer.on('error', (e) => { if (g === gen) fail(e, ok); });
-      peer.on('open', () => {
-        const c = peer.connect(PRE + code, { reliable: true });
-        setTimeout(() => { if (g === gen && !ok) push({ ev: 'error', d: 'Der Gastgeber antwortet nicht.' }); }, 15000);
-        const lost = () => { if (g === gen && ok) { ok = false; push({ ev: 'leave', id: 0 }); } };
+      let cur = null;
+      const dial = (again) => {            // hakt der erste Versuch, folgt genau ein zweiter
+        const c = cur = peer.connect(PRE + code, { reliable: true });
+        setTimeout(() => {
+          if (g !== gen || ok) return;
+          if (again && !peer.disconnected) { dial(false); c.close(); } else push({ ev: 'error', d: 'Der Gastgeber antwortet nicht.' });
+        }, 10000);
+        const lost = () => { if (g === gen && ok && c === cur) { ok = false; push({ ev: 'leave', id: 0 }); } };
         c.on('data', (m) => {
+          if (g !== gen || c !== cur) return;
           let d; try { d = JSON.parse(m); } catch { return; }
           if (d.sys === 'full') return push({ ev: 'error', d: 'Die Gruppe ist voll.' });
           if (d.sys === 'welcome') { ok = true; conns.set(0, c); return push({ ev: 'ready', id: d.id }); }
@@ -63,7 +68,8 @@ window.KLNet = (() => {
         });
         c.on('close', lost); c.on('error', lost);
         c.peerConnection && c.peerConnection.addEventListener('connectionstatechange', () => { if (['failed', 'closed'].includes(c.peerConnection.connectionState)) lost(); });
-      });
+      };
+      peer.on('open', () => { if (g === gen && !cur) dial(true); });
       return '';
     },
     send(m) { const w = host ? JSON.stringify({ from: 0, d: JSON.parse(m) }) : m; conns.forEach((c) => out(c, w)); return ''; },

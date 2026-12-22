@@ -1241,7 +1241,7 @@ func change_map(i: int, keep: bool) -> void:
 	Maps.cur = i
 	if keep: Profile.map = i
 	save_now()                        # immer, sonst zählt die Zeit seit dem letzten Speichern doppelt
-	get_tree().reload_current_scene()
+	get_tree().reload_current_scene.call_deferred()      # kommt auch mitten aus Party._process
 
 func in_round() -> bool:
 	return state in [St.READY, St.ROLL, St.RESULT, St.CASINO]
