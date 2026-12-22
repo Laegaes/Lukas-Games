@@ -215,6 +215,7 @@ func setup(t: Track) -> void:
 		b.outline_render_priority = 1
 		b.outline_modulate = Color("5a1a20")
 		b.visible = false
+		b.visibility_range_begin = 8.0          # aus der Nähe läge die Schrift quer über dem Bild
 		_signs[id] = b
 	_milk0 = Farm.milk
 	_stock0 = Farm.stock

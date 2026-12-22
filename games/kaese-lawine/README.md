@@ -40,6 +40,7 @@ python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuf
 | `test_welt` | Figuren, Schrank, Speichern, Geheimnisse |
 | `test_neu` | Roulette, Käsomat, Aufträge, Berge, Mitspieler |
 | `test_runner` | ein Bot wirtschaftet und fährt mehrere Minuten |
+| `test_durchlauf` | ein ganzes Spiel vom ersten Melken bis zur vollen Fabrik, dabei gut 25 Mal gespeichert und neu geladen |
 | `test_hud` | Anzeige in allen Auflösungen, Shop, Einstieg, Erfolge |
 | `test_ki` | KI-Fahrer |
 | `test_imperium` | Bauplätze, Gebäude, Bau-Szene |
@@ -67,7 +68,7 @@ Bis zu 6 Leute, Browser zu Browser über PeerJS (`lib/net.js`, `scripts/net.gd`,
 Jeder hat seine eigene Wirtschaft und fährt, wann er will. Freunde sieht man auf der Alm und auf der Strecke, nah beieinander gibt es +25 %. Hindernisse rechnet jeder für sich. Den Berg wählt der Gastgeber; wer gerade fährt, wechselt erst danach. Geht der Gastgeber, spielen alle allein weiter.
 Für die Steam-Version muss `net.gd` auf Steam-Lobbys umgestellt werden.
 
-**Fehlt noch:** Online-Rangliste, fertige Grafik, aufgenommene Sounds.
+**Fehlt noch:** Online-Rangliste, aufgenommene Sounds, englische Texte.
 
 ## Fremde Teile
 Schrift Fredoka (SIL OFL 1.1, `fonts/OFL.txt`), PeerJS (MIT, `lib/PEERJS-LICENSE`).

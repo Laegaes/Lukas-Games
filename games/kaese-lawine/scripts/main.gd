@@ -239,6 +239,7 @@ func _particles(m: Mesh, life: float) -> CPUParticles3D:
 	return p
 
 func _world() -> void:
+	stimmung.aufbauen()
 	add_child(stimmung)
 	_lamp = OmniLight3D.new()
 	_lamp.omni_range = 34.0
@@ -284,7 +285,7 @@ func _to_alm() -> void:
 	hud.mode(state)
 	hud.message("")
 	hud.prompt("")
-	walker.place(-4.5, _lane() * 0.4)      # Freunde stehen nebeneinander, nicht ineinander
+	walker.place(-3.0 if Farm.has("presse") else -4.5, _lane() * 0.4)      # Freunde stehen nebeneinander, nicht ineinander
 	walker.face = Vector3.FORWARD
 	walker.active = true
 	yaw = 0.55 if Farm.sold < 1.0 else 0.0      # beim ersten Mal schaut man gleich zur Kuh
@@ -796,7 +797,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				KEY_F11: Settings.toggle_full()
 				KEY_T: yodel()
 				KEY_R:
-					if state == St.WALK: walker.place(-4.5, 0.0)
+					if state == St.WALK: walker.place(-3.0, 0.0)
 				KEY_ESCAPE:
 					if state == St.WALK: open_panel("options")
 					else: _back()

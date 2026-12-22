@@ -27,7 +27,8 @@ var _voegel: MultiMeshInstance3D
 var _kuh: MeshInstance3D       # Auf dem Mond kreist eine Kuh in der Umlaufbahn
 var _t := 0.0
 
-func _init() -> void:
+## Erst aufrufen, wenn Maps.cur aus dem Spielstand gelesen ist, sonst bekommt der Eisberg den Himmel der Alm
+func aufbauen() -> void:
 	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL

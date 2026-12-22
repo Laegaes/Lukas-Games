@@ -198,6 +198,19 @@ func stuck() -> void:
 	ok(g != null and g.state == g.St.WALK, "Weiterspielen nach dem Sieg geht mit Gamepad")
 	await wait(5)
 
+## Gespeicherter Berg: Himmel und Luft gehören zu ihm
+func mountain() -> void:
+	for m in [1, 3, 0]:
+		Maps.cur = 0 if m else 2                   # so steht es im Speicher, bevor der Spielstand gelesen ist
+		Profile.read({})
+		Profile.map = m
+		if is_instance_valid(g): g.free()
+		var fresh := Maps.cur
+		g = load("res://main.tscn").instantiate()
+		root.add_child(g)
+		await wait(3)
+		ok(fresh != m and Maps.cur == m and g.stimmung.sky.get_shader_parameter("art") == m and g.stimmung._luft.multimesh.instance_count == Stimmung.LUFT[m][4], "Neustart auf Berg %d: Himmel und Luft passen dazu" % m)
+
 ## Fenster zu, während die Kugel rollt: Das Ergebnis steht schon im Spielstand, live wird aber nichts verraten
 func casino() -> void:
 	Profile.read({})
@@ -308,6 +321,7 @@ func run() -> bool:
 	round_trip()
 	await files()
 	await stuck()
+	await mountain()
 	await casino()
 	friends()
 	return true
