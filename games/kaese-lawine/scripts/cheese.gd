@@ -128,7 +128,8 @@ func _physics_process(dt: float) -> void:
 		if fwd < 9.0 and s > 6.0:
 			fwd += 9.0 * dt
 	else:
-		fwd = move_toward(fwd, 0.0, 22.0 * dt)
+		fwd = move_toward(fwd, 0.0, (22.0 + 9.0 * maxf(s - 652.0, 0.0)) * dt)      # vor dem Käsebrunnen ist spätestens Schluss
+		steer = move_toward(steer, 0.0, 2.0 * dt)      # sonst driftet er mit der letzten Lenkung in die Zuschauer
 	if role != "lead":
 		steer = brain.call(self, fwd, dt) if brain.is_valid() else clampf((track.line_at(s + 6.0 + fwd * 0.3) + offset - lat) * 0.25, -1.0, 1.0)
 	var want := Track.dcx(s) * fwd + steer * LAT_SPEED

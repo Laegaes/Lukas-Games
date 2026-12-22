@@ -119,6 +119,7 @@ func _ready() -> void:
 	_world()
 	track.setup(week)
 	track.zoned.connect(_on_zone)
+	track.dorf.funken.connect(func(p: Vector3, c: Color) -> void: burst(p, c, 34, "stern", 3.0))
 	add_child(track)
 	add_child(sfx)
 	sfx.muted = DisplayServer.get_name() == "headless"
@@ -208,7 +209,7 @@ func _ready() -> void:
 	_camera(1.0)
 	var warm := Vorwaermen.new()
 	cam.add_child(warm)
-	warm.setup([Meshes.mat(), Meshes.mat("wind"), Teile.puls(), Skins.material(""), Skins.material("", true), Tiere.herde(), works._mat, works._loaf_mat, Effekte.stoff("wolke")])
+	warm.setup([Meshes.mat(), track.dorf._mat, Meshes.mat("wind"), Teile.puls(), Skins.material(""), Skins.material("", true), Tiere.herde(), works._mat, works._loaf_mat, Effekte.stoff("wolke")])
 	if not bot:
 		var away := Time.get_unix_time_from_system() - Farm.stamp if Farm.stamp > 0.0 else 0.0
 		var got := Farm.offline(Time.get_unix_time_from_system())
@@ -691,6 +692,7 @@ func _on_finish(c: Cheese) -> void:
 			sfx.play("fanfare")
 		elif ride != "" and ride != "rennen": v *= _ride_value()
 		_deliver(cargo, v)
+		track.dorf.ankunft()
 		fx.konfetti(track.world(Track.FINISH + 10.0, c.lat, 1.0))
 		var tw := create_tween()                # die Marktleute werfen auch noch welches
 		for i in 4: tw.tween_callback(func() -> void: burst(track.world(636.0 + (i / 2) * 13.0, -12.0 if i % 2 else 12.0, 3.0), Color(Effekte.BUNT[i]), 26, "konfetti", 1.3)).set_delay(0.35)
@@ -790,6 +792,7 @@ func _win() -> void:
 	hero.rotation = Vector3(0, PI, 0)
 	hero.pose = "dance"
 	for i in 120: _stack()
+	track.dorf.ankunft()          # Käsefest
 	sfx.play("fanfare", 2.0)
 	sfx.play("jodel")
 	hud.mode(state)
