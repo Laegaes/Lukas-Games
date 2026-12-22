@@ -24,6 +24,25 @@ common/physics_interpolation=true
 3d/physics_engine="Jolt Physics"
 3d/default_gravity=16.0
 
+[shader_globals]
+
+l_himmel={
+"type": "vec3",
+"value": Vector3(0.42, 0.5, 0.68)
+}
+l_grund={
+"type": "vec3",
+"value": Vector3(0.3, 0.3, 0.2)
+}
+l_rand={
+"type": "vec3",
+"value": Vector3(0.6, 0.6, 0.6)
+}
+l_wolke={
+"type": "vec4",
+"value": Vector4(0, 0.05, 0.02, 0)
+}
+
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

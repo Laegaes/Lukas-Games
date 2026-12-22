@@ -63,15 +63,16 @@ var marks: Array = []          # [Abschnitt, Beginn], für Tests und Bilder
 var clock := 0.0               # läuft ab dem Start, bewegt Pendler und Fontänen
 var held := INF                # so weit ist dein Laib: Kegel zittern, wenn er kommt
 var _kit := {}
+var _sicht := 1.0             # Grafikstufe, siehe sicht()
 var _pool: Array[MeshInstance3D] = []      # Knoten werden wiederverwendet
 var _deco: Array[MeshInstance3D] = []
 var _seed := 0
 var _laundry: MeshInstance3D
 var _bees: MeshInstance3D
-var _clouds: Array[MultiMeshInstance3D] = []
 var stations: Array[MeshInstance3D] = []   # stehen auf den Startbahnen, in der Runde unsichtbar
 var _h := PackedFloat32Array()
 var _noise := FastNoiseLite.new()
+var boden: Boden                             # Aussehen des Geländes, siehe boden.gd
 
 func setup(seed_value: int) -> void:
 	a1 = Maps.m().a1
@@ -84,9 +85,14 @@ func setup(seed_value: int) -> void:
 		y -= (0.30 + 0.12 * cos(i / 40.0)) * smoothstep(-5.0, 15.0, i) * (1.0 - smoothstep(600.0, 635.0, i))
 	for i in 80:
 		buckets.append([])
+	boden = Boden.new()
 	_terrain()
 	_layout(seed_value)
 	_decor(seed_value)
+	boden.hof()
+	boden.schatten(self)
+	_teilen()
+	boden.fertig()
 
 static func cx(s: float) -> float:
 	return (a1 * sin(s / 70.0) + a2 * sin(s / 37.0)) * smoothstep(0.0, 90.0, s) * (1.0 - smoothstep(560.0, 640.0, s))
@@ -143,6 +149,7 @@ func _ground(from: float, rows: int, cols: int) -> void:
 				if s > ra - 15.0 and s < ra + 0.5 and d < HALF:
 					g = Maps.col("ramp1") if int((s - ra + 20.0) / 5.0) % 2 == 0 else Maps.col("ramp2")
 			st.set_color(g.lightened(absf(_noise.get_noise_2d(lat * 3.0, s * 3.0)) * 0.12))
+			st.set_uv(Vector2(s, lat))
 			st.add_vertex(world(s, lat))
 	for r in rows:
 		for c in cols:
@@ -151,7 +158,7 @@ func _ground(from: float, rows: int, cols: int) -> void:
 			for i: int in [a, b, a + 1, a + 1, b, b + 1]:
 				st.add_index(i)
 	st.generate_normals()
-	st.set_material(Meshes.mat("boden"))
+	st.set_material(boden.mat)
 	var mesh := st.commit()
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -180,9 +187,50 @@ func _take(kind: String) -> MeshInstance3D:
 	n.mesh = _kit[kind]
 	n.material_override = null
 	n.visible = true
-	# Flache Zonen liegen auf dem Boden: kein Schattenwurf nötig
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind in ["boost", "matsch", "lava", "eis"] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_weite(n, kind)
 	return n
+
+## So weit ist etwas zu sehen (m). Dahinter wäre es kleiner als ein paar Bildpunkte. Flaches und Kleines wirft keinen Schatten
+const WEIT := {"coin": 150.0, "can": 150.0, "kiste": 150.0, "fahne": 170.0, "kegel": 170.0, "fence": 200.0, "matsch": 200.0, "eis": 200.0, "lava": 240.0, "tree": 330.0, "haus": 340.0, "wimpel": 340.0, "ring": 300.0, "gate": 300.0}
+func _weite(n: MeshInstance3D, kind: String) -> void:
+	n.set_meta("art", kind)
+	n.visibility_range_end = WEIT.get(kind, 230.0) * _sicht
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind in FLACH or kind in ["coin", "geysir"] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+## Grosse MultiMeshes (Bäume, Gras, Blumen) in Abschnitte zu 80 m zerlegen: was hinter der Kamera oder weit weg ist, wird nicht gezeichnet
+func _teilen() -> void:
+	for m: MultiMeshInstance3D in find_children("*", "MultiMeshInstance3D", false, false):
+		var alt := m.multimesh
+		if alt.instance_count < 100: continue
+		var teile := {}
+		for i in alt.instance_count: teile.get_or_add(int(floorf(-alt.get_instance_transform(i).origin.z / 80.0)), []).append(i)
+		var hoch := alt.mesh.get_aabb().size.y
+		for k in teile:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = alt.mesh
+			mm.instance_count = teile[k].size()
+			var mitte := Vector3(0, 0, -(k + 0.5) * 80.0)
+			for j in teile[k].size():
+				var x := alt.get_instance_transform(teile[k][j])
+				if j == 0: mitte.y = x.origin.y
+				x.origin -= mitte
+				mm.set_instance_transform(j, x)
+			var n := MultiMeshInstance3D.new()
+			n.multimesh = mm
+			n.position = mitte
+			n.cast_shadow = m.cast_shadow
+			n.material_override = m.material_override
+			n.set_meta("teil", 900.0 if hoch > 3.0 else 190.0)
+			n.visibility_range_end = n.get_meta("teil") * _sicht
+			add_child(n)
+		m.queue_free()
+
+func sicht(f: float) -> void:
+	_sicht = f
+	for n in get_children():
+		if n.has_meta("art"): _weite(n, n.get_meta("art"))
+		elif n.has_meta("teil"): n.visibility_range_end = n.get_meta("teil") * maxf(f, 0.6 if n.get_meta("teil") > 500.0 else 0.0)
 
 ## Etwas aufstellen. Harte Hindernisse zu nah an der sicheren Linie werden weggelassen (dann null).
 func put(kind: String, s: float, lat: float, yaw := 0.0, up := 0.0) -> Obj:
@@ -282,7 +330,6 @@ func _decor(seed_value: int) -> void:
 	for i in 3: _many(Meshes.tree(i, "wind"), spots[i])
 	_grass(rng)
 	_yard(rng)
-	_sky(rng)
 	stations.append(_prop(Meshes.closet(), 7.0, -7.5, 0.35))
 	stations.append(_prop(Meshes.kaesomat(), 8.5, 6.0, -0.2))
 	stations.append(_prop(Meshes.board(), 7.5, 11.0, -0.4))
@@ -348,16 +395,6 @@ func _grass(rng: RandomNumberGenerator) -> void:   # Büschel und Blumen: man sp
 			if s < 14.0 and HOF.any(func(h: Vector3) -> bool: return Vector2(s, lat).distance_to(Vector2(h.x, h.y)) < h.z) or s < -10.0 and absf(lat) < 4.0: continue
 			at.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.4)), world(s, lat)))
 		_many(k[0], at)
-
-func _sky(rng: RandomNumberGenerator) -> void:      # Wolken und die Bergketten vorne und hinten
-	_many(Models.mesh("kette%d" % Maps.cur), [Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * (0.66 if Maps.cur == 2 else 0.9)), Vector3(0, _h[759] - 4.0, -790.0)), Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * 0.9), Vector3(20, 6.0, BACK + 70.0))])
-	if Maps.cur == 3:
-		return
-	var at: Array = [[], []]
-	for i in 18:
-		var k := rng.randf_range(0.6, 1.25)
-		at[i % 2].append(Transform3D(Basis(Vector3.UP, rng.randf_range(-0.5, 0.5)).scaled(Vector3(k * (1 if i % 4 < 2 else -1), k, k * (1 if i % 4 < 2 else -1))), Vector3((1 if i % 4 < 2 else -1) * rng.randf_range(20, 170), _h[mini(i * 45, 700)] + rng.randf_range(70, 105), -i * 46.0 - 30.0)))
-	for i in 2: _clouds.append(_many(Meshes.tinted("wolke%d" % i, Color("ffffff") if Maps.cur < 2 else Color("7a4e60")), at[i]))
 
 ## Rauch aus einem Kamin
 func _smoke(at: Vector3) -> void:
@@ -545,7 +582,6 @@ func _process(dt: float) -> void:
 	_laundry.rotation.x = 0.16 * sin(t * 0.55) + 0.09 * sin(t * 1.27 + 1.0) - 0.06
 	_bees.rotation.y = -t * 0.45
 	_bees.position.y = height(15.0, 14.6) + 1.25 + 0.18 * sin(t * 1.1)
-	for i in _clouds.size(): _clouds[i].position.x = sin(t * 0.012 + i * 2.0) * 30.0      # ziehen langsam
 	for o in objs:
 		if not o.alive:
 			continue

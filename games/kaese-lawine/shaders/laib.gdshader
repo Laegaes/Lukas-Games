@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shaders/licht.gdshaderinc"
 // Laibe auf den Bändern. Jeder Platz rückt mit ph um eine Lücke weiter und springt dann unsichtbar zurück:
 // INSTANCE_CUSTOM = (Platznummer, Lücke in m, Gruppe, Aussehen: 0 Quark, 1 Laib, 2 Kiste). dens = Anteil besetzter Plätze.
 uniform float ph[8];
@@ -37,10 +38,7 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;
-	EMISSION = c * 0.5;
+	IRRADIANCE = vec4(umgebung(NORMAL, VIEW_MATRIX[1].xyz), 1.0);
+	EMISSION = c * 0.15;
 }
-void light() {
-	float l = dot(NORMAL, LIGHT);
-	float band = smoothstep(-0.05, 0.22, l) * 0.72 + smoothstep(0.45, 0.6, l) * 0.28;
-	DIFFUSE_LIGHT += band * ATTENUATION * LIGHT_COLOR / PI;
-}
+void light() { DIFFUSE_LIGHT += stufen(dot(NORMAL, LIGHT), ATTENUATION) * LIGHT_COLOR; }

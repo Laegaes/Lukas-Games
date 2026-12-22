@@ -29,7 +29,7 @@ var cargo := 0.0              # Käse auf dieser Fahrt
 var _bot_t := 0.0
 var _cows: Array[Kuh] = []
 var _leben: Hofleben
-var _pile_up: Array[MeshInstance3D] = []
+var _pile_up: MultiMeshInstance3D       # Käselager auf dem Hof, 21 Laibe in einem Zug gezeichnet
 var lead: Cheese
 var cheeses: Array[Cheese] = []
 var mesh: ArrayMesh
@@ -54,6 +54,7 @@ var pitch := -0.28
 var zoom := 5.6
 var _t := 0.0
 var _pile := 0
+var _berge := {}               # Käseberg im Tal: je Laib und Rinde ein MultiMesh
 var fx: Effekte                # Splitter, Staub, Konfetti
 var _boost_t := 0.0            # so lange lodert die Turboflamme noch
 var _stop_id := 0
@@ -77,8 +78,8 @@ var _trail: CPUParticles3D
 var shiny := false            # dieser Laib glitzert
 var sale := 0.0               # Wert des gerade verkauften Laibs, setzbar beim Roulette
 var _fire: Gradient
-var _weather: CPUParticles3D
-var _stars: Node3D
+var spatzen := Spatzen.new()
+var stimmung := Stimmung.new()   # Licht, Himmel, Luft
 var _infected_cd := 0.0
 var ride := ""                # Besonderheit dieser Fahrt, siehe Rides
 var _last_ride := ""
@@ -87,9 +88,9 @@ var _race := 0                # Wettrennen: 0 läuft, 1 gewonnen, -1 verloren
 var _count := 0               # Torlauf: getroffene Tore, Vielfraß: Bissen
 var _ava := 0.0               # Käselawine: so weit ist sie (s)
 var _ava_node: Node3D
-var _sky := ShaderMaterial.new()
-var _sun: DirectionalLight3D
-var _env: Environment
+var _sky := stimmung.sky
+var _sun := stimmung.sun
+var _env := stimmung.env
 var _lamp: OmniLight3D
 var _save_in := 15.0
 var _shove_cd := 0.0
@@ -177,6 +178,9 @@ func _ready() -> void:
 	riders.setup(self)
 	add_child(riders)
 	_farm_props()
+	add_child(spatzen)
+	spatzen.setup(track)
+	Settings.grafik(self)
 	hand.setup(self)
 	add_child(hand)
 	hof.setup(self)
@@ -185,6 +189,9 @@ func _ready() -> void:
 	_start_walk()
 	_place_hero(1.0)
 	_camera(1.0)
+	var warm := Vorwaermen.new()
+	cam.add_child(warm)
+	warm.setup([Meshes.mat(), Meshes.mat("wind"), Teile.puls(), Skins.material(""), Skins.material("", true), Tiere.herde(), works._mat, works._loaf_mat, Effekte.stoff("wolke")])
 	if not bot:
 		var away := Time.get_unix_time_from_system() - Farm.stamp if Farm.stamp > 0.0 else 0.0
 		var got := Farm.offline(Time.get_unix_time_from_system())
@@ -228,12 +235,7 @@ func _particles(m: Mesh, life: float) -> CPUParticles3D:
 	return p
 
 func _world() -> void:
-	var sun := DirectionalLight3D.new()
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 70
-	add_child(sun)
-	_sun = sun
+	add_child(stimmung)
 	_lamp = OmniLight3D.new()
 	_lamp.omni_range = 34.0
 	_lamp.light_energy = 3.0
@@ -241,20 +243,7 @@ func _world() -> void:
 	_lamp.visible = false
 	_lamp.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_lamp)
-	var env := Environment.new()
-	_env = env
-	env.background_mode = Environment.BG_SKY
-	env.sky = Sky.new()
-	_sky.shader = load("res://shaders/sky.gdshader")
-	env.sky.sky_material = _sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.fog_enabled = true
-	env.fog_sky_affect = 0.0
 	_mood(0, false)
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	_make_weather()
 
 # --- Zu Fuß ---------------------------------------------------------------
 
@@ -730,15 +719,21 @@ func bail() -> void:
 func _stack() -> void:            # der Käseberg im Tal wächst mit
 	if _pile >= 160:
 		return
-	var mi := MeshInstance3D.new()
-	mi.mesh = Meshes.cheese(eco.sort_def(), -1)
-	mi.material_override = Skins.material(Profile.skin)
+	var laib := Meshes.cheese(eco.sort_def(), -1)
+	var mat := Skins.material(Profile.skin)
+	var mi: MultiMeshInstance3D = _berge.get([laib, mat])
+	if mi == null:
+		mi = Meshes.many(laib, 160)
+		mi.material_override = mat
+		add_child(mi)
+		_berge[[laib, mat]] = mi
 	var n := _pile % 44
 	var layer := _pile / 44
 	var ring := 1 if n < 8 else (2 if n < 22 else 3)
 	var a: float = n * TAU / [8, 14, 22][ring - 1]
-	mi.transform = Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 1.1), track.world(654.0, 0, 0.5 + layer * 1.05) + Vector3(cos(a), 0, sin(a)) * ring * 2.3)
-	add_child(mi)
+	var at := Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 1.1), track.world(654.0, 0, 0.5 + layer * 1.05) + Vector3(cos(a), 0, sin(a)) * ring * 2.3)
+	mi.multimesh.set_instance_transform(mi.multimesh.visible_instance_count, at)
+	mi.multimesh.visible_instance_count += 1
 	_pile += 1
 
 func _win() -> void:
@@ -1043,8 +1038,7 @@ func _process(dt: float) -> void:
 	_trail.scale_amount_min = 0.7 if heiss else 0.25
 	_trail.scale_amount_max = 1.7 if heiss else 0.6
 	_trail.color_ramp = _fire if heiss else null
-	if _weather: _weather.position = cam.position + Vector3(0, 9.0 if Maps.cur == 1 else -5.0, -14)
-	if _stars: _stars.position = cam.position
+	stimmung.folge(cam.position, real)
 	if _trail.emitting:
 		_trail.position = lead.get_global_transform_interpolated().origin + Vector3(0, -lead.r * 0.6, 0.5)
 	if state != St.WALK: guide.visible = false
@@ -1227,12 +1221,13 @@ func _wire_extras() -> void:
 	panels.counted.connect(quest)
 	panels.bought.connect(works.refresh)
 	panels.closed.connect(works.parade)
+	panels.graphics.connect(func() -> void: Settings.grafik(self))
 	panels.wiped.connect(func() -> void:
 		save_now()                    # sonst holt die zweite Kopie im Browser den alten Stand zurück
 		get_tree().reload_current_scene())
 	panels.building_bought.connect(func(id: String) -> void: _new_building = id)   # gebaut wird, sobald der Shop zu ist
 	panels.skin_changed.connect(func() -> void:
-		for m in _pile_up: m.material_override = Skins.material(Profile.skin)
+		_pile_up.material_override = Skins.material(Profile.skin)
 		if is_instance_valid(lead): lead.visual.material_override = Skins.material(Profile.skin, shiny)
 		party.hello())
 	panels.map_chosen.connect(func(i: int) -> void:
@@ -1367,17 +1362,7 @@ func _set_ride(id: String) -> void:
 	hud.ride(d[0] + ("   Wert x%s" % Farm.num(d[3]).replace(",0", "") if d[3] > 1.0 else ""), d[1], Color(d[2]))
 
 ## Licht, Himmel und Nebel dieser Fahrt
-func _mood(n: int, night: bool) -> void:
-	var d := Maps.sky(n, night)
-	_sun.light_color = d.sun
-	_sun.light_energy = d.sunE
-	_sun.rotation_degrees = Vector3(d.tilt, -35, 0)
-	_env.ambient_light_color = d.amb
-	_env.ambient_light_energy = d.ambE
-	_env.fog_light_color = d.fog
-	_env.fog_density = d.fogd
-	for k in ["top", "hor", "sun", "night"]: _sky.set_shader_parameter(k, d[k])
-	_sky.set_shader_parameter("moon", 0.0 if Maps.cur == 3 else 1.0)
+func _mood(n: int, night: bool) -> void: stimmung.setze(Maps.sky(n, night))
 
 ## So viel ist die Ladung bei dieser Fahrt-Art am Ziel wert
 func _ride_value() -> float:
@@ -1508,9 +1493,9 @@ func _ride_tick(dt: float) -> void:
 
 ## Kühe, Lager und Betrieb auf der Alm, passend zum Fortschritt
 func _farm_props() -> void:
-	for m in _cows + _pile_up: m.queue_free()
+	for m in _cows: m.queue_free()
 	_cows.clear()
-	_pile_up.clear()
+	if _pile_up: _pile_up.queue_free()
 	for i in mini(Farm.cows(), 14):
 		var m := Kuh.new()
 		m.baue(i, Farm.level("rasse"))
@@ -1518,14 +1503,12 @@ func _farm_props() -> void:
 		m.rotation.y = 1.9 if i == 0 else i * 2.4
 		add_child(m)
 		_cows.append(m)
+	_pile_up = Meshes.many(Meshes.cheese(eco.sort_def(), -1), 21)
+	_pile_up.material_override = Skins.material(Profile.skin)
+	_pile_up.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	for i in 21:
-		var m := MeshInstance3D.new()
-		m.mesh = Meshes.cheese(eco.sort_def(), -1)
-		m.material_override = Skins.material(Profile.skin)
-		m.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
-		m.transform = Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 0.5), track.world(3.4 + (i % 7) / 4 * 1.05, 3.0 + ((i % 7) % 4) * 1.05, 0.25 + (i / 7) * 0.5))
-		add_child(m)
-		_pile_up.append(m)
+		_pile_up.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 0.5), track.world(3.4 + (i % 7) / 4 * 1.05, 3.0 + ((i % 7) % 4) * 1.05, 0.25 + (i / 7) * 0.5)))
+	add_child(_pile_up)
 
 func milk_cow() -> void: hand.act("cow")
 func cook() -> void: hand.act("kettle")
@@ -1534,7 +1517,9 @@ func _farm_life(dt: float) -> void:
 	Farm.tick(dt)
 	var walk := not in_round()
 	var full := Farm.stock / Farm.load_max()
-	for i in _pile_up.size(): _pile_up[i].visible = walk and full * 21.0 > i and Farm.stock >= 1.0
+	_pile_up.visible = walk and Farm.stock >= 1.0
+	_pile_up.multimesh.visible_instance_count = clampi(ceili(full * 21.0), 0, 21)
+	spatzen.tick(dt, hero.global_position, walk)
 	_cows[0].zug = hand.pull if walk and hand.busy and hand.at == "cow" else 0.0
 	Tiere.schau(hero.global_position if walk or not is_instance_valid(lead) else lead.global_position)
 	for k in _cows:
@@ -1565,50 +1550,6 @@ func _roll_shiny() -> void:             # etwa jeder 8. Laib glitzert, späteste
 		Profile.since_shiny = 0
 		hud.toast("SHINY-KÄSE! Bring ihn heil ins Tal")
 		sfx.play("geheim", 2.0)
-
-func _make_weather() -> void:
-	var kind: String = Maps.m().weather
-	if kind in ["schnee", "funken"]:
-		var b := BoxMesh.new()
-		b.size = Vector3.ONE * (0.12 if kind == "schnee" else 0.1)
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = Color.WHITE if kind == "schnee" else Color("ffb03a")
-		b.material = m
-		_weather = _particles(b, 3.5)
-		_weather.amount = 260 if kind == "schnee" else 130
-		_weather.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		_weather.emission_box_extents = Vector3(24, 3, 26)
-		_weather.gravity = Vector3(1.0, -1.0, 0) if kind == "schnee" else Vector3(0.5, 1.5, 0)
-		_weather.initial_velocity_min = 2.0
-		_weather.initial_velocity_max = 5.0
-		_weather.direction = Vector3.DOWN if kind == "schnee" else Vector3.UP
-		_weather.emitting = true
-	elif kind == "sterne":
-		_stars = Node3D.new()
-		_stars.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
-		add_child(_stars)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 3
-		var parts: Array = []
-		for i in 260:
-			var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.02, 1), rng.randf_range(-1, 1)).normalized()
-			parts.append([Meshes.box(1, 1, 1), Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(0.7, 1.9)), d * 440.0), Color("fff8e0")])
-		var e := Vector3(130, 120, -400)
-		parts.append([Meshes.ball(38.0, 28), Transform3D(Basis.IDENTITY, e), Color("3a86d8")])
-		for q in [Vector3(-12, 12, 32), Vector3(14, -4, 32), Vector3(-6, -20, 29), Vector3(22, 18, 24)]:
-			parts.append([Meshes.ball(9.0, 12), Transform3D(Basis.IDENTITY, e + q), Color("4aa85a")])
-		var mi := MeshInstance3D.new()
-		mi.mesh = Meshes.merge(parts)
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.vertex_color_use_as_albedo = true
-		m.vertex_color_is_srgb = true
-		m.disable_fog = true
-		mi.material_override = m
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.extra_cull_margin = 500.0
-		_stars.add_child(mi)
 
 # --- Effekte --------------------------------------------------------------
 

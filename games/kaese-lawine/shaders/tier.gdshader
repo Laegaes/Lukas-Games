@@ -1,6 +1,9 @@
 shader_type spatial;
 // Tiere: Comic-Look wie toon.gdshader, dazu bewegt die Grafikkarte Beine, Kopf, Ohren, Kiefer, Lider und Schwanz.
 // UV = (Körperteil / 16, Anteil an der Drehung), UV2.x = Fellart / 4. Bauteile und Nummern: tools/blender/tiere.py
+#include "res://shaders/licht.gdshaderinc"
+#define GLANZ 1.0
+#include "res://shaders/toon_licht.gdshaderinc"
 uniform int art = 0;             // 0 Kuh, 1 Maus, 2 Schaf, 3 Pinguin, 4 Alien, 5 Vogel
 uniform vec3 pv[16];             // Drehpunkte
 uniform vec4 tint : source_color = vec4(1.0);
@@ -46,6 +49,7 @@ void lider(inout vec3 v, inout vec3 n, int t, float z, float h) {     // h = Hö
 }
 
 void vertex() {
+	sonne = wolkenschatten((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz, TIME);
 	int t = int(UV.x * 16.0 + 0.5);
 	float w = UV.y;
 	fa = floor(UV2.x * 4.0 + 0.5);
@@ -239,11 +243,7 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;
-	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = c * rim * 0.35 + (COLOR.a < 0.9 ? c * 1.6 : vec3(0.0)) + c * max(glow, gl * 0.6);
-}
-void light() {
-	float l = dot(NORMAL, LIGHT);
-	float band = smoothstep(-0.05, 0.22, l) * 0.72 + smoothstep(0.45, 0.6, l) * 0.28;
-	DIFFUSE_LIGHT += band * ATTENUATION * LIGHT_COLOR / PI;
+	vec3 up = VIEW_MATRIX[1].xyz;
+	IRRADIANCE = vec4(umgebung(NORMAL, up), 1.0);
+	EMISSION = (c * 0.8 + 0.06) * rand_licht(NORMAL, VIEW, up) + (COLOR.a < 0.9 ? c * 1.6 : vec3(0.0)) + c * max(glow, gl * 0.6);
 }

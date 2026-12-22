@@ -135,6 +135,16 @@ static func closet() -> ArrayMesh: return Models.mesh("schrank")
 
 static func stall(c: Color) -> ArrayMesh: return merge([Teile.part("markt"), Teile.part("markt_tuch", c)])
 
+## Viele gleiche Dinge, die in einem Zug gezeichnet werden. Zuerst sind alle unsichtbar (visible_instance_count)
+static func many(mesh: Mesh, n: int) -> MultiMeshInstance3D:
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = MultiMesh.new()
+	mi.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	mi.multimesh.mesh = mesh
+	mi.multimesh.instance_count = n
+	mi.multimesh.visible_instance_count = 0
+	return mi
+
 ## Modell mit eingefärbten Schlüsselfarben: Magenta wird a, Cyan wird b. Alpha < 0.9 leuchtet.
 static func tinted(id: String, a: Color, b := Color.WHITE, kind := "") -> ArrayMesh:
 	var key := "%s|%s|%s|%s" % [id, a, b, kind]

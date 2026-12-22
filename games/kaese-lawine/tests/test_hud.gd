@@ -442,6 +442,15 @@ func run() -> bool:
 	Profile.read(d)
 	ok(Empire.level("stall") == 4 and not Profile.shake and Profile.feats.has("milch1") and Feats.value("combo") == 60.0 and is_equal_approx(Profile.vol_music, 0.5), "alles kommt gleich zurück")
 
+	# Grafikstufen: drei Knöpfe, wirken sofort und bleiben gespeichert
+	g.panels.open_options()
+	var weit := {}
+	for i in 3:
+		(g.panels.find_child("grafik%d" % i, true, false) as Button).pressed.emit()
+		weit[i] = g.track.objs[0].node.visibility_range_end
+		ok(Profile.grafik == i and Profile.data().get("grafik") == i and is_equal_approx(root.scaling_3d_scale, [0.6, 0.8, 1.0][i]), "Grafik %s wirkt" % Settings.STUFEN[i])
+	ok(weit[0] < weit[1] and weit[1] < weit[2], "höhere Stufe sieht weiter")
+
 	# Löschen braucht drei Klicks
 	Farm.sold = 777.0
 	g.panels.open_options()

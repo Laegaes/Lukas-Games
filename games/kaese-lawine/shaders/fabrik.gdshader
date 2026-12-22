@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shaders/licht.gdshaderinc"
 // Fabrik: alles, was sich dreht, stampft oder läuft, bewegt die Grafikkarte. Aufbau der Netze: scripts/works.gd
 // UV = (Fläche, Koordinate), UV2 = (Bewegung, Stärke), CUSTOM0 = Drehpunkt + Gruppe. ph/dens/alarm: ein Wert je Gruppe.
 uniform float ph[8];
@@ -101,11 +102,8 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;
-	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = c * (rim * 0.35 + lit + 0.45);
+	vec3 up = VIEW_MATRIX[1].xyz;
+	IRRADIANCE = vec4(umgebung(NORMAL, up), 1.0);
+	EMISSION = c * (lit * 0.85 + 0.10) + (c * 0.8 + 0.06) * rand_licht(NORMAL, VIEW, up);
 }
-void light() {
-	float l = dot(NORMAL, LIGHT);
-	float band = smoothstep(-0.05, 0.22, l) * 0.72 + smoothstep(0.45, 0.6, l) * 0.28;
-	DIFFUSE_LIGHT += band * ATTENUATION * LIGHT_COLOR / PI;
-}
+void light() { DIFFUSE_LIGHT += stufen(dot(NORMAL, LIGHT), ATTENUATION) * LIGHT_COLOR; }

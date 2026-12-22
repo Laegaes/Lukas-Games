@@ -12,6 +12,7 @@ signal join_asked(code: String)
 signal leave_asked
 signal building_bought(id: String)
 signal wiped
+signal graphics
 signal counted(k: String, n: float)      # Zähler für Aufträge und Erfolge
 
 const CELL := 118.0
@@ -792,11 +793,16 @@ func open_options() -> void:
 			Profile.save())
 	_switch("Kamera-Wackeln", func(): return Profile.shake, func() -> void: Profile.shake = not Profile.shake)
 	_switch("Vollbild (F11)", Settings.full, Settings.toggle_full)
+	_grafik()
 	var gap := Control.new()
 	gap.size_flags_vertical = SIZE_EXPAND_FILL
 	_box.add_child(gap)
 	var step := [0]
-	var w := Hud.button("Spielstand löschen", 20, Vector2(0, 54), Color("a03a34"))
+	var w := Hud.button("Spielstand löschen", 17, Vector2(0, 54), Color("a03a34"))
+	w.size_flags_horizontal = SIZE_EXPAND_FILL
+	var reihe := HBoxContainer.new()               # nebeneinander, damit es auf Handys nicht zu hoch wird
+	reihe.add_theme_constant_override("separation", 8)
+	_box.add_child(reihe)
 	w.name = "wipe"
 	w.pressed.connect(func() -> void:
 		step[0] += 1
@@ -808,13 +814,38 @@ func open_options() -> void:
 			visible = false
 			page = ""
 			wiped.emit())
-	_box.add_child(w)
+	reihe.add_child(w)
 	if not OS.has_feature("web"):
-		var q := Hud.button("Speichern und beenden", 20, Vector2(0, 54), Color("3a3d4d"))
+		var q := Hud.button("Speichern und beenden", 17, Vector2(0, 54), Color("3a3d4d"))
 		q.pressed.connect(func() -> void:
 			Profile.save()
 			get_tree().quit())
-		_box.add_child(q)
+		reihe.add_child(q)
+
+func _grafik() -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	_box.add_child(h)
+	var l := Hud.text("Grafik", 21, Color.WHITE)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.size_flags_horizontal = SIZE_EXPAND_FILL
+	h.add_child(l)
+	var all: Array = []
+	var look := func() -> void:
+		for i in 3:
+			for st in ["normal", "hover"]: all[i].add_theme_stylebox_override(st, Hud.style(Color("3f8f46") if i == Profile.grafik else Color("5a5563"), 8))
+	for i in 3:
+		var b := Hud.button(Settings.STUFEN[i], 20, Vector2(110, 46), Color("3a3d4d"))
+		b.name = "grafik%d" % i
+		b.pressed.connect(func() -> void:
+			Profile.grafik = i
+			look.call()
+			graphics.emit()
+			sound.emit("coin", 1.0)
+			Profile.save())
+		all.append(b)
+		h.add_child(b)
+	look.call()
 
 func _switch(t: String, on: Callable, flip: Callable) -> void:
 	var h := HBoxContainer.new()

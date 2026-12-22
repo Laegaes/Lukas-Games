@@ -40,6 +40,7 @@ static var vol_music := 1.0
 static var vol_fx := 1.0
 static var sens := 1.0        # Kamera-Empfindlichkeit
 static var shake := true
+static var grafik := 2         # 0 niedrig, 1 mittel, 2 hoch
 static var write := true
 static var loaded := false
 
@@ -66,6 +67,7 @@ static func read(d: Dictionary) -> void:
 	vol_fx = _part(d, "vol_fx", 1.0)
 	sens = clampf(Farm._f(d.get("sens", 1.0)), 0.2, 3.0) if d.get("sens", 1.0) is float else 1.0
 	shake = d.shake if d.get("shake") is bool else true
+	grafik = clampi(_i(d, "grafik", 2), 0, 2)
 	stats = {}
 	if d.get("stats") is Dictionary:
 		for k in d.stats: stats[str(k)] = Farm._f(d.stats[k])
@@ -110,7 +112,7 @@ static func _part(d: Dictionary, k: String, normal: float) -> float:      # 0..1
 
 ## Spielstand löschen. Einstellungen und Name bleiben.
 static func wipe() -> void:
-	var keep := {"volume": volume, "vol_music": vol_music, "vol_fx": vol_fx, "sens": sens, "shake": shake}
+	var keep := {"volume": volume, "vol_music": vol_music, "vol_fx": vol_fx, "sens": sens, "shake": shake, "grafik": grafik}
 	read(keep)
 	save()
 
@@ -118,7 +120,7 @@ static func data() -> Dictionary:
 	return {"version": 1, "marks": marks, "best": best, "rounds": rounds, "volume": volume, "owned": owned, "chars": chars, "secrets": secrets, "look": look, "farm": Farm.data(),
 		"shinies": shinies, "skins": skins, "skin": skin, "since_epic": since_epic, "since_legend": since_legend, "since_shiny": since_shiny, "map": map, "pname": pname,
 		"quests": Quests.active, "quest_level": Quests.level,
-		"empire": Empire.data(), "stats": stats, "feats": feats, "vol_music": vol_music, "vol_fx": vol_fx, "sens": sens, "shake": shake}
+		"empire": Empire.data(), "stats": stats, "feats": feats, "vol_music": vol_music, "vol_fx": vol_fx, "sens": sens, "shake": shake, "grafik": grafik}
 
 static func save() -> void:
 	if not write:
