@@ -1,7 +1,7 @@
 shader_type spatial;
 // Tiere: Comic-Look wie toon.gdshader, dazu bewegt die Grafikkarte Beine, Kopf, Ohren, Kiefer, Lider und Schwanz.
 // UV = (Körperteil / 16, Anteil an der Drehung), UV2.x = Fellart / 4. Bauteile und Nummern: tools/blender/tiere.py
-uniform int art = 0;             // 0 Kuh, 1 Maus, 2 Schaf, 3 Pinguin, 4 Alien
+uniform int art = 0;             // 0 Kuh, 1 Maus, 2 Schaf, 3 Pinguin, 4 Alien, 5 Vogel
 uniform vec3 pv[16];             // Drehpunkte
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float glow = 0.0;
@@ -164,6 +164,12 @@ void vertex() {
 			k = mix(k, vec3(-0.75, 0.2 * sin(T * 3.0), 0.0), wild);
 			k.z -= 0.16 * sin(pw) * an;
 			if (t != 2 && t != 3) dreh(v, n, rz(0.2 * sin(pw) * an), vec3(0.0, 0.1, 0.0));
+		} else if (art == 5) {                                     // Vogel: gang = fliegt, sonst wippt und pickt er
+			float q = t == 7 ? -1.0 : 1.0;
+			if (t == 7 || t == 8) dreh(v, n, rz(q * gang * (1.2 + 0.9 * sin(TIME * 38.0))), pv[t]);
+			if (t == 2 || t == 3) dreh(v, n, rx(1.2 * gang), pv[t]);
+			if (t == 6) dreh(v, n, rx(0.25 * sin(TIME * 7.0) * step(0.5, fract(TIME * 0.4))), pv[6]);
+			k = vec3(0.9 * max(sin(TIME * 14.0), 0.0) * step(0.75, fract(TIME * 0.23)), 0.7 * sign(sin(TIME * 1.3)) * step(0.0, sin(TIME * 2.9)), 0.25 * sign(sin(TIME * 1.9))) * (1.0 - gang);
 		} else {                                                   // Alien: Fühler wackeln, winkt dem Spieler
 			if (t == 12 || t == 13) dreh(v, n, rz((t == 12 ? 1.0 : -1.0) * (0.14 * sin(T * 2.6) - 0.6 * luft)) * rx(0.2 * sin(T * 2.1 + float(t)) + 0.5 * sin(TIME * 17.0) * wild), pv[t]);
 			if (t == 7 || t == 8) {

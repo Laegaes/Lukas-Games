@@ -2,7 +2,7 @@ class_name Tiere
 extends RefCounted
 ## Baut aus models/*.glb (Quelle tools/blender/tiere.py) die Tiere zusammen: ein Netz je Tier, bewegt von shaders/tier.gdshader.
 
-const ART := {"kuh": 0, "maus": 1, "schaf": 2, "pinguin": 3, "alien": 4}
+const ART := {"kuh": 0, "maus": 1, "schaf": 2, "pinguin": 3, "alien": 4, "vogel": 5}
 ## Kuhsorten: [Fell, Flecken, Zubehör, Eigenlicht, Regenbogenflecken]. Reihenfolge wie Farm.BREEDS
 const RASSEN := [["fbf6ea", "382e2c", "", 0.12, false], ["f6e2c0", "8e5230", "berg", 0.12, false], ["fff2ea", "dc3c2c", "turbo", 0.12, false], ["f2eaff", "6a4a9e", "edel", 0.14, false],
 	["ffb0e4", "c83aa4", "disco", 0.2, false], ["ffc83a", "fff0a0", "gold", 0.35, false], ["cfe2f8", "3e56b0", "raum", 0.2, false], ["fffaf0", "ff8ad0", "legende", 0.3, true]]

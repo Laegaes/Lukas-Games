@@ -311,6 +311,21 @@ def bau_alien():
     s += [teil(ball((.2, -.28, 1.86), (.09, .06, .05), "5cc850", seg=6), 1), teil(ball((.02, -.2, 1.95), (.06, .06, .04), "5cc850", seg=6), 1)]
     fertig("alien", {"alien": s}, {1: (0, 0, 1.05), 2: (-.15, 0, .3), 3: (.15, 0, .3), 7: (-.24, 0, .85), 8: (.24, 0, .85), 10: (-.25, -.36, 1.5), 11: (.25, -.36, 1.5), 12: (-.25, .02, 1.88), 13: (.25, .02, 1.88)}, shade=.4, dist=.45)
 
+def bau_vogel():
+    """Rotkehlchen, 30 cm, sitzt auf den Kühen"""
+    reset(); B, O, W = "8a5a34", "ff7a34", "fbf6ea"
+    s = [teil(ball((0, .02, .15), (.095, .13, .1), B, (-18, 0, 0), 12), 0), teil(ball((0, -.05, .13), (.075, .085, .082), W, seg=10), 0), teil(ball((0, -.045, .245), (.088, .088, .084), B, seg=12), 1), teil(ball((0, -.075, .21), (.078, .075, .085), O, seg=10), 1)]
+    s += [teil(cyl((0, -.155, .245), .024, .004, .07, "ffb52e", (90, 0, 0), 6, 0), 1), teil(box((0, .19, .16), (.06, .15, .02), "6b4226", (22, 0, 0), .008, 1), 6)]
+    for i, x in enumerate((-1, 1)):
+        s += [teil(ball((.052 * x, -.098, .268), .02, "1a1418", seg=8), 1), teil(ball((.054 * x, -.115, .276), .007, "ffffff", seg=5, glow=True), 1)]
+        s += [teil(ball((.092 * x, .04, .16), (.028, .1, .062), "6b4226", (-15, 0, 0), 8), 7 + i), teil(cyl((.035 * x, .01, .04), .009, .009, .09, "ffb52e", seg=5, bevel=0), 2 + i)]
+    fertig("vogel", {"vogel": s}, {1: (0, -.02, .2), 2: (-.035, .02, .08), 3: (.035, .02, .08), 6: (0, .12, .15), 7: (-.075, .03, .2), 8: (.075, .03, .2)}, shade=.35, dist=.08)
+
+def bau_herz():
+    reset()
+    s = [teil(haut([ball((-.075, 0, .06), (.095, .06, .095), None), ball((.075, 0, .06), (.095, .06, .095), None), ball((-.045, 0, -.015), (.085, .055, .12), None, (0, 40, 0)), ball((.045, 0, -.015), (.085, .055, .12), None, (0, -40, 0)), ball((0, 0, -.1), (.035, .04, .05), None)], "ff4a78", .014, 3, 240), 0)]
+    fertig("herz", {"herz": s}, {}, shade=.15, dist=.1)
+
 # --- KI-Fahrer: Teile an Knochen, Farbe magenta = Lackfarbe des Roboters --------------
 KN = {n: i for i, n in enumerate(["rumpf", "kopf", "armL", "armR", "handL", "handR", "beinL", "beinR", "fussL", "fussR", "rotor", "motor", "feuer", "auge"])}
 def bau_robo():
@@ -403,6 +418,6 @@ def bau_ente():
     o += [box((0, -.13, .665), (.24, .24, .02), "2a2a34", (0, 0, 20), .005, 1), cyl((0, -.13, .64), .1, .11, .06, "2a2a34", seg=8, bevel=0), tube([(0, -.13, .68), (.13, -.17, .68), (.16, -.18, .56)], .012, "ffc52e", 4, 2)]      # sie ist eigentlich Anwältin
     fertig("ente", {"ente": [teil(q, 0) for q in o]}, {}, dreh=True, shade=.35, dist=.25)
 
-BAU = {"kuh": bau_kuh, "robo": bau_robo, "melkrobo": bau_melkrobo, "ente": bau_ente, "maus_klein": lambda: bau_maus(True), "maus": bau_maus, "schaf": bau_schaf, "pinguin": bau_pinguin, "alien": bau_alien}
+BAU = {"kuh": bau_kuh, "robo": bau_robo, "melkrobo": bau_melkrobo, "ente": bau_ente, "maus_klein": lambda: bau_maus(True), "maus": bau_maus, "schaf": bau_schaf, "pinguin": bau_pinguin, "alien": bau_alien, "vogel": bau_vogel, "herz": bau_herz}
 if __name__ == "__main__":
     for n in [a for a in sys.argv[1:] if a in BAU] or list(BAU): BAU[n]()

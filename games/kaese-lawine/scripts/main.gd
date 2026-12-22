@@ -28,6 +28,7 @@ var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
 var _bot_t := 0.0
 var _cows: Array[Kuh] = []
+var _leben: Hofleben
 var _pile_up: Array[MeshInstance3D] = []
 var lead: Cheese
 var cheeses: Array[Cheese] = []
@@ -1498,6 +1499,11 @@ func _farm_life(dt: float) -> void:
 	for k in _cows:
 		k.visible = walk
 		if walk and k.lebe(dt, hero.global_position, cam.global_position): sfx.play("moo", -13.0, 0.85 + 0.05 * (k.nr % 7))
+	if not _leben:
+		_leben = Hofleben.new()
+		add_child(_leben)
+	_leben.visible = walk
+	if walk: _leben.tick(dt, _cows, hero.global_position)
 	sfx.size = empire_size()
 	if walk: sfx.life(dt, Farm.cows(), Farm.level("robo"))
 	while _step < Farm.STEPS.size() and Farm.sold >= Farm.STEPS[_step][1]:

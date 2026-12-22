@@ -35,6 +35,12 @@ var _wedel := 0.0
 var _gesehen := false
 var _schreck := 0.0
 var _seite := 0.0
+var herz := false              # will gerade ein Herz zeigen (Hofleben holt es ab)
+var _herzt := 0.0
+var _kuschel := 0.0            # wie lange der Spieler schon bei ihr steht
+static var _rufer := Vector3.ZERO
+static var _rufnr := 0
+var _gehoert := 0
 var _rng := RandomNumberGenerator.new()
 
 func baue(i: int, r: int) -> void:
@@ -60,7 +66,7 @@ func gemolken(gold := false) -> void:
 	_griffe += 1
 	_ohr = Vector2(1, 1) if gold else Vector2(_rng.randf(), _rng.randf())
 	if gold: _schreck = 0.7
-	if _griffe >= 5: _froh = 3.5            # jetzt läuft es: Augen zu und genießen
+	if _griffe >= 3: _froh = 3.5            # jetzt läuft es: Augen zu und genießen
 
 func _neu() -> void:
 	var d := _rng.randf()
@@ -88,7 +94,19 @@ func lebe(dt: float, held: Vector3, kamera: Vector3) -> bool:
 	if _t <= 0.0:
 		_neu()
 		ruft = tut == "muhen"
-		if ruft: _stille = 11.0
+		if ruft:
+			_stille = 11.0
+			_rufer = global_position
+			_rufnr += 1
+			_gehoert = _rufnr
+	if _gehoert != _rufnr:                       # eine andere hat gemuht: hinschauen
+		_gehoert = _rufnr
+		var z := global_transform.affine_inverse() * _rufer
+		if z.length() < 9.0 and tut != "doesen":
+			tut = "gucken"
+			_t = _rng.randf_range(1.2, 2.2)
+			_seite = clampf(atan2(z.x, z.z), -1.0, 1.0)
+			_ohr = Vector2.ONE
 	var ziel := Vector3(0.04 * sin(_uhr * 0.9), 0.18 * sin(_uhr * 0.5), 0.05 * sin(_uhr * 0.7))
 	var kau := 0.0
 	var muh := 0.0
@@ -128,8 +146,13 @@ func lebe(dt: float, held: Vector3, kamera: Vector3) -> bool:
 		_blickziel = Vector2(clampf(dreh - _kopf.y, -0.5, 0.5), 0.05)
 		zu = 0.0
 		kau = 1.0 if fmod(_uhr, 5.0) > 1.6 else 0.0
-		if d < 2.6: wedel *= 2.2                 # sie mag dich
+		_kuschel = _kuschel + dt if d < 2.7 else 0.0
+		if d < 2.7: wedel *= 2.2                 # sie mag dich
+		if _kuschel > 2.2 and nr > 0:            # bleibst du stehen, schmiegt sie sich an
+			_froh = 2.2
+			_kuschel = -5.0
 	else:
+		_kuschel = 0.0
 		if d > 9.0: _gesehen = false
 		if _rng.randf() < dt * 0.6: _blickziel = Vector2(_rng.randf_range(-0.4, 0.4), _rng.randf_range(-0.2, 0.2))
 	if zug > 0.0:
@@ -141,6 +164,10 @@ func lebe(dt: float, held: Vector3, kamera: Vector3) -> bool:
 		ziel.x = -0.22
 		ziel.z = 0.16 * sin(_uhr * 3.0)
 		wedel = 0.75 * sin(_uhr * 6.5)
+		_herzt -= dt
+		if _herzt <= 0.0:
+			_herzt = 0.75
+			herz = true
 	# Federn statt Überblenden: Kopf schwingt nach
 	_tempo += ((ziel - _kopf) * 46.0 - _tempo * 8.5) * dt
 	_kopf += _tempo * dt
