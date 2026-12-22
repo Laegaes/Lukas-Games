@@ -27,7 +27,7 @@ const BLUMEN := [          # [Modell, Blütenfarbe], Alpha < 0.9 leuchtet
 signal zoned(c: Cheese, o: Obj)       # ein Laib berührt gerade neu eine Zone
 
 const CLEAR := [Vector2(395, 22), Vector2(385, 26), Vector2(212, -22), Vector2(20, 21), Vector2(-3, -21), Vector2(10, 17), Vector2(-23, 2)]
-const HOF := [Vector3(3, -15.5, 6.8), Vector3(1, -7, 3.0), Vector3(0.5, 5, 1.5), Vector3(-9, -3, 3.6), Vector3(0, 0, 2.6), Vector3(4, 4.5, 2.6), Vector3(7, -7.5, 1.5), Vector3(8.5, 6, 1.6), Vector3(-14, 0, 5.0), Vector3(2.5, 16, 2.0), Vector3(10, 16.5, 2.0)]     # hier wächst kein Gras durch die Sachen (s, quer, Radius)
+const HOF := [Vector3(3.6, -2.4, 2.0), Vector3(-4, 3.9, 1.2), Vector3(3, -15.5, 6.8), Vector3(1, -7, 3.0), Vector3(0.5, 5, 1.5), Vector3(-9, -3, 3.6), Vector3(0, 0, 2.6), Vector3(4, 4.5, 2.6), Vector3(7, -7.5, 1.5), Vector3(8.5, 6, 1.6), Vector3(-14, 0, 5.0), Vector3(2.5, 16, 2.0), Vector3(10, 16.5, 2.0)]     # hier wächst kein Gras durch die Sachen (s, quer, Radius)
 const p_clear := 13.0
 const FREI := [Vector2(95, 20), Vector2(262, -20.5), Vector2(505, 21), Vector2(395, 22), Vector2(212, -22), Vector2(20, 21)]     # hier wohnen Geheimnisse: keine Häuser
 

@@ -216,8 +216,9 @@ def rampe():
     out = [brett((R.uniform(-.06, .06), 1.6 - i * .52, .0), (3.0 + R.uniform(-.2, .2), .49, .1), bunt(HELL, .13), (0, 0, R.uniform(-1.5, 1.5)), .03) for i in range(7)]
     for k in range(2): out += [brett((s * .42, .75 - k * 1.1, .055), (1.1, .26, .02), "fff8ea", (0, 0, -36 * s), 0) for s in (-1, 1)]        # Pfeile Richtung Tal (+Y)
     for s in (-1, 1):
-        out += [stamm((s * 1.62, -1.9, .1), (s * 1.62, 1.9, .1), .13, bunt(DUNKEL), seg=7, ende=ENDE), tube([(s * 1.95, 1.7, -.2), (s * 1.9, 1.75, 1.2), (s * 2.02, 1.7, 2.5)], [.11, .09, .08], HELL, 7, 2), ico((s * 2.02, 1.7, 2.56), .15, KAESE, 2)]
-        out += [platte([(0, .17), (0, -.17), (s * .62, 0)], .05, [ROT, CREME, KAESE][j], (s * 2.02, 1.7, 2.28 - j * .38), (0, 6 * s * j, 0), .015) for j in range(3)]
+        h = 2.5 if s > 0 else .85                         # links nur ein Stummel, dahinter steht das Bauschild
+        out += [stamm((s * 1.62, -1.9, .1), (s * 1.62, 1.9, .1), .13, bunt(DUNKEL), seg=7, ende=ENDE), tube([(s * 1.95, 1.7, -.2), (s * 1.9, 1.75, h * .5), (s * 2.02, 1.7, h)], [.11, .09, .08], HELL, 7, 2), ico((s * 2.02, 1.7, h + .06), .15, KAESE, 2)]
+        if s > 0: out += [platte([(0, .17), (0, -.17), (s * .62, 0)], .05, [ROT, CREME, KAESE][j], (s * 2.02, 1.7, 2.28 - j * .38), (0, 6 * s * j, 0), .015) for j in range(3)]
     fertig("rampe", out, dist=.4)
 
 def palette():
@@ -301,6 +302,27 @@ def schild():                                             # Tafel 2.7 x 1.4, Mit
     out += [ico((-.9, 0, 3.0), (.17, .12, .12), "f0604c", 1), ico((-.76, 0, 3.13), .09, "f0604c", 1), brett((-.66, 0, 3.13), (.08, .04, .04), KAESE, fase=0), brett((-1.09, 0, 3.02), (.16, .07, .03), "a83a34", (0, 25, 0), 0)]        # Spatz
     fertig("schild", out, shade=.3, dist=.4)
 
+def bauschild():
+    """Lockt mit der nächsten Maschine: Bauplan im Holzrahmen. Tafel 3.1 x 1.7, Mitte 1.85 m, Schrift und Balken kommen im Spiel davor"""
+    b = "3f74c4"; out = [brett((0, .02, 1.85), (3.0, .1, 1.62), b, fase=.03)]
+    out += [brett((-1.2 + i * .4, -.034, 1.85), (.018, .012, 1.5), "6c9ae0", fase=0) for i in range(7)] + [brett((0, -.034, 1.4 + i * .3), (2.8, .012, .018), "6c9ae0", fase=0) for i in range(5)]
+    for s in (-1, 1): out += [tube([(s * 1.2, .16, -.3), (s * 1.15, .14, .9), (s * 1.22, .14, 2.9)], [.15, .11, .1], DUNKEL, 7, 2), brett((s * 1.52, -.02, 1.85), (.17, .24, 1.9), bunt(HELL, .06), (0, s * 1.2, 0), .05), ico((s * 1.2, .1, 0), (.27, .26, .15), STEIN, 1, wild=.1), ico((s * 1.52, -.16, 2.68), (.05, .03, .05), "8a7468", 1), ico((s * 1.52, -.16, 1.03), (.05, .03, .05), "8a7468", 1)]
+    out += [brett((0, -.02, z), (3.3, .24, .17), bunt(HELL, .06), (0, w, 0), .05) for z, w in ((2.7, .8), (1.0, -.8))] + [brett((0, -.045, 1.32), (2.74, .02, .32), "22386a", fase=0)]
+    # Obendrauf: Bauhelm und gekreuzte Werkzeuge
+    out += [stamm((-.75, .02, 2.72), (.3, .02, 3.28), .045, HOLZ, seg=6), brett((.33, .02, 3.3), (.2, .16, .42), "9aa6b4", (0, 28, 0), .04), stamm((.75, .06, 2.72), (-.25, .06, 3.22), .045, HOLZ, seg=6), brett((-.36, .06, 3.28), (.3, .05, .26), "9aa6b4", (0, -28, 0), .02)]
+    out += [lathe([(0, .3), (.17, .27), (.27, .13), (.29, 0), (.4, -.01), (.4, -.05), (0, -.05)], KAESE, (1.05, 0, 2.86), (0, 5, 0), 12), brett((1.05, -.02, 3.1), (.07, .5, .1), "ffdc6a", (0, 5, 0), .03)]
+    # Absperrhütchen und Schaufel
+    out += [brett((-1.75, -.42, .03), (.44, .44, .07), "e86a2a", fase=.03), lathe([(.17, 0), (.05, .55), (0, .56)], "f0742e", (-1.75, -.42, .06), seg=10), lathe([(.135, .2), (.105, .33)], CREME, (-1.75, -.43, .06), seg=10)]
+    out += laterne((-1.68, -.16, 2.5), .85)
+    fertig("bauschild", out, dist=.4, shade=.35)
+
+def paket():                                              # Postpaket, Ursprung = Boden des Pakets. 0.7 x 0.45 x 0.5
+    out = [brett((0, 0, .225), (.7, .5, .45), "dcab70", fase=.05), brett((0, 0, .228), (.13, .52, .47), ROT, fase=.02), brett((0, 0, .228), (.72, .12, .47), ROT, fase=.02)]
+    for s in (-1, 1): out += [ring((s * .1, 0, .52), .085, .032, ROT, (90, 0, 0), 9), brett((s * .13, -.04, .47), (.16, .07, .025), ROT, (0, s * 12, s * 25), .01)]
+    out += [ico((0, 0, .49), .05, "e8606a", 1), brett((.2, -.26, .32), (.14, .02, .12), CREME, fase=0), platte(herz(.08), .02, ROT, (.2, -.275, .325), fase=0), brett((-.2, -.26, .14), (.18, .02, .1), CREME, (0, 6, 0), 0)]
+    out += [platte(kreis(.05, 8), .02, "6a4a3a", (x, -.262, z), fase=0) for x, z in ((-.25, .36), (.29, .1))]     # Luftlöcher. Warum Luftlöcher?
+    fertig("paket", out, floor=False, shade=.25)
+
 def stumpf():                                             # Konferenztisch der Mäuse-Mafia, mit Blatt und Käsewürfeln
     out = [lathe([(.95, -.05), (.74, .12), (.68, .55)], DUNKEL, seg=12), lathe([(.68, .55), (.66, .6), (.5, .61), (.3, .6), (0, .6)], "eac48c", seg=12), ring((0, 0, .6), .45, .02, "c89562", seg=14), ring((0, 0, .6), .24, .02, "c89562", seg=12)]
     out += [brett((x, y, .63), (.2, .28, .02), "fffaf0", (0, 0, a), 0) for x, y, a in ((-.3, -.2, 20), (-.12, -.25, -8))] + [brett((.25, .1 + .17 * i, .68), (.15, .15, .15), KAESE, (0, 0, 20 * i), .02) for i in range(2)] + [platte([(-.1, 0), (.1, 0), (.1, .08)], .14, KAESE, (.1, -.35, .61), fase=.01)]
@@ -378,4 +400,4 @@ def marktstand():
     fertig("marktstand", out, dist=.5)
 
 if __name__ == "__main__":
-    alle({f.__name__: f for f in (huette, stall, kessel, flammen, loeffel, milch, presse, kaesetisch, pressplatte, hebel, eimer, schemel, strahl, guss, rampe, palette, trittstein, leine, garten, bienen, brunnen, ente, klo, klotuer, schild, stumpf, ufo, schrank, kaesomat, tafel, marktstand)})
+    alle({f.__name__: f for f in (huette, stall, kessel, flammen, loeffel, milch, presse, kaesetisch, pressplatte, hebel, eimer, schemel, strahl, guss, rampe, palette, trittstein, leine, garten, bienen, brunnen, ente, klo, klotuer, schild, bauschild, paket, stumpf, ufo, schrank, kaesomat, tafel, marktstand)})
