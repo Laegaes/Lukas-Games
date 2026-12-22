@@ -290,7 +290,7 @@ func setup(main: Node3D) -> void:
 	_jet = _model("strahl")
 	_held = _bucket(g.hero._j.foreR)
 	_held.position = Vector3(0, -0.72, 0)
-	for i in 5: _load.append(_wheel(g.hero._j.head, Vector3(0, 0.72 + i * 0.36, 0), 0.4))
+	for i in 5: _load.append(_wheel(g.hero._j.head, Vector3(0, 0.98 + i * 0.36, 0), 0.4))
 	_drops = CPUParticles3D.new()
 	var dm := SphereMesh.new()
 	dm.radius = 0.045
@@ -391,7 +391,7 @@ func _bucket(to: Node3D) -> Node3D:
 ## Haltung der Figur bei der Arbeit, "" = normale Bewegung
 func pose() -> String:
 	if not busy: return ""
-	return {"milk": "milk", "stir": "stir", "push": "lever", "pour": "pour"}.get(_step, "lift")
+	return {"milk": "milk", "stir": "stir", "push": "lever", "pour": "pour", "drop": "drop"}.get(_step, "lift")
 
 func _process(dt: float) -> void:
 	var on: bool = g.state == g.St.WALK or g.state == g.St.MENU
@@ -445,7 +445,9 @@ func _process(dt: float) -> void:
 	_stool.position = _stool.position.lerp((hero.position if milking and hero.speed < 0.6 else pos("cow") + Vector3(1.35, 0.03, 1.75)), minf(dt * 14.0, 1.0) if dt > 0.0 else 1.0)
 	# Laibe auf dem Kopf
 	_loaves(_load, Farm.hands if on else 0.0, false)
-	for i in _load.size(): _load[i].position.x = sin(_t * 5.0 + i * 0.6) * 0.025 * (i + 1) * minf(hero.speed * 0.4 + 0.3, 1.4)
+	for i in _load.size():
+		_load[i].position.y = hero.top + 0.2 + i * 0.36
+		_load[i].position.x = sin(_t * 5.0 + i * 0.6) * 0.025 * (i + 1) * minf(hero.speed * 0.4 + 0.3, 1.4)
 	# Kessel
 	var lvl := clampf(Farm.milk / (Farm.MILK * maxf(Farm.batch(), 2.0)), 0.0, 1.0)
 	_milk.visible = Farm.milk > 0.0
@@ -483,7 +485,7 @@ func _process(dt: float) -> void:
 		_met[i] = close
 	# Schweiss
 	_drops.emitting = on and _sweat > 0.55
-	_drops.position = hero.position + Vector3.UP * (1.9 if hero.pose != "milk" else 1.35)
+	_drops.position = hero.position + Vector3.UP * (1.9 if hero.pose != "milk" else 1.6)
 	# Anzeigen
 	var show: bool = g.state == g.St.WALK and at != "" and (busy or progress(at) > 0.0 and step(at) != "")
 	_ring.visible = show
