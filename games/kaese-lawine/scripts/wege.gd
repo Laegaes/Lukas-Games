@@ -46,7 +46,7 @@ func _init() -> void:
 	alle.append(_klotz(-5, Transform3D(Basis(Vector3.UP, deg_to_rad(s[2])), Vector3(s[0], 0, s[1])), Vector2.ZERO, s[3], 5.0))
 	var q := Bau.point("rampe", -0.6, 2.6)
 	_tabu.append([Vector2(q.y, -q.x), 2.0])
-	_tabu.append([Vector2(0.0, 4.5), 2.4])
+	_tabu.append([Vector2(0.0, 4.5), 3.6])
 
 static func _klotz(uid: int, lage: Transform3D, m: Vector2, sz: Vector2, h: float) -> Klotz:
 	var k := Klotz.new()
