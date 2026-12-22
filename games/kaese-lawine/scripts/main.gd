@@ -367,10 +367,10 @@ func interact() -> void:
 		if _near.has("rep"): hand.tap(_near.rep)
 		elif hand.rest <= 0.0: (_near.go as Callable).call()
 
-## Am Bauschild des Imperiums gedrückt
+## Vor einem Gebäude gedrückt: eine Stufe drauf
 func build(id: String) -> void:
 	if empire.scene_t > 1.6: return            # erst zu Ende hämmern
-	if Empire.buy(id):
+	if Bau.up(Bau.first(id).get("uid", -1)):
 		empire.built(id)
 		trauma = 0.5
 	else:
