@@ -24,6 +24,8 @@ var env := Environment.new()
 var sky := ShaderMaterial.new()
 var _luft: MultiMeshInstance3D
 var _voegel: MultiMeshInstance3D
+var _kuh: MeshInstance3D       # Auf dem Mond kreist eine Kuh in der Umlaufbahn
+var _t := 0.0
 
 func _init() -> void:
 	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
@@ -57,6 +59,13 @@ func _init() -> void:
 	add_child(we)
 	_luft_bauen()
 	_voegel_bauen()
+	if Maps.cur == 3:
+		_kuh = MeshInstance3D.new()
+		_kuh.mesh = Meshes.cow()
+		_kuh.scale = Vector3.ONE * 3.4
+		_kuh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_kuh.visibility_range_end = 900.0
+		add_child(_kuh)
 
 static func _lin(c: Color) -> Vector3:
 	c = c.srgb_to_linear()
@@ -129,6 +138,11 @@ func _viele(mesh: Mesh, n: int, m: Material, start: int) -> MultiMeshInstance3D:
 
 ## Vögel bleiben in der Ferne vor der Kamera
 func folge(cam: Vector3, dt: float) -> void:
+	_t += dt
+	if _kuh:
+		var a := fmod(_t / 80.0 + 0.40, 1.0) * TAU
+		_kuh.position = cam + Vector3(sin(a) * 120.0, 44.0 + sin(a * 2.0) * 9.0, cos(a) * 120.0)
+		_kuh.rotation = Vector3(_t * 0.5, _t * 0.23, _t * 0.31)
 	if _voegel == null: return
 	var w := cam + Vector3(24, 30, -115)
 	_voegel.position = w if _voegel.position.distance_to(w) > 200.0 else _voegel.position.lerp(w, minf(dt * 0.6, 1.0))
@@ -136,4 +150,4 @@ func folge(cam: Vector3, dt: float) -> void:
 func stufe(g: int) -> void:
 	var a: Array = LUFT[Maps.cur]
 	_luft.multimesh.visible_instance_count = int(a[4] * [0.3, 0.6, 1.0][g])
-	sun.directional_shadow_max_distance = [30.0, 46.0, 62.0][g]
+	sun.directional_shadow_max_distance = [28.0, 42.0, 54.0][g]

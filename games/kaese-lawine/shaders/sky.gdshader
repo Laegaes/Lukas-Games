@@ -118,13 +118,20 @@ void sky() {
 			if (art == 2) {                                  // Rauchfahne über dem Krater
 				float ra = (fract(u.x) - 0.334) * PI, rh = el * 1.5 - 0.215;
 				if (rh > -0.02 && rh < 0.55) {
+					float stoss = floor(TIME / 23.0), st = fract(TIME / 23.0) * 23.0;      // alle 23 s hustet er
+					float aus = smoothstep(12.0, 12.6, st) * smoothstep(18.0, 15.5, st);
 					float q = ra - 0.9 * rh * rh;
 					float b = 0.045 + rh * 0.36;
 					float k = textureLod(rausch, vec2(ra * 1.7 - rh * 0.5, -rh * 1.5 + TIME * 0.012), 0.0).g;
 					float f = smoothstep(b, b * 0.45, abs(q) + (k - 0.5) * b * 1.7) * smoothstep(-0.02, 0.01, rh) * smoothstep(0.52, 0.15, rh);
 					vec3 rc = mix(vec3(0.050, 0.022, 0.036), vec3(0.24, 0.085, 0.07), smoothstep(0.35, 0.7, k));
-					rc += vec3(1.0, 0.24, 0.03) * exp(-max(rh, 0.0) * 16.0) * (0.7 + 0.3 * sin(TIME * 2.3));
+					rc += vec3(1.0, 0.24, 0.03) * exp(-max(rh, 0.0) * 16.0) * (0.7 + 0.3 * sin(TIME * 2.3) + 2.0 * aus);
 					c = mix(c, rc, f * 0.94);
+					if (aus > 0.0) for (int i = 0; i < 12; i++) {      // Lavabrocken im Bogen
+						float z = h3(vec3(float(i), stoss, 1.0)), zeit = fract(TIME * 0.42 + z * 7.0);
+						vec2 b2 = vec2((z - 0.42) * 0.34 * zeit, (0.30 + 0.16 * h3(vec3(float(i), 2.0, 5.0))) * zeit - 0.36 * zeit * zeit);
+						c = mix(c, mix(vec3(1.0, 0.80, 0.25), vec3(0.9, 0.16, 0.02), zeit), smoothstep(0.0075, 0.004, length(vec2(ra, rh) - b2)) * aus);
+					}
 				}
 			}
 			vec4 t = textureLod(ferne, u, 0.0);

@@ -248,6 +248,16 @@ static func stall(c: Color) -> ArrayMesh:
 	])
 
 ## Käselaib mit Radius 1, Achse = X. Löcher und Wachs zeigen das Rollen.
+## Viele gleiche Dinge, die in einem Zug gezeichnet werden. Zuerst sind alle unsichtbar (visible_instance_count)
+static func many(mesh: Mesh, n: int) -> MultiMeshInstance3D:
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = MultiMesh.new()
+	mi.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	mi.multimesh.mesh = mesh
+	mi.multimesh.instance_count = n
+	mi.multimesh.visible_instance_count = 0
+	return mi
+
 static func cheese(sort: Dictionary) -> ArrayMesh:
 	var b := Basis(Vector3.BACK, PI / 2)
 	var c: Color = sort.col

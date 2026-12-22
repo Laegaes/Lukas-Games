@@ -28,7 +28,7 @@ var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
 var _bot_t := 0.0
 var _cows: Array[MeshInstance3D] = []
-var _pile_up: Array[MeshInstance3D] = []
+var _pile_up: MultiMeshInstance3D       # Käselager auf dem Hof, 21 Laibe in einem Zug gezeichnet
 var lead: Cheese
 var cheeses: Array[Cheese] = []
 var mesh: ArrayMesh
@@ -53,6 +53,7 @@ var pitch := -0.28
 var zoom := 5.6
 var _t := 0.0
 var _pile := 0
+var _berge := {}               # Käseberg im Tal: je Laib und Rinde ein MultiMesh
 var _parts: Array[CPUParticles3D] = []
 var _pi := 0
 var _stop_id := 0
@@ -76,6 +77,7 @@ var _trail: CPUParticles3D
 var shiny := false            # dieser Laib glitzert
 var sale := 0.0               # Wert des gerade verkauften Laibs, setzbar beim Roulette
 var _fire: Gradient
+var spatzen := Spatzen.new()
 var stimmung := Stimmung.new()   # Licht, Himmel, Luft
 var _infected_cd := 0.0
 var ride := ""                # Besonderheit dieser Fahrt, siehe Rides
@@ -174,6 +176,8 @@ func _ready() -> void:
 	riders.setup(self)
 	add_child(riders)
 	_farm_props()
+	add_child(spatzen)
+	spatzen.setup(track)
 	Settings.grafik(self)
 	hand.setup(self)
 	add_child(hand)
@@ -697,15 +701,20 @@ func bail() -> void:
 func _stack() -> void:            # der Käseberg im Tal wächst mit
 	if _pile >= 160:
 		return
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = Skins.material(Profile.skin)
+	var mat := Skins.material(Profile.skin)
+	var mi: MultiMeshInstance3D = _berge.get([mesh, mat])
+	if mi == null:
+		mi = Meshes.many(mesh, 160)
+		mi.material_override = mat
+		add_child(mi)
+		_berge[[mesh, mat]] = mi
 	var n := _pile % 44
 	var layer := _pile / 44
 	var ring := 1 if n < 8 else (2 if n < 22 else 3)
 	var a: float = n * TAU / [8, 14, 22][ring - 1]
-	mi.transform = Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 1.1), track.world(654.0, 0, 0.5 + layer * 1.05) + Vector3(cos(a), 0, sin(a)) * ring * 2.3)
-	add_child(mi)
+	var at := Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 1.1), track.world(654.0, 0, 0.5 + layer * 1.05) + Vector3(cos(a), 0, sin(a)) * ring * 2.3)
+	mi.multimesh.set_instance_transform(mi.multimesh.visible_instance_count, at)
+	mi.multimesh.visible_instance_count += 1
 	_pile += 1
 
 func _win() -> void:
@@ -1193,7 +1202,7 @@ func _wire_extras() -> void:
 		get_tree().reload_current_scene())
 	panels.building_bought.connect(func(id: String) -> void: _new_building = id)   # gebaut wird, sobald der Shop zu ist
 	panels.skin_changed.connect(func() -> void:
-		for m in _pile_up: m.material_override = Skins.material(Profile.skin)
+		_pile_up.material_override = Skins.material(Profile.skin)
 		if is_instance_valid(lead): lead.visual.material_override = Skins.material(Profile.skin, shiny)
 		party.hello())
 	panels.map_chosen.connect(func(i: int) -> void:
@@ -1451,9 +1460,9 @@ func _ride_tick(dt: float) -> void:
 
 ## Kühe, Lager und Betrieb auf der Alm, passend zum Fortschritt
 func _farm_props() -> void:
-	for m in _cows + _pile_up: m.queue_free()
+	for m in _cows: m.queue_free()
 	_cows.clear()
-	_pile_up.clear()
+	if _pile_up: _pile_up.queue_free()
 	var cow := Meshes.cow()
 	var mat: ShaderMaterial = Meshes.mat().duplicate()
 	mat.set_shader_parameter("tint", [Color.WHITE, Color("f0c8a0"), Color("ff9a8a"), Color("c8b8ff"), Color("ff9ae8"), Color("ffc83a"), Color("8ad8ff"), Color("b8ffb0")][Farm.level("rasse") % 8])
@@ -1467,14 +1476,12 @@ func _farm_props() -> void:
 		m.rotation.y = 1.9 if i == 0 else i * 2.4
 		add_child(m)
 		_cows.append(m)
+	_pile_up = Meshes.many(Meshes.cheese(eco.sort_def()), 21)
+	_pile_up.material_override = Skins.material(Profile.skin)
+	_pile_up.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	for i in 21:
-		var m := MeshInstance3D.new()
-		m.mesh = Meshes.cheese(eco.sort_def()) if i == 0 else _pile_up[0].mesh
-		m.material_override = Skins.material(Profile.skin)
-		m.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
-		m.transform = Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 0.5), track.world(3.4 + (i % 7) / 4 * 1.05, 3.0 + ((i % 7) % 4) * 1.05, 0.25 + (i / 7) * 0.5))
-		add_child(m)
-		_pile_up.append(m)
+		_pile_up.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * 0.5), track.world(3.4 + (i % 7) / 4 * 1.05, 3.0 + ((i % 7) % 4) * 1.05, 0.25 + (i / 7) * 0.5)))
+	add_child(_pile_up)
 
 func milk_cow() -> void: hand.act("cow")
 func cook() -> void: hand.act("kettle")
@@ -1483,8 +1490,10 @@ func _farm_life(dt: float) -> void:
 	Farm.tick(dt)
 	var walk := not in_round()
 	var full := Farm.stock / Farm.load_max()
-	for i in _pile_up.size(): _pile_up[i].visible = walk and full * 21.0 > i and Farm.stock >= 1.0
+	_pile_up.visible = walk and Farm.stock >= 1.0
+	_pile_up.multimesh.visible_instance_count = clampi(ceili(full * 21.0), 0, 21)
 	for i in _cows.size(): _cows[i].visible = walk
+	spatzen.tick(dt, hero.global_position, walk)
 	sfx.size = empire_size()
 	if walk: sfx.life(dt, Farm.cows(), Farm.level("robo"))
 	while _step < Farm.STEPS.size() and Farm.sold >= Farm.STEPS[_step][1]:
