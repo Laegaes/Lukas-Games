@@ -7,6 +7,16 @@ uniform float alarm[8];
 uniform float gold = 0.0;
 varying flat vec2 vm;            // Fläche, Gruppe
 varying float vc;
+varying float wy;                // Höhe über dem Boden
+
+// Schlag mit Vorholen, Aufprall und Nachfedern: 0 = oben, 1 = ganz unten. u = Takt 0..1, Aufprall bei u = 0
+float hit(float u) {
+	float back = smoothstep(0.55, 0.82, u) * (1.0 - smoothstep(0.86, 0.97, u)) * -0.22;     // erst ausholen
+	float down = smoothstep(0.88, 0.985, u);                                                // dann runter
+	float up = 1.0 - smoothstep(0.1, 0.42, u);
+	float wob = sin(u * 60.0) * exp(-u * 14.0) * 0.1;                                      // und nachfedern
+	return u < 0.5 ? up - wob * step(0.02, u) - sin(max(u - 0.36, 0.0) * 40.0) * exp(-max(u - 0.36, 0.0) * 22.0) * 0.12 : back + down;
+}
 
 mat3 rot(int ax, float a) {
 	float s = sin(a), c = cos(a);
@@ -22,13 +32,15 @@ void vertex() {
 	vec3 pv = CUSTOM0.xyz;
 	vm = vec2(UV.x, float(g));
 	vc = UV.y;
-	if (kind == 1) VERTEX.y -= a * pow(max(cos(6.2832 * p), 0.0), 10.0);                       // stampfen
+	if (kind == 1) VERTEX.y -= a * hit(fract(p));                                              // stampfen
 	else if (kind >= 2 && kind <= 4) {                                                         // drehen um x, y, z
 		mat3 r = rot(kind - 2, 6.2832 * fract(p * a));
 		VERTEX = pv + r * (VERTEX - pv);
 		NORMAL = r * NORMAL;
 	} else if (kind == 5) {                                                                    // schwenken
-		mat3 r = rot(1, a * clamp(sin(1.5708 * p) * 1.6, -1.0, 1.0));
+		float w = sin(1.5708 * p);                                                             // holt kurz aus, schwingt über und pendelt ein
+		float e = smoothstep(-0.62, 0.62, w);
+		mat3 r = rot(1, a * (e * 2.0 - 1.0 + sin(e * 6.2832) * -0.16));
 		VERTEX = pv + r * (VERTEX - pv);
 		NORMAL = r * NORMAL;
 	} else if (kind == 6) VERTEX.y += mod(pv.z + p * a, pv.x);                                 // Aufzug: pv = (Höhe, -, Versatz)
@@ -36,7 +48,24 @@ void vertex() {
 	else if (kind == 8) {                                                                      // Dampfwolke
 		float f = fract(p * 0.5 + a);
 		VERTEX = pv + (VERTEX - pv) * sin(3.1416 * f) + vec3(f * 0.8, f * 2.6, 0.0);
+	} else if (kind == 10) {                                                                   // Pressenkopf: holt Luft, staucht beim Schlag
+		float h = hit(fract(p)) * a;
+		VERTEX = pv + (VERTEX - pv) * vec3(1.0 + h * 0.7, 1.0 - h, 1.0 + h * 0.7);
+		VERTEX.y -= max(h, 0.0) * 0.4;
+	} else if (kind == 11) {                                                                   // Dampfstoss im Takt aus dem Schlot
+		float f = clamp(fract(p) * 1.5 - a, 0.0, 1.0);
+		VERTEX = pv + (VERTEX - pv) * sin(3.1416 * sqrt(f)) + vec3(f * f * 1.2, f * 3.2 - f * f, a);
+	} else if (kind == 13) {                                                                   // Dampf zischt seitlich beim Schlag, a = Seite
+		float f = clamp(fract(p) * 2.6, 0.0, 1.0);
+		VERTEX = pv + (VERTEX - pv) * sin(3.1416 * sqrt(f)) * 1.2 + vec3(a * f * 1.5, f * 0.5, 0.0);
+	} else if (kind == 14) {
+		float f = clamp(fract(p) * 3.0, 0.0, 1.0);
+		VERTEX = pv + (VERTEX - pv) * sin(3.1416 * sqrt(f)) + vec3(0.0, f * 0.5, a * f * 1.1);
+	} else if (kind == 12) {                                                                   // schnaufen
+		float h = sin(6.2832 * p) * a;
+		VERTEX = pv + (VERTEX - pv) * vec3(1.0 - h * 0.5, 1.0 + h, 1.0 - h * 0.5);
 	} else if (kind == 9) VERTEX.y += a * sin(6.2832 * p + pv.x);                              // pumpen
+	wy = VERTEX.y;
 }
 void fragment() {
 	vec3 c = pow(COLOR.rgb, vec3(1.75));
@@ -63,6 +92,12 @@ void fragment() {
 		lit = 0.3 + 2.2 * on;
 	} else if (m == 6) c = mix(c, vec3(1.0, 0.6, 0.06), gold);
 	if (m == 6 && gold > 0.5) lit = 0.35;
+	if (m == 0 || m == 6) {                                // Schatten zum Boden hin und unter Vorsprüngen
+		vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+		float foot = 1.0 - smoothstep(-0.2, 1.5, wy);
+		c *= mix(vec3(1.0), vec3(0.62, 0.5, 0.52), foot * foot * (1.0 - max(n.y, 0.0)) * 0.6);
+		c *= mix(vec3(1.0), vec3(0.72, 0.66, 0.78), smoothstep(0.1, 0.9, -n.y));
+	}
 	ALBEDO = c;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;

@@ -82,7 +82,7 @@ class K:
 	extends Buildings.Kit
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
-	var cu := PackedFloat32Array()
+	var cu := PackedColorArray()
 	var loafs: Array = []          # [Lage, Platz, Lücke, Gruppe, Aussehen]
 	var boxes: Array = []          # [x, y, z, w, h, d, (Richtung, Gruppe)]
 	var signs: Array = []
@@ -95,10 +95,26 @@ class K:
 		z.fill(Vector2.ZERO)
 		uv.append_array(z)
 		uv2.append_array(z)
-		var f := PackedFloat32Array()
-		f.resize(d * 4)
-		f.fill(0.0)
+		var f := PackedColorArray()
+		f.resize(d)
+		f.fill(Color(0, 0, 0, 0))
 		cu.append_array(f)
+
+	## Alles ab from bekommt denselben Wert (viel schneller als Ecke für Ecke)
+	func _same2(a: PackedVector2Array, from: int, x: Vector2) -> void:
+		var n_ := a.size() - from
+		a.resize(from)
+		var z := PackedVector2Array()
+		z.resize(n_)
+		z.fill(x)
+		a.append_array(z)
+
+	func _same4(from: int, x: Color) -> void:
+		var z := PackedColorArray()
+		z.resize(cu.size() - from)
+		z.fill(x)
+		cu.resize(from)
+		cu.append_array(z)
 
 	func now() -> int:
 		_pad()
@@ -107,19 +123,14 @@ class K:
 	## Alles seit from bewegt sich: 1 stampfen, 2-4 drehen x/y/z, 5 schwenken, 6 Aufzug, 7 hüpfen, 8 Dampf, 9 pumpen
 	func move(from: int, kind: int, a: float, pv: Vector3, g: int) -> void:
 		_pad()
-		for k in range(from, v.size()):
-			uv2[k] = Vector2(kind, a)
-			cu[k * 4] = pv.x
-			cu[k * 4 + 1] = pv.y
-			cu[k * 4 + 2] = pv.z
-			cu[k * 4 + 3] = g
+		_same2(uv2, from, Vector2(kind, a))
+		_same4(from, Color(pv.x, pv.y, pv.z, g))
 
-	## Fläche seit from: 3 Ampel, 4 Schauglas (co = Unterkante, Höhe), 5 Lauflicht, 6 wird auf Stufe 20 golden
-	func skin(from: int, m: int, g := 0, y0 := 0.0, h := 0.0, x := 0.0) -> void:
+	## Fläche seit from: 3 Ampel, 5 Lauflicht (x = Versatz), 6 wird auf Stufe 20 golden
+	func skin(from: int, m: int, g := 0, x := 0.0) -> void:
 		_pad()
-		for k in range(from, v.size()):
-			uv[k] = Vector2(m, (v[k].y - y0) / h if h > 0.0 else x)
-			cu[k * 4 + 3] = g
+		_same2(uv, from, Vector2(m, x))
+		_same4(from, Color(0, 0, 0, g))
 
 	func quad(a: Vector3, b_: Vector3, c_: Vector3, d: Vector3, nrm: Vector3, m: int, y0: float, y1: float, g: int) -> void:
 		_pad()
@@ -130,11 +141,11 @@ class K:
 			c.append(Color.WHITE)
 			uv.append(Vector2(m, y0 if j < 2 else y1))
 			uv2.append(Vector2.ZERO)
-			cu.append_array([0.0, 0.0, 0.0, float(g)])
+			cu.append(Color(0, 0, 0, g))
 		i.append_array([k, k + 1, k + 2, k + 2, k + 1, k + 3])
 
 	func lamp(x: float, y: float, z: float, g: int, r := 0.22) -> void:
-		cy(x, y - r * 1.4, z, r * 1.2, r * 1.2, r, Buildings.DARK, Vector3.ZERO, 8)
+		at("ampel", x, y, z, Vector3.ONE * r * 4.2)
 		var f := now()
 		s(x, y, z, r, Color.WHITE, Vector3.ONE, 8)
 		skin(f, 3, g)
@@ -162,10 +173,10 @@ class K:
 		a[Mesh.ARRAY_VERTEX] = v
 		a[Mesh.ARRAY_NORMAL] = n
 		a[Mesh.ARRAY_COLOR] = c
-		a[Mesh.ARRAY_INDEX] = i
+		a[Mesh.ARRAY_INDEX] = index()
 		a[Mesh.ARRAY_TEX_UV] = uv
 		a[Mesh.ARRAY_TEX_UV2] = uv2
-		a[Mesh.ARRAY_CUSTOM0] = cu
+		a[Mesh.ARRAY_CUSTOM0] = cu.to_byte_array().to_float32_array()
 		var out := ArrayMesh.new()
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		out.surface_set_material(0, m)
@@ -183,10 +194,10 @@ func setup(t: Track) -> void:
 	_loaf_mat = ShaderMaterial.new()
 	_loaf_mat.shader = load("res://shaders/laib.gdshader")
 	var l := Buildings.Kit.new()
-	l.cy(0, -0.21, 0, 0.58, 0.58, 0.42, Color.WHITE, Vector3.ZERO, 12)
+	l.at("bandlaib", 0, 0, 0)
 	_loaves = _multi(l)
 	var c := Buildings.Kit.new()
-	c.b(0, -0.21, 0, 1.0, 0.72, 1.0, Color.WHITE)
+	c.at("bandkiste", 0, 0, 0)
 	_crates = _multi(c)
 	_dust = CPUParticles3D.new()
 	_dust.mesh = Buildings.puff()
@@ -527,7 +538,9 @@ func _belt(k: K, pts: Array, g: int, o := {}) -> int:
 		var t := Transform3D(bs, (a + e) * 0.5)
 		k.add(Buildings.prim("box"), t * Transform3D(Basis.from_scale(Vector3(w, 0.2, len_)), Vector3(0, -0.12, 0)), FRAME)
 		var f := k.now()
-		for sx: float in [-1.0, 1.0]: k.add(Buildings.prim("box"), t * Transform3D(Basis.from_scale(Vector3(0.14, 0.34, len_)), Vector3(sx * (w * 0.5 + 0.05), -0.05, 0)), col)
+		for sx: float in [-1.0, 1.0]: k.bt(t * Transform3D(Basis.IDENTITY, Vector3(sx * (w * 0.5 + 0.06), -0.05, 0)), Vector3(0.18, 0.36, len_), col)
+		if j == 0 and not o.has("round"): k.part("bandkopf", Transform3D(bs * Basis.from_scale(Vector3(w * 1.02, 1.0, 1.0)), a), col)
+		if j == pts.size() - 2 and not o.has("round"): k.part("bandkopf", Transform3D(bs * Basis.from_scale(Vector3(w * 1.02, 1.0, 1.0)), e), col)
 		k.skin(f, 6)
 		var r := bs.x * w * 0.5
 		var up := bs.y * 0.01
@@ -559,31 +572,36 @@ func _legs(k: K, a: Vector3, e: Vector3, w: float, col: Color) -> void:
 			var h := p.y - 0.2
 			var th := 0.14 if h < 2.0 else 0.28
 			for sg: float in [-1.0, 1.0]: k.b(p.x + side.x * sg, 0, p.z + side.z * sg, th, h, th, STEEL.darkened(0.25) if h < 2.0 else CREAM)
+
 			if h > 2.0:
 				var tr := Transform3D(Basis.looking_at(side), Vector3(p.x, 0, p.z))
 				for q in int(h / 2.4): k.add(Buildings.prim("box"), tr * Transform3D(Basis.from_scale(Vector3(0.16, 0.24, w * 0.84)), Vector3(0, 1.9 + q * 2.4, 0)), col)
-				k.b(p.x, 0, p.z, w + 0.5, 0.25, w + 0.5, Color("a39a8e"))
+				k.at("stuetze", p.x, 0, p.z, Vector3(w + 0.5, 1.0, w + 0.5))
 				if h > 5.0: k.boxes.append([p.x, 0.0, p.z, w + 0.1, 3.0, w + 0.1])
 			break
 
 ## Aufzug: offene Säule, Körbe mit Laiben fahren hoch
 func _lift(k: K, x: float, z: float, y1: float, g: int, col := BLUE, raw := false) -> void:
 	for sx: float in [-0.75, 0.75]:
-		for sz: float in [-0.75, 0.75]: k.b(x + sx, 0, z + sz, 0.16, y1 + 1.7, 0.16, col)
+		for sz: float in [-0.75, 0.75]: k.b(x + sx, 0, z + sz, 0.2, y1 + 1.7, 0.2, col)
 	for i in int((y1 + 1.0) / 2.4) + 1:
 		for sg: float in [-0.75, 0.75]:
-			k.b(x, 0.3 + i * 2.4, z + sg, 1.5, 0.12, 0.1, col)
-			k.b(x + sg, 0.3 + i * 2.4, z, 0.1, 0.12, 1.5, col)
-	k.b(x, y1 + 1.6, z, 2.0, 0.22, 2.0, col.darkened(0.2))
-	if not raw: k.add(Buildings.prim("cyl", 1, 0, 4), Meshes.xf(Vector3(x, y1 + 2.4, z), Vector3(0, 45, 0), Vector3(1.5, 1.2, 1.5)), RED)
-	k.b(x, 0, z, 1.9, 0.3, 1.9, Color("a39a8e"))
+			k.b(x, 0.3 + i * 2.4, z + sg, 1.5, 0.12, 0.1, col.lightened(0.15))
+			k.b(x + sg, 0.3 + i * 2.4, z, 0.1, 0.12, 1.5, col.lightened(0.15))
+	k.at("aufzugdach", x, y1 + 1.6, z, Vector3.ONE, 0.0, col)
+	if not raw: k.at("spitzdach", x, y1 + 2.4, z, Vector3(1.25, 1.2, 1.25), 0.0, RED)
+	k.at("stuetze", x, 0, z, Vector3(1.95, 1.1, 1.95))
+	var f := k.now()
+	for sz: float in [-0.87, 0.87]:                          # Umlenkräder oben, drehen sich mit den Körben
+		k.at("zahnrad_klein", x, y1 + 1.2, z + sz, Vector3(0.42, 0.42, 0.45), 0.0, RAIL)
+	k.move(f, 4, 0.5, Vector3(x, y1 + 1.2, z), g)
 	k.lamp(x + 0.8, y1 + 2.1, z - 0.8, g)
 	var n := maxi(int(y1 / 1.5), 1)
 	for i in n:
-		var f := k.now()
-		k.b(x, 0.35, z, 1.25, 0.1, 1.25, STEEL)
-		k.cy(x, 0.45, z, 0.5, 0.5, 0.4, Buildings.WHITE if raw else Buildings.RIND, Vector3.ZERO, 10)
-		k.cy(x, 0.84, z, 0.44, 0.44, 0.04, CREAM if raw else Buildings.CHEESE, Vector3.ZERO, 10)
+		f = k.now()
+		k.at("korb", x, 0.35, z)
+		k.cy(x, 0.47, z, 0.5, 0.5, 0.4, Buildings.WHITE if raw else Buildings.RIND, Vector3.ZERO, 10)
+		k.cy(x, 0.86, z, 0.43, 0.43, 0.04, CREAM if raw else Buildings.CHEESE, Vector3.ZERO, 10)
 		k.move(f, 6, GAP * 0.8, Vector3(y1, 0, i * y1 / n), g)
 	k.boxes.append([x, 0.0, z, 1.8, y1, 1.8])
 
@@ -607,7 +625,7 @@ func _sign(k: K, text: String, x: float, y: float, z: float, h: float, back := C
 		for i in c:
 			var f := k.now()
 			k.s(x - w * 0.5 + (i + 0.5) * w / c, y + (h * 0.78 if j else -h * 0.78), z, 0.13, Color(1.0, 0.75, 0.25, 0.5), Vector3.ONE, 6)
-			k.skin(f, 5, 0, 0, 0, i * 0.25)
+			k.skin(f, 5, 0, i * 0.25)
 	k.signs.append({"text": text, "pos": Vector3(x, y, z - 0.14), "h": h, "col": Color("fff0a0")})
 	if both: k.signs.append({"text": text, "pos": Vector3(x, y, z + 0.14), "h": h, "col": Color("fff0a0"), "yaw": 0.0})
 
@@ -673,9 +691,11 @@ func _tube(k: K, pts: Array, r: float) -> void:
 			k.quad(a + n0 * r, a + n1 * r, e + n0 * r, e + n1 * r, (n0 + n1).normalized(), 2, d, d + len_ / 1.2, MILK)
 		d += len_ / 1.2
 		k.s(e.x, e.y, e.z, r * 1.35, RAIL, Vector3.ONE, 8)
+		for u: float in [0.33, 0.66]:
+			if len_ > 1.6: k.add(Buildings.prim("ring", 0.2), Transform3D(Basis(Quaternion(Vector3.UP, dir)) * Basis.from_scale(Vector3.ONE * r * 1.05), a.lerp(e, u)), RAIL)
 
 func _tank(k: K) -> void:                      # Schauglas am Stall
-	k.cy(-4.7, 0, 1.9, 0.8, 0.8, 0.3, DARK, Vector3.ZERO, 14)
+	k.at("glasfuss", -4.7, 0, 1.9)
 	var f := k.now()
 	for q in 14:                               # viele Ringe, damit der Pegel glatt steigt
 		var a := q * TAU / 14
@@ -683,8 +703,11 @@ func _tank(k: K) -> void:                      # Schauglas am Stall
 		var p := Vector3(cos(a) * 0.62 - 4.7, 0.3, sin(a) * 0.62 + 1.9)
 		var u := Vector3(cos(e) * 0.62 - 4.7, 0.3, sin(e) * 0.62 + 1.9)
 		k.quad(p, u, p + Vector3(0, 2, 0), u + Vector3(0, 2, 0), Vector3(cos((a + e) * 0.5), 0, sin((a + e) * 0.5)), 4, 0.0, 1.0, TANK)
-	k.cy(-4.7, 2.3, 1.9, 0.75, 0.3, 0.5, STEEL, Vector3.ZERO, 14)
-	k.ring(-4.7, 1.3, 1.9, 0.63, 0.05, STEEL)
+	k.at("glashaube", -4.7, 0, 1.9, Vector3.ONE, 180.0)
+	for i in 3:                                # Blasen steigen im Glas
+		f = k.now()
+		k.s(-4.7 + sin(i * 2.4) * 0.5, 0.45, 1.9 - cos(i * 2.4) * 0.5, 0.13, Color("ffffff"), Vector3.ONE, 6)
+		k.move(f, 6, 0.35, Vector3(1.6, 0, i * 0.55), MILK)
 	f = k.now()
 	k.s(-4.7, 3.05, 1.9, 0.16, Color.WHITE, Vector3.ONE, 8)
 	k.skin(f, 3, STIR)
@@ -694,25 +717,19 @@ func _leitung(k: K) -> void:                   # im Bogen über die Rampe in den
 	_tube(k, [Vector3(-4.7, 2.6, 1.9), Vector3(-4.7, 4.9, 1.9), Vector3(-3.9, 5.7, 1.7), Vector3(0.4, 5.9, 0.4), Vector3(4.6, 5.7, -1.0), Vector3(5.45, 4.9, -1.1), Vector3(5.45, 2.0, -1.0)], 0.24)
 	for x: float in [-3.9, 4.4]:
 		k.pipe([Vector3(x, 5.5, 1.7 if x < 0 else -1.0), Vector3(x + (0.0 if x < 0 else -1.4), 0, 1.3 if x < 0 else -2.6)], 0.09, [RED], 6)
-	k.s(0.4, 5.9, 0.4, 0.42, STEEL, Vector3.ONE, 10)
 	var f := k.now()
-	k.ring(0.4, 6.5, 0.4, 0.42, 0.08, RED)    # Handrad, dreht sich wichtig
-	for i in 3: k.b(0.4, 6.5, 0.4, 0.8, 0.07, 0.07, RED, Vector3(0, i * 60, 0.01))
+	k.at("pumpe", 0.4, 5.9, 0.4)                # schnauft im Takt der Milch
+	k.move(f, 12, 0.13, Vector3(0.4, 5.9, 0.4), MILK)
+	f = k.now()
+	k.at("handrad", 0.4, 6.62, 0.4)             # dreht sich wichtig
 	k.move(f, 3, 0.25, Vector3(0.4, 6.5, 0.4), MILK)
-	k.cy(0.4, 6.0, 0.4, 0.06, 0.06, 0.5, STEEL, Vector3.ZERO, 6)
 
 func _senn(k: K, n: int) -> void:              # Mäuse schieben ein Drehkreuz rund um den Kessel
 	var c := Vector3(5.0, 0, -0.5)
-	for i in 10:
-		var a := i * TAU / 10
-		k.b(c.x + cos(a) * 1.68, 0.74, c.z + sin(a) * 1.68, 0.74, 0.12, 1.12, W.lightened(0.12 * (i % 2)), Vector3(0, -rad_to_deg(a), 0.01))
-		if i % 2: k.b(c.x + cos(a) * 1.9, 0, c.z + sin(a) * 1.9, 0.14, 0.7, 0.14, W.darkened(0.2))
-	for sx: float in [-1.0, 1.0]: k.b(c.x + sx * 2.1, 0, c.z, 0.2, 3.5, 0.2, CREAM)
-	k.b(c.x, 3.4, c.z, 4.5, 0.22, 0.26, CREAM)
-	k.lamp(c.x - 2.1, 3.85, c.z, STIR, 0.2)
+	k.at("senn_steg", c.x, 0, c.z)
+	k.lamp(c.x - 1.6, 3.95, c.z, STIR, 0.2)
 	var f := k.now()
-	k.cy(c.x, 0.9, c.z, 0.09, 0.09, 2.6, STEEL, Vector3.ZERO, 8)
-	k.b(c.x, 1.3, c.z, 1.5, 0.45, 0.1, W)
+	k.at("senn_kreuz", c.x, 0, c.z)
 	k.join(Buildings._gear(0.55, 9, RAIL), Meshes.xf(Vector3(c.x, 3.1, c.z), Vector3(90, 0, 0), Vector3(1, 1, 0.5)))
 	for i in n:
 		var a := i * TAU / n
@@ -726,31 +743,25 @@ func _presse(k: K) -> void:
 	var p := Vector3(-3.0, 0, 9.1)
 	_lift(k, 5.0, 2.7, 4.7, RAW, Color("d8803a"), true)                    # Quark fährt hoch und quer zur Presse
 	_belt(k, [Vector3(5, 4.8, 2.7), Vector3(5, 4.8, 9.1), Vector3(-2.6, 4.8, 9.1)], RAW, {"look": 0, "col": CREAM, "w": 1.15})
-	k.b(p.x, 0, p.z, 2.5, 0.5, 2.0, Color("a39a8e"))
-	for sx: float in [-0.95, 0.95]:
-		for sz: float in [-0.75, 0.75]: k.cy(p.x + sx, 0.4, p.z + sz, 0.14, 0.14, 3.1, STEEL, Vector3.ZERO, 8)
-	k.b(p.x, 2.9, p.z, 2.4, 0.9, 1.9, RED)                                   # Zylinderkopf mit Gesicht
-	for sx: float in [-0.45, 0.45]:
-		k.s(p.x + sx, 3.45, p.z - 0.98, 0.24, Buildings.WHITE, Vector3(1, 1.1, 0.5), 10)
-		k.s(p.x + sx, 3.42, p.z - 1.08, 0.12, DARK, Vector3(1, 1, 0.5), 8)
-	k.b(p.x, 3.02, p.z - 0.98, 0.9, 0.14, 0.1, DARK)
-	k.cy(p.x, 3.8, p.z, 0.45, 0.95, 0.85, STEEL, Vector3.ZERO, 14)           # Trichter
-	k.cy(p.x, 4.56, p.z, 0.85, 0.85, 0.06, Buildings.WHITE, Vector3.ZERO, 14)
-	k.cy(p.x - 0.95, 3.8, p.z + 0.25, 0.24, 0.18, 1.7, DARK, Vector3.ZERO, 10)
-	k.cy(p.x - 0.95, 5.4, p.z + 0.25, 0.28, 0.28, 0.2, RED, Vector3.ZERO, 10)
-	for i in 3:
-		var fs := k.now()
-		k.s(p.x - 0.95, 5.8, p.z + 0.25, 0.5, Color("ffffff"), Vector3.ONE, 8)
-		k.move(fs, 8, i / 3.0, Vector3(p.x - 0.95, 5.8, p.z + 0.25), RAW)
+	k.at("presse_fuss", p.x, 0, p.z)
 	var f := k.now()
-	k.cy(p.x, 2.0, p.z, 0.24, 0.24, 1.2, STEEL.lightened(0.2), Vector3.ZERO, 10)
-	k.cy(p.x, 1.85, p.z, 0.85, 0.95, 0.35, Buildings.GOLD, Vector3.ZERO, 16)
+	k.at("presse_kopf", p.x, 3.32, p.z)                                      # holt Luft, bevor sie stampft
+	k.move(f, 10, 0.07, Vector3(p.x, 2.75, p.z), RAW)
+	for i in 4:                                                              # Dampfstoss genau beim Schlag
+		f = k.now()
+		k.at("wolke", p.x - 0.98, 5.9, p.z + 0.25, Vector3.ONE * (0.62 + 0.1 * (i % 2)), i * 70.0)
+		k.move(f, 11, i * 0.07, Vector3(p.x - 0.98, 5.7, p.z + 0.25), RAW)
+	for sx: float in [-1.0, 1.0]:
+		f = k.now()
+		k.at("wolke", p.x + sx * 1.3, 1.3, p.z - 0.6, Vector3.ONE * 0.4, 40.0)
+		k.move(f, 13, sx, Vector3(p.x + sx * 1.2, 1.25, p.z - 0.6), RAW)
+	f = k.now()
+	k.at("presse_stempel", p.x, 0, p.z)
 	k.move(f, 1, 0.62, p, RAW)
 	k.wheel(p.x, 0.72, p.z, 0.7, 0.4)
 	f = k.now()                                                               # Schwungrad außen
-	k.ring(p.x + 1.45, 2.1, p.z, 0.85, 0.12, DARK, Vector3(0, 0, 90))
-	for i in 3: k.b(p.x + 1.45, 2.1, p.z, 0.08, 1.6, 0.12, RAIL, Vector3(i * 60 + 0.01, 0, 0))
-	k.move(f, 2, 0.5, Vector3(p.x + 1.45, 2.1, p.z), RAW)
+	k.at("schwungrad", p.x + 1.52, 2.1, p.z)
+	k.move(f, 2, 1.0, Vector3(p.x + 1.52, 2.1, p.z), RAW)
 	k.lamp(p.x + 0.9, 4.1, p.z - 0.7, RAW)
 	k.boxes.append([p.x, 0.0, p.z, 2.6, 4.5, 2.1])
 
@@ -761,75 +772,53 @@ func _band(k: K) -> void:
 	var f := k.now()
 	k.mouse(-3.9, 0.0, 2.9, PI * 0.5 + PI, Color("ff9a3a"), 0.9)             # Rampenmaus zählt mit
 	k.move(f, 7, 0.18, Vector3.ZERO, BAND)
-	k.b(-4.15, 0.0, 3.6, 0.5, 1.0, 0.5, W)
+	k.at("fass", -4.15, 0.0, 3.6, Vector3(0.6, 0.9, 0.6))
 	k.boxes.append([-3.95, 0.0, 3.2, 0.7, 1.2, 1.3])
 
 # --- Maschinen einer Fertigungsstraße (Band läuft in x, Höhe LOW) ------------------
 
 func _stempel(k: K, x: float, z: float, col: Color, g := NET) -> void:
-	for sz: float in [-1.0, 1.0]: k.b(x, 0, z + sz, 0.5, 3.4, 0.3, col)
-	k.b(x, 2.9, z, 1.3, 1.0, 2.5, col)
-	k.b(x, 3.9, z, 1.5, 0.2, 2.7, CREAM)
-	k.wheel(x, 3.4, z - 1.3, 0.42, 0.12, Vector3(90, 0, 0))
+	k.at("stempel_geruest", x, 0, z, Vector3.ONE, 0.0, col)
 	k.lamp(x, 4.35, z, g)
 	var f := k.now()
-	k.cy(x, 1.9, z, 0.14, 0.14, 1.3, STEEL.lightened(0.25), Vector3.ZERO, 8)
-	k.cy(x, 1.95, z, 0.55, 0.45, 0.3, RED, Vector3.ZERO, 12)
+	k.at("stempel_kolben", x, 0, z)
 	k.move(f, 1, 0.55, Vector3.ZERO, g)
+	for sz: float in [-1.0, 1.0]:                                    # Dampf pfeift seitlich heraus
+		f = k.now()
+		k.s(x, 1.5, z + sz * 0.7, 0.34, Color("ffffff"), Vector3.ONE, 6)
+		k.move(f, 14, sz, Vector3(x, 1.5, z + sz * 0.7), g)
 
 func _wachs(k: K, x: float, z: float, g := NET) -> void:             # Bürstenstraße: drei Walzen mit rotem Wachs
-	for sz: float in [-1.0, 1.0]: k.b(x, 0, z + sz, 3.4, 2.0, 0.22, STEEL)
-	k.b(x, 2.55, z, 3.6, 0.35, 2.3, Color("c03038"))
+	k.at("wachsbad", x, 0, z)
 	for i in 3:
 		var cx := x + (i - 1) * 1.1
-		k.cy(cx, 2.9, z, 0.1, 0.32, 0.6, Color("d84048"), Vector3.ZERO, 8)
 		var f := k.now()
-		k.cy(cx, 1.95, z, 0.46, 0.46, 1.8, Color("f06060"), Vector3(90, 0, 0), 9)
-		for j in 3: k.b(cx, 1.95, z, 1.06, 0.16, 1.7, Color("ffd0c0"), Vector3(0, 0, j * 60 + 0.01))
+		k.at("walze", cx, 1.95, z)
 		k.move(f, 4, 0.5, Vector3(cx, 1.95, z), g)
 
 func _packer(k: K, x: float, z: float, col: Color, g := NET) -> void:       # vorne Laib rein, hinten Geschenk raus
-	k.b(x, 1.75, z, 3.4, 1.7, 2.3, col)
-	for sz: float in [-1.0, 1.0]: k.b(x, 0, z + sz, 3.4, 1.8, 0.3, col)
-	for sx: float in [-1.0, 1.0]: k.b(x + sx * 1.66, 1.0, z, 0.1, 0.8, 1.7, DARK)
-	k.b(x, 1.7, z, 0.5, 1.8, 2.36, RED)
-	k.b(x, 3.45, z, 3.5, 0.1, 0.5, RED)
-	for sx: float in [-1.0, 1.0]: k.s(x + sx * 0.5, 3.85, z, 0.5, RED, Vector3(1.1, 0.75, 0.6), 10)   # Schleife
-	k.s(x, 3.75, z, 0.26, RED.darkened(0.2), Vector3.ONE, 8)
+	var f := k.now()
+	k.at("packer", x, 0, z, Vector3.ONE, 0.0, col)
+	k.move(f, 12, 0.05, Vector3(x, 0, z), g)                                    # kaut
 	for i in 2:
-		var gx := x - 0.95 + i * 1.9
-		var f := k.now()
-		k.join(Buildings._gear(0.5 + 0.1 * i, 8, RAIL if i else STEEL), Transform3D(Basis.IDENTITY, Vector3(gx, 2.4, z - 1.3)))
-		k.move(f, 4, 0.5 if i else -0.6, Vector3(gx, 2.4, z - 1.3), g)
-	k.lamp(x + 1.3, 3.85, z, g)
+		var gx := x - 1.15 + i * 2.3
+		f = k.now()
+		k.at("zahnrad_klein", gx, 1.35, z - 1.32, Vector3(0.42, 0.42, 0.6), 0.0, RAIL if i else STEEL)
+		k.move(f, 4, 0.5 if i else -0.5, Vector3(gx, 1.35, z - 1.32), g)
+	k.lamp(x + 1.3, 3.75, z, g)
 
 func _trichter(k: K, x: float, z: float, g := NET) -> void:           # hier kommt der Bruch an
-	for sx: float in [-0.7, 0.7]:
-		for sz: float in [-0.7, 0.7]: k.b(x + sx, 0, z + sz, 0.18, 2.4, 0.18, STEEL)
-	k.cy(x, 1.9, z, 0.5, 1.45, 1.6, BLUE, Vector3.ZERO, 14)
-	k.ring(x, 3.5, z, 1.42, 0.1, CREAM)
-	k.cy(x, 3.35, z, 1.36, 1.36, 0.08, Buildings.WHITE, Vector3.ZERO, 14)
+	k.at("trichter", x, 0, z)
 	var f := k.now()
-	k.b(x, 3.5, z, 2.2, 0.16, 0.24, RAIL, Vector3(0, 0, 0.01))
-	k.b(x, 3.5, z, 0.24, 0.16, 2.2, RAIL, Vector3(0, 0, 0.01))
+	k.at("ruehrer", x, 0, z)
 	k.move(f, 3, 0.25, Vector3(x, 3.5, z), g)
-	k.b(x, 0.85, z, 1.1, 1.1, 1.1, BLUE.darkened(0.2))
 	k.boxes.append([x, 0.0, z, 1.8, 3.4, 1.8])
 
 func _arm(k: K, x: float, z: float, side: float, col: Color, g := NET) -> void:   # Greifarm schwenkt zwischen Band und Stapel
-	k.cy(x, 0, z, 0.6, 0.5, 0.5, DARK, Vector3.ZERO, 12)
+	k.at("arm_sockel", x, 0, z)
 	var f := k.now()
-	k.cy(x, 0.5, z, 0.42, 0.42, 0.6, col, Vector3.ZERO, 12)
-	var e := Vector3(x, 2.9, z + side * 0.7)
-	var h := Vector3(x, 2.5, z + side * 2.2)
-	k.pipe([Vector3(x, 1.0, z), e], 0.2, [col], 8)
-	k.pipe([e, h], 0.16, [col.lightened(0.15)], 8)
-	k.s(e.x, e.y, e.z, 0.3, DARK, Vector3.ONE, 8)
-	k.s(h.x, h.y, h.z, 0.24, DARK, Vector3.ONE, 8)
-	k.b(h.x, 2.05, h.z, 0.12, 0.4, 0.12, STEEL)
-	k.b(h.x, 2.0, h.z, 0.9, 0.1, 0.3, STEEL)
-	for sx: float in [-0.45, 0.45]: k.b(h.x + sx, 1.6, h.z, 0.08, 0.45, 0.3, STEEL)
-	k.wheel(h.x, 1.72, h.z, 0.42, 0.34)
+	k.at("arm", x, 0, z, Vector3.ONE, 0.0 if side > 0.0 else 180.0, col)
+	k.wheel(x, 1.72, z + side * 2.2, 0.42, 0.34)
 	k.move(f, 5, 1.35, Vector3(x, 0, z), g)
 	k.boxes.append([x, 0.0, z, 1.0, 2.5, 1.0])
 
@@ -839,21 +828,33 @@ func _hamster(k: K, x: float, z: float, g := NET) -> void:             # Antrieb
 		k.b(x, 0, z + sz, 0.2, 1.8, 0.14, W)
 		k.b(x, 0, z + sz, 1.6, 0.16, 0.3, W)
 	var f := k.now()
-	for sz: float in [-0.4, 0.4]: k.ring(x, c.y, z + sz, 1.4, 0.07, RAIL, Vector3(90, 0, 0))
-	for i in 12:
-		var a := i * TAU / 12
-		k.b(x + cos(a) * 1.4, c.y + sin(a) * 1.4, z, 0.08, 0.3, 0.84, W.lightened(0.2), Vector3(0, 0, rad_to_deg(a) + 0.01))
-	for i in 3: k.b(x, c.y, z + 0.42, 2.7, 0.08, 0.06, STEEL, Vector3(0, 0, i * 60 + 0.01))
+	k.at("hamsterrad", x, c.y, z)
 	k.move(f, 4, 0.5, c, g)
 	f = k.now()
 	k.mouse(x, 0.45, z, PI * 0.5, Color("ff7a9a"), 1.05)
 	k.move(f, 7, 0.22, Vector3.ZERO, g)
 	k.boxes.append([x, 0.0, z, 2.6, 3.0, 1.3])
 
+## Fliesen im Schachbrett statt grauer Platte, an der Rückwand weich dunkler
+func _boden(k: K, x0: float, x1: float, z0: float, z1: float) -> void:
+	var nx := maxi(roundi((x1 - x0) / 2.6), 1)
+	var nz := maxi(roundi((z1 - z0) / 2.6), 1)
+	var dx := (x1 - x0) / nx
+	var dz := (z1 - z0) / nz
+	for a in nx:
+		for e in nz:
+			var col := Color("d9cfbd") if (a + e) % 2 else Color("b7aca0")
+			var from := k.now()
+			for q in 4:
+				k.v.append(Vector3(x0 + (a + q % 2) * dx, 0.07, z0 + (e + q / 2) * dz))
+				k.n.append(Vector3.UP)
+				k.c.append(col.darkened(0.42 if e == nz - 1 and q > 1 else 0.0))
+			k.i.append_array([from, from + 1, from + 2, from + 1, from + 3, from + 2])
+
 ## Offene Halle mit Sägezahndach. Vorne (kleines z) bleibt sie offen, damit man hineinschauen kann.
 func _halle(k: K, x0: float, x1: float, z0: float, z1: float, h: float, cover: float, col: Color) -> void:
 	var w := x1 - x0
-	k.b((x0 + x1) * 0.5, 0, (z0 + z1) * 0.5, w, 0.07, z1 - z0, Color("b9b4ad"))
+	_boden(k, x0, x1, z0, z1)
 	k.b((x0 + x1) * 0.5, 0, z0 + 0.15, w, 0.09, 0.3, RAIL)
 	var n := maxi(roundi(w / 6.0), 1)
 	var zc := lerpf(z1, z0, cover)
@@ -927,16 +928,15 @@ func _stapel(k: K, x: float, z: float, n: int) -> void:               # fertige 
 	for i in n:
 		for j in 1 + (i * 7 + int(x)) % 3:
 			var c := Vector3(x + (i - n * 0.5) * 1.25, j * 0.85, z)
-			k.b(c.x, c.y, c.z, 0.95, 0.8, 0.95, W.lightened(0.35))
-			k.b(c.x, c.y, c.z, 0.2, 0.82, 0.97, [RED, BLUE, Color("58b868")][(i + j) % 3])
+			k.at("kiste", c.x, c.y, c.z, Vector3(0.95, 0.82, 0.95), (i * 7 + j * 5) % 13 - 6.0, [RED, BLUE, Color("58b868")][(i + j) % 3])
 	k.boxes.append([x - 0.6, 0.0, z, n * 1.25, 1.6, 1.0])
 
 func _wendel(k: K) -> void:                                                # Wendelrutsche im Hof, sammelt alle Hochbänder
 	var c := Vector3(-7.2, 0, 4.5)
 	k.cy(c.x, 0, c.z, 0.35, 0.35, 8.0, CREAM, Vector3.ZERO, 12)
 	for i in 5: k.cy(c.x, 0.8 + i * 1.5, c.z, 0.37, 0.37, 0.5, RED, Vector3.ZERO, 12)
-	k.cy(c.x, 8.0, c.z, 1.6, 0.05, 1.2, RAIL, Vector3.ZERO, 14)
-	k.flag(c.x, 9.0, c.z, 1.8, RED)
+	k.at("kegeldach", c.x, 8.0, c.z, Vector3(1.75, 1.5, 1.75), 0.0, RED)
+	k.flag(c.x, 9.4, c.z, 1.8, RAIL)
 	var n := _spiral(k, c.x, c.z, 1.5, HIGH, LOW, NET, BLUE)
 	_belt(k, [Vector3(c.x + 1.5, LOW, c.z), Vector3(-3.7, LOW, c.z)], NET, {"slot": n, "col": BLUE})
 	k.boxes.append([c.x, 0.0, c.z, 3.0, 6.0, 3.0])
@@ -960,7 +960,7 @@ func _quer(k: K, p: Vector2, col: Color, lift := true) -> void:
 	_weiche(k, sx * TX, p.y)
 
 func _weiche(k: K, x: float, z: float) -> void:
-	k.cy(x, HIGH - 0.3, z, 1.15, 1.15, 0.31, RED, Vector3.ZERO, 16)
+	k.at("teller", x, HIGH - 0.16, z)
 	var f := k.now()
 	k.b(x, HIGH + 0.1, z, 0.12, 0.25, 1.5, RAIL, Vector3(0, 0.01, 0))
 	k.move(f, 5, 0.6, Vector3(x, 0, z), NET)
@@ -1001,7 +1001,7 @@ func _schlot(k: K, x: float, z: float, h: float) -> void:              # Schorns
 	k.cy(x, h, z, 0.8, 0.8, 0.4, DARK, Vector3.ZERO, 14)
 	for i in 3:
 		var f := k.now()
-		k.s(x, h + 1.0, z, 1.0 + 0.2 * i, Color("ffffff"), Vector3.ONE, 8)
+		k.at("wolke", x, h + 1.0, z, Vector3.ONE * (1.35 + 0.25 * i), i * 80.0)
 		k.move(f, 8, i / 3.0, Vector3(x, h + 1.0, z), NET)
 
 ## Wendelturm: Aufzug bis unters Dach, außen rutschen die Laibe runter und weiter in die Halle im Hof
@@ -1022,12 +1022,12 @@ func _turm(k: K, x: float, zh: float, sx: float) -> void:
 	_spiral(k, x, z, 1.95, h, HIGH, NET, col, a1, sx)
 	k.cy(x, h + 1.0, z, 2.6, 2.4, 0.4, col, Vector3.ZERO, 18)
 	k.wheel(x, h + 2.2, z, 2.3, 1.4)
-	k.cy(x, h + 2.9, z, 2.5, 0.05, 1.8, RED, Vector3.ZERO, 18)
-	k.flag(x, h + 4.6, z, 2.4, RAIL)
+	k.at("kegeldach", x, h + 2.85, z, Vector3(2.7, 2.1, 2.7), 0.0, RED)
+	k.flag(x, h + 4.8, z, 2.4, RAIL)
 	for i in 14:
 		var f := k.now()
 		k.s(x + cos(i * TAU / 14) * 2.55, h + 1.2, z + sin(i * TAU / 14) * 2.55, 0.17, Color(1.0, 0.75, 0.25, 0.5), Vector3.ONE, 6)
-		k.skin(f, 5, 0, 0, 0, i / 14.0)
+		k.skin(f, 5, 0, i / 14.0)
 	_belt(k, [Vector3(x, HIGH, z - 1.95), Vector3(x, HIGH, 17.0), Vector3(x, 4.0, 8.4)], NET, {"col": col})
 	k.boxes.append([x, 0.0, z, 2.2, 12.0, 2.2])
 
@@ -1098,7 +1098,7 @@ func _krone(k: K) -> void:                                                    # 
 	for i in 20:
 		f = k.now()
 		k.s(cos(i * TAU / 20) * 5.8, c.y + sin(i * TAU / 20) * 5.8, 44.0, 0.28, Color(1.0, 0.8, 0.25, 0.5), Vector3.ONE, 6)
-		k.skin(f, 5, 0, 0, 0, i / 5.0)
+		k.skin(f, 5, 0, i / 5.0)
 
 ## Kurze Bänder von den gebauten Gebäuden zum Netz
 func _docks(k: K) -> void:
@@ -1117,6 +1117,6 @@ func _docks(k: K) -> void:
 		e.y = d.y
 		_belt(k, [e, a], NET, {"end": 0, "legs": false, "w": 1.1, "col": col})
 		var bs := Basis.looking_at(d.dir)
-		k.add(Buildings.prim("box"), Transform3D(bs * Basis.from_scale(Vector3(1.9, 1.5, 0.5)), e + Vector3(0, 0.45, 0)), CREAM)      # Luke in der Wand
-		k.add(Buildings.prim("box"), Transform3D(bs * Basis.from_scale(Vector3(1.4, 1.0, 0.56)), e + Vector3(0, 0.45, 0)), DARK)
+		k.bt(Transform3D(bs, e + Vector3(0, 0.45, 0)), Vector3(1.9, 1.5, 0.5), CREAM)      # Luke in der Wand
+		k.bt(Transform3D(bs, e + Vector3(0, 0.45, 0)), Vector3(1.4, 1.0, 0.56), DARK)
 		k.lamp(e.x, e.y + 1.5, e.z, NET, 0.18)
