@@ -2,7 +2,7 @@ class_name Guide
 extends Node3D
 ## Führt durch die ersten Minuten: sagt den nächsten Schritt und zeigt mit einem Pfeil in der Welt darauf.
 
-const SPOTS := {"cow": [1.0, -7.0, 4.6], "kettle": [0.5, 5.0, 4.4], "start": [0.0, 0.0, 3.4]}   # s, quer, Höhe
+const SPOTS := {"cow": [0.6, -6.4, 3.1], "kettle": [0.5, 5.0, 3.9], "start": [0.0, 0.0, 3.4]}   # s, quer, Höhe
 const AUTO := [["robo", "7. ", "einen Melkroboter: dann melkt es von allein"], ["senn", "8. ", "einen Mäuse-Senn: der rührt von allein"], ["helper", "9. ", "KI-Fahrer: die liefern von allein"]]
 static var touch := false
 var track: Track

@@ -65,7 +65,7 @@ static func read(d: Dictionary) -> void:
 	vol_music = _part(d, "vol_music", 1.0)
 	vol_fx = _part(d, "vol_fx", 1.0)
 	sens = clampf(Farm._f(d.get("sens", 1.0)), 0.2, 3.0) if d.get("sens", 1.0) is float else 1.0
-	shake = d.get("shake", true) != false
+	shake = d.shake if d.get("shake") is bool else true
 	stats = {}
 	if d.get("stats") is Dictionary:
 		for k in d.stats: stats[str(k)] = Farm._f(d.stats[k])
@@ -90,7 +90,6 @@ static func read(d: Dictionary) -> void:
 	Quests.level = d.get("quest_level", {}) if d.get("quest_level") is Dictionary else {}
 	Quests.active = d.get("quests", []) if d.get("quests") is Array else []
 	Quests.fill()
-	Empire.read(d.get("empire") if d.get("empire") is Dictionary else {})
 	Farm.read(d.get("farm") if d.get("farm") is Dictionary else {})
 	Empire.read(d.get("empire"))
 	if not Maps.open(map): map = 0        # erst jetzt sind die verkauften Käse bekannt
@@ -116,7 +115,7 @@ static func wipe() -> void:
 	save()
 
 static func data() -> Dictionary:
-	return {"version": 1, "marks": marks, "best": best, "rounds": rounds, "volume": volume, "owned": owned, "chars": chars, "secrets": secrets, "look": look, "farm": Farm.data(), "empire": Empire.data(),
+	return {"version": 1, "marks": marks, "best": best, "rounds": rounds, "volume": volume, "owned": owned, "chars": chars, "secrets": secrets, "look": look, "farm": Farm.data(),
 		"shinies": shinies, "skins": skins, "skin": skin, "since_epic": since_epic, "since_legend": since_legend, "since_shiny": since_shiny, "map": map, "pname": pname,
 		"quests": Quests.active, "quest_level": Quests.level,
 		"empire": Empire.data(), "stats": stats, "feats": feats, "vol_music": vol_music, "vol_fx": vol_fx, "sens": sens, "shake": shake}

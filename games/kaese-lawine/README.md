@@ -3,11 +3,11 @@
 Mit einer selbst eingekleideten Figur auf Käselaiben den Berg hinunterreiten, alles plattwalzen, im Tal verkaufen, aufrüsten. Eine Runde dauert 5 Minuten.
 Jede Kalenderwoche gibt es einen neuen Berg, der für alle gleich ist. Ziel des Prototyps: siehe `BRIEF.md`.
 
-**Zu Fuß:** WASD laufen, Umschalt rennen, Leertaste springen, C Bauchrutscher, E benutzen, K Kleiderschrank, R zurück zur Hütte, Maus ziehen = umsehen.
+**Zu Fuß:** WASD laufen, Umschalt rennen, Leertaste springen, C Bauchrutscher, E benutzen, B Shop, K Kleiderschrank, J Erfolge, ESC Einstellungen, R zurück zur Hütte, Maus ziehen = umsehen.
 
 **Extras:** F Freunde, T jodeln. Am Käsomaten Shiny-Käse gegen Skins tauschen, an der Bergkarte den Berg wählen. Nach dem Verkauf E für Roulette.
 
-**Auf dem Käse:** Leertaste halten/loslassen = anschieben, A/D oder Pfeile = lenken, Leertaste = hüpfen, 1–6 = aufrüsten, F3 = Messwerte.
+**Auf dem Käse:** Leertaste (oder LOS!) im grünen Bereich = anschieben, A/D oder Pfeile = lenken, Leertaste = hüpfen, E = loslassen, F3 = Messwerte.
 Am Handy (Querformat): links/rechts drücken, Knopf zum Hüpfen.
 
 **Engine:** Godot 4.8. Kleidung und Figuren stehen in `scripts/looks.gd`, Geheimnisse in `scripts/secrets.gd` und `scripts/profile.gd` (Achtung, Spoiler). Alle Balance-Zahlen stehen in `scripts/economy.gd`, das Rollgefühl in `scripts/cheese.gd`.
@@ -16,6 +16,7 @@ Am Handy (Querformat): links/rechts drücken, Knopf zum Hüpfen.
 godot --headless --path . --import
 godot --headless --fixed-fps 60 --path . --script res://tests/test_runner.gd   # Bot spielt eine ganze Runde
 godot --headless --fixed-fps 60 --path . --script res://tests/test_welt.gd     # Figuren, Schrank, Speichern, Geheimnisse
+godot --headless --fixed-fps 60 --path . --script res://tests/test_hud.gd      # Anzeige in allen Auflösungen, Shop, Einstieg, Erfolge, Speichern
 godot --headless --fixed-fps 60 --path . --script res://tests/test_neu.gd      # Roulette, Käsomat, Aufträge, Berge, Mitspieler
 python3 tools/make_audio.py                                                   # Musik und Stimmen neu erzeugen
 python3 tools/build_single.py                                                  # -> dist/kaese-lawine.html
