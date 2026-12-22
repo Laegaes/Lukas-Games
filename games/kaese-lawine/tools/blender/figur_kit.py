@@ -3,7 +3,7 @@ Ein Objekt heißt <teil>__<gruppe>; die Gruppe sagt dem Spiel (scripts/looks.gd)
 Farben: Hex = fest, ("G", hex) = leuchtet, ("T" | "S" | "H", stärke) = Farbe des Teils | Haut | Haare. Stärke 1 = genau so, < 1 dunkler, > 1 heller, auch (r, g, b)."""
 from kit import *
 import numpy as np
-CODE = {"T": .8, "S": .7, "H": .6}
+CODE = {"L": .9, "T": .8, "S": .7, "H": .6}
 PARTS = []
 
 def rgba(s):

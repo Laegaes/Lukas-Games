@@ -44,7 +44,7 @@ const CHARS := [
 	["Captain Cheddar", 600, "Superkraft: riecht auf 3 km Entfernung.", {"body": "braun", "hair": "iro", "hat": "ohne", "face": "klappe", "top": "held", "legs": "bade", "shoes": "gummi", "back": "umhang", "c_hair": 2, "c_hat": 0, "c_top": 5, "c_legs": 0, "c_shoes": 0, "c_back": 0}],
 	["Senn-o-Mat", 800, "Melkt, käst und versteht keine Witze.", {"body": "robo", "hair": "glatze", "hat": "propeller", "face": "skibrille", "top": "muskel", "legs": "gold", "shoes": "ski", "back": "schluessel", "c_hair": 10, "c_hat": 0, "c_top": 10, "c_legs": 2, "c_shoes": 0, "c_back": 2}],
 ]
-const SKIN := {"hell": "f3c7a2", "mittel": "dca276", "braun": "a86f47", "dunkel": "6f4630", "sonnenbrand": "f0705a", "robo": "b4bdc8",
+const SKIN := {"hell": "f3c7a2", "mittel": "dca276", "braun": "bb7d50", "dunkel": "935c40", "sonnenbrand": "f0705a", "robo": "b4bdc8",
 	"zombie": "9db97a", "gold": "ffcf33", "yeti": "eef4fb", "alien": "7be07a", "kuh": "fbfaf5"}
 
 static func default_look() -> Dictionary:
@@ -54,7 +54,7 @@ static func default_look() -> Dictionary:
 const BIG_HATS := ["tirol", "stroh", "eimer", "koch", "helm", "propeller", "wikinger", "zylinder", "fedora", "zwerg"]
 const HAIR_UP := {"glatze": 0.0, "kurz": 0.04, "zopf": 0.035, "dutt": 0.03, "lang": 0.05, "afro": 0.2, "iro": 0.01, "vokuhila": 0.05}
 ## Ausdruck der fertigen Figuren: [Lid 0..1, Braue rechts, Braue links (m), Brauenwinkel (+ = böse), Mundbreite, Mundwinkel (+ = Lächeln)]
-const MOOD := [[0.08, 0.0, 0.0, -0.12, 1.05, 0.9], [0.0, 0.012, 0.012, -0.05, 1.12, 1.0], [0.16, 0.012, 0.012, -0.28, 0.95, 0.9], [0.22, 0.026, -0.002, -0.14, 0.95, 0.45],
+const MOOD := [[0.08, 0.0, 0.0, -0.12, 1.05, 0.9], [0.0, 0.012, 0.012, -0.05, 1.12, 1.0], [0.16, 0.012, 0.012, -0.28, 0.95, 0.9], [0.1, 0.026, 0.0, -0.14, 1.08, 1.0],
 	[0.12, -0.014, -0.014, 0.26, 0.95, 0.1], [0.28, 0.034, -0.008, 0.04, 0.85, 0.5], [0.12, -0.012, 0.004, 0.24, 1.1, 0.8], [0.0, 0.01, 0.01, 0.0, 0.8, 0.0]]
 ## Knochen: [Eltern, Drehpunkt in Ruhehaltung (Spielkoordinaten, rechte Seite)]. L/R entsteht durch Spiegeln.
 const BONES := {
@@ -224,6 +224,11 @@ static func _mix(c: Color, m: Color) -> Color:          # m = 0.5: Farbe wie sie
 static func dressed(l: Dictionary) -> ArrayMesh:
 	var skin := Color(SKIN[l.body])
 	var hair := Color(PALETTE[l.c_hair])
+	var deep: float = {"braun": 0.6, "dunkel": 1.0}.get(l.body, 0.0)      # dunkle Haut: Licht statt Schatten zeichnet das Gesicht
+	var lips := Color({"braun": "5e1f1e", "dunkel": "d9786a"}.get(l.body, "6a2a26"))
+	if deep > 0.0:
+		if hair.get_luminance() < 0.25: hair = hair.lerp(Color("4b4660"), 0.35)
+		elif absf(hair.get_luminance() - skin.get_luminance()) < 0.14: hair = hair.darkened(0.45)
 	var V := PackedVector3Array()
 	var N := PackedVector3Array()
 	var C := PackedColorArray()
@@ -241,6 +246,13 @@ static func dressed(l: Dictionary) -> ArrayMesh:
 			var col: PackedColorArray = d.c.duplicate()
 			for i in col.size():
 				var a := col[i].a
+				if a > 0.85 and a < 0.95:
+					col[i] = lips
+					continue
+				var warm := (col[i].r - col[i].g) * deep if g == "head" and a > 0.65 and a < 0.75 else 0.0
+				if warm > 0.0:                 # Nase und Wangen
+					col[i] = _mix(skin, Color(col[i].r, col[i].r, col[i].r)).lerp(Color("e79a6c"), minf(warm * 8.0, 0.6))
+					continue
 				if a < 0.85 and a > 0.55: col[i] = _mix(e[2] if a > 0.75 else (skin if a > 0.65 else hair), col[i])
 			var off: Vector3 = e[1].origin * HEAD
 			for side in (2 if d.pair else 1):

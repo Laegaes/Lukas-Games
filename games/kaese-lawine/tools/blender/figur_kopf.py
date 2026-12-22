@@ -28,10 +28,10 @@ def mund():
     o = grid([[fp(x, MZ + MK * x * x - (MD * max(0, 1 - (x / MW) ** 2) ** .6 + .004) * j / nz, .01)[0] for x in [-MW + 2 * MW * i / nx for i in range(nx + 1)]] for j in range(nz + 1)], None)
     def c(p):
         v = (MZ + MK * p.x * p.x - p.z) / MD
-        return "fffaf0" if v < .24 and abs(p.x) < .085 else "e8707a" if v > .5 and abs(p.x) < .066 else "5a1c22"
+        return "fffaf0" if v < .34 and abs(p.x) < .085 else "e8707a" if v > .5 and abs(p.x) < .066 else "5a1c22"
     faces(o, c)
     if o.data.polygons[0].normal.y < 0: o.data.flip_normals()
-    return [o, T([fp(x, MZ + MK * x * x, .008)[0] for x in (-.125, -.08, -.03, .03, .08, .125)], [.008, .011, .011, .011, .011, .008], "6a2a26", 5, 9)]
+    return [o, T([fp(x, MZ + MK * x * x, .008)[0] for x in (-.125, -.08, -.03, .03, .08, .125)], [.008, .011, .011, .011, .011, .008], ("L", 1), 5, 9)]
 put("mund__mouth", *mund(), s=0)
 
 def hand(spec, k=1.0):
