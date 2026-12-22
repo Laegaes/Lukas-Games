@@ -162,7 +162,7 @@ def shade(o, occ=(), strength=.5, dist=.3, rays=26):
         if abs(c[3] - .5) > .04: a.data[l.index].color = (c[0] * q, c[1] * q, c[2] * q, c[3])
     return o
 
-OHNE = ("propeller", "party", "stroh", "ring", "disco", "krone", "umhang", "ski_")
+OHNE = ("weste__torso", "rock", "zopf__", "dutt__", "hemd", "pulli", "ringel", "skelett", "tutu", "schlaf__", "propeller", "party", "stroh", "ring", "disco", "krone", "umhang", "ski_")
 INNEN = {}                                 # Gruppe -> Körper, in dem man nichts sieht
 def aushoehlen(o, k, tief=.006):
     """Flächen weglassen, die ganz im Körper k stecken"""
@@ -175,6 +175,6 @@ def put(name, *obs, occ=(), s=.5, dist=.3, hohl=None):
     o = join(*obs); o.name = o.data.name = name; o.data.materials.clear(); g = name.split("__")[1]
     for k in ([INNEN[g]] if g in INNEN and hohl is None else []) + list(hohl or []): aushoehlen(o, k)
     if g != "mouth" and tris(o) > 240:                 # Muster je Fläche nicht anfassen
-        q = {"hair": .72, "hat": .74, "shoes": .72, "back": .74, "hand": .8, "body": .75, "face": .8, "kopf": .85}.get(name.split("_")[0], 1)
+        q = {"hair": .72, "hat": .74, "shoes": .72, "back": .74, "hand": .8, "body": .75, "face": .8, "kopf": .85, "top": .78, "legs": .8, "bein": .8, "socke": .75}.get(name.split("_")[0], 1)
         if q < 1 and not any(x in name for x in OHNE): mod(o, "DECIMATE", ratio=q)
     shade(o, occ, s, dist); PARTS.append(o); return o

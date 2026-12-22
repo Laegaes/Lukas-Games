@@ -78,6 +78,7 @@ const TIP := {"zwerg": Vector3(0, 2.4, 0.13), "antenne": Vector3(0, 2.09, 0.0), 
 const PAIRED := ["arm", "hand", "leg", "foot", "eye", "lid", "brow", "wing", "braid"]
 
 static var _shelf := {}        # Teil -> [[Gruppe, Netz], ...]
+static var _tops := {}
 static var _baked := {}        # Netz -> fertige Felder mit Knochen und Gewichten
 
 static func _open() -> void:
@@ -92,6 +93,15 @@ static func _open() -> void:
 static func part(id: String) -> ArrayMesh:       # einzelnes Teil, z. B. "schemel"
 	_open()
 	return _shelf[id][0][1]
+
+## Wie hoch man über dem Scheitel etwas abstellen kann (Federn und Hörner am Rand zählen nicht)
+static func summit(m: ArrayMesh) -> float:
+	if not _tops.has(m):
+		var y := 0.0
+		for v: Vector3 in m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			if absf(v.x) < 0.2 and absf(v.z) < 0.22: y = maxf(y, v.y)
+		_tops[m] = y
+	return _tops[m]
 
 static func perch(l: Dictionary) -> float: return HAIR_UP[l.hair] if not l.hat in BIG_HATS else 0.0
 
@@ -108,7 +118,7 @@ static func _wear(l: Dictionary) -> Array[String]:
 	if l.legs == "leder" and l.shoes in ["stiefel", "sneaker"]: r.append("socke")
 	if l.body == "kuh" and not l.hat in BIG_HATS and l.hair != "afro": r.append("body_kuh_horn")
 	var under: bool = l.hat in BIG_HATS or (l.hair in ["iro", "dutt"] and not l.hat in ["ohne", "antenne"])
-	r.append("hair_%s%s" % [l.hair, "_f" if under else ""])
+	r.append("hair_%s%s" % [l.hair, ("_f" if l.hat in BIG_HATS else "_g") if under else ""])
 	if l.hair == "zopf": r.append("hair_zopf_z")
 	if l.hair == "dutt" and under: r.append("hair_dutt_f2")
 	for s in ["body", "hat", "face", "top", "legs", "shoes", "back"]: r.append("%s_%s" % [s, l[s]])

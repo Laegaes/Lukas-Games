@@ -84,16 +84,20 @@ LINE = [(0, 40), (35, 37), (56, 20), (66, -8), (80, -16), (90, 8), (104, 6), (11
 def grad(p): return h_(.86 + .2 * ss(1.55, 2.15, p.z))
 def cap(line, t, spec=grad, wave=.0, seg=26, rings=12):
     return skull(lambda a, e: -.024 + (t + .024 + wave * math.sin(a * .22 + e * .1)) * ss(-9, 9, e - lin(line, abs(a))), spec, seg, rings, -60, 88)
-hair("kurz", lambda: [cap(LINE, .045, grad, .006), *[lock([(-34 + i * 8, 62 + i * 3), (-20 + i * 15, 50 + i * 2), (2 + i * 15, 33 + i * 3)], [.05, .055, .006], .045, h_(.98 + .05 * (i % 2)), 6, 6) for i in range(4)],
+def hinten(off, spitz=.05):                 # Strähnen am Hinterkopf: den sieht man beim Spielen am meisten
+    return [lock([(a, 20 + 6 * (i % 2)), (a * 1.0, -8, off + .012), (a + (6 if i % 2 else -6), -36 - 5 * (i % 2), off + spitz)], [.03, .085, .006], off, h_(.92 + .12 * (i % 2)), 5, 5, .45) for i, a in enumerate(range(114, 247, 22))]
+hair("kurz", lambda: [*hinten(.036), *[lock([(180 + d * .3, 78), (180 + d, 50), (180 + d * 1.35, 16)], [.03, .085, .006], .036, h_(1.0 + .08 * (i % 2)), 5, 5, .45) for i, d in enumerate((-62, -21, 21, 62))],
+    cap(LINE, .045, grad, .006), *[lock([(-34 + i * 8, 62 + i * 3), (-20 + i * 15, 50 + i * 2), (2 + i * 15, 33 + i * 3)], [.05, .055, .006], .045, h_(.98 + .05 * (i % 2)), 6, 6) for i in range(4)],
     T([hp(dr(180, 80), .03), hp(dr(200, 78), .12), hp(dr(120, 84), .16)], [.04, .03, .004], H, 6, 6)])
-hair("zopf", lambda: [cap([(0, 36), (50, 30), (66, 4), (90, 6), (115, -20), (180, -34)], .035, grad, .004), T([hp(dr(180, e), .034) for e in (80, 50, 20, -15)], .012, h_(.72), 5, 6),
+hair("zopf", lambda: [cap([(0, 36), (50, 30), (66, 4), (90, 6), (115, -20), (180, -34)], .035, grad, .004), *spiegel(lambda x: [lock([(177 * x, e), (138 * x, e - 14), (98 * x, -4 - i * 3)], [.05, .105, .05], .037, h_(.93 + .13 * (i % 2)), 5, 6, .4) for i, e in enumerate((70, 42, 14, -12))]),
     *spiegel(lambda x: [lock([(6 * x, 62), (30 * x, 44), (62 * x, 20)], [.045, .055, .02], .035, h_(1.05), 6, 6), lock([(2 * x, 74), (44 * x, 58), (84 * x, 22)], [.03, .05, .02], .035, h_(.96), 6, 6)])])
 put("hair_zopf_z__braid", *[B((.375 + i * .006 + s * .02, -.02 + s * .006, 1.555 - i * .066 - (.03 if s > 0 else 0)), ((.062 - i * .005) * .75, (.062 - i * .005) * .85, (.062 - i * .005) * .8), h_(1.03 if s > 0 else .93), (0, 28 * s, 0), 8) for i in range(5) for s in (-1, 1)],
     R((.402, -.02, 1.195), .03, .02, ROT, seg=10, k=6), *[B((.402 + .035 * s, .012, 1.2), (.036, .018, .028), ROT, (0, 20 * s, 0), 8) for s in (-1, 1)], T([(.402, -.02, 1.2), (.404, -.02, 1.13), (.41, -.015, 1.07)], [.028, .036, .004], H, 6, 5), s=.4, dist=.12)
 def dutt(r): return [B((0, 0, 0), r, H, seg=14), *[T([V(math.cos(q) * r * k, math.sin(q) * r * k, r * math.sqrt(max(0, 1 - k * k)) * 1.02) for q, k in ((a, .2), (a + .7, .62), (a + 1.3, .9))], [.008, .014, .006], h_(.78), 5, 5) for a in (0, 2.1, 4.2)]]
 glatt = lambda: cap([(0, 39), (50, 32), (66, 6), (90, 9), (112, -16), (180, -30)], .032, grad, .004)
-hair("dutt", lambda: [glatt(), *[lock([(a, 40 if abs(a) < 40 else 20), (a * 1.05, 62), (180 if a > 0 else -180, 82)], [.03, .045, .03], .026, h_(.97 + .06 * (i % 2)), 6, 6) for i, a in enumerate((-70, -30, 10, 50, 85))],
-    *[move(q, Matrix.Translation((0, -.13, 2.2))) for q in dutt(.135)], R((0, -.115, 2.11), .085, .022, ROT, (-14, 0, 0), 14)], lambda: [glatt()])
+hair("dutt", lambda: [glatt(), *[lock([(a, -24), (a, 20), (180, 74)], [.05, .11, .05], .032, h_(.92 + .12 * (i % 2)), 5, 6, .4) for i, a in enumerate((112, 146, 180, 214, 248))], *[lock([(a, 40 if abs(a) < 40 else 20), (a * 1.05, 62), (180 if a > 0 else -180, 82)], [.03, .045, .03], .026, h_(.97 + .06 * (i % 2)), 6, 6) for i, a in enumerate((-70, -30, 10, 50, 85))],
+    *[move(q, Matrix.Translation((0, -.13, 2.2))) for q in dutt(.135)], R((0, -.115, 2.11), .085, .022, ROT, (-14, 0, 0), 14)], lambda: [glatt(), *[lock([(a, 24), (a, -4), (180 + (a - 180) * .3, -18)], [.05, .1, .05], .032, h_(.92 + .12 * (i % 2)), 5, 6, .4) for i, a in enumerate((112, 146, 214, 248))]])
+put("hair_dutt_g__head", glatt(), *[lock([(a, 24), (a, -4), (180 + (a - 180) * .3, -18)], [.05, .1, .05], .032, h_(.92 + .12 * (i % 2)), 5, 6, .4) for i, a in enumerate((112, 146, 214, 248))], s=.5, occ=[head0])      # Dutt im Nacken, kleiner Hut obendrauf
 put("hair_dutt_f2__head", *[move(q, Matrix.Translation((0, -.39, 1.62)) @ Matrix.Rotation(math.radians(70), 4, "X")) for q in dutt(.115)], s=.4, occ=[head0])
 def az(a, r, z): return V(math.sin(math.radians(a)) * r, math.cos(math.radians(a)) * r * .93, z)
 def lang():
@@ -115,6 +119,7 @@ def afro_f():
 put("hair_afro__head", afro(), cap(AL, .03), occ=[head0], s=.4)
 put("hair_afro_f__head", afro_f(), cut(cap(AL, .03), HL + .035, HT), occ=[head0], s=.4)
 stoppel = lambda: cap(LINE, .008, h_(.8))
+put("hair_iro_g__head", stoppel(), s=.4, occ=[head0])
 def iro():
     o = [stoppel()]
     for i in range(8):

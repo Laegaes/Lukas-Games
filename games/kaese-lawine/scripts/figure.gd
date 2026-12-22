@@ -98,7 +98,7 @@ func dress(l: Dictionary) -> void:
 	_mood = Looks.mood(l)
 	top = 0.79 + Looks.perch(l)
 	for e: Array in Looks.build(l).get("head", []):
-		top = maxf(top, (e[0] as Mesh).get_aabb().end.y + e[1].origin.y - 1.34)
+		top = maxf(top, Looks.summit(e[0]) + e[1].origin.y - 1.34)
 	top *= Looks.HEAD
 
 func head_scale(k: float) -> void:
@@ -622,7 +622,7 @@ func _notice(dt: float) -> void:
 		_wow = 0.7
 		bump(-0.6)
 	_seen = move_toward(_seen, float(see), dt * 3.0)
-	if _seen > 0.0: _gaze = _gaze.lerp(Vector2(clampf(d.x, -1.3, 1.3), 0.0), _seen)
+	if _seen > 0.0: _gaze = _gaze.lerp(Vector2(clampf(d.x, -0.9, 0.9), 0.0), _seen)
 
 func _react(f: Dictionary) -> void:
 	if _seen > 0.0:
