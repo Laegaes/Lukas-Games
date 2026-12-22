@@ -27,7 +27,8 @@ var _new_building := ""
 var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
 var _bot_t := 0.0
-var _cows: Array[MeshInstance3D] = []
+var _cows: Array[Kuh] = []
+var _leben: Hofleben
 var _pile_up: MultiMeshInstance3D       # Käselager auf dem Hof, 21 Laibe in einem Zug gezeichnet
 var lead: Cheese
 var cheeses: Array[Cheese] = []
@@ -172,7 +173,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	_effects()
-	_mouse_mesh = Looks.mouse()
+	_mouse_mesh = Looks.mouse(false, true)
 	mesh = Meshes.cheese(Economy.SORTS[0])
 	riders.setup(self)
 	add_child(riders)
@@ -1018,7 +1019,7 @@ func _process(dt: float) -> void:
 			f.speed = c.linear_velocity.length()
 		if c.role == "helper" and c.has_node("Maus"):
 			var m: Node3D = c.get_node("Maus")
-			m.global_transform = Transform3D(Basis(Vector3.UP, atan2(-c.dir.x, -c.dir.z)).scaled(Vector3.ONE * (1.0 + absf(sin(_t * 14.0)) * 0.1)), c.get_global_transform_interpolated().origin + c.up * c.r)
+			m.global_transform = Transform3D(Basis(Vector3.UP, atan2(-c.dir.x, -c.dir.z)).scaled(Vector3.ONE * Looks.MAUS), c.get_global_transform_interpolated().origin + c.up * c.r)
 	track.held = lead.s if state == St.ROLL and is_instance_valid(lead) else INF
 	_camera(minf(real * 7.0, 1.0))
 	var sp := lead.linear_velocity.length() if is_instance_valid(lead) and state in [St.ROLL, St.RESULT] and not _thrown else 0.0
@@ -1484,22 +1485,17 @@ func _ride_tick(dt: float) -> void:
 			if o.kind == "cow" and o.alive and absf(o.s - lead.s) < 90.0:
 				o.pos = track.world(o.s, clampf(o.lat + sin(_t * 1.6 + o.s) * 6.0, -15.0, 15.0))
 				o.node.position = o.pos + Vector3.UP * absf(sin(_t * 11.0 + o.s)) * 0.4
-				o.node.rotation.y = PI / 2 if cos(_t * 1.6 + o.s) > 0.0 else -PI / 2
+				o.node.rotation.y = lerp_angle(o.node.rotation.y, PI / 2 if cos(_t * 1.6 + o.s) > 0.0 else -PI / 2, minf(dt * 9.0, 1.0))
+				if not o.gold: o.node.material_override = Tiere.herde(int(o.s), 1.0)
 
 ## Kühe, Lager und Betrieb auf der Alm, passend zum Fortschritt
 func _farm_props() -> void:
 	for m in _cows: m.queue_free()
 	_cows.clear()
 	if _pile_up: _pile_up.queue_free()
-	var cow := Meshes.cow()
-	var mat: ShaderMaterial = Meshes.mat().duplicate()
-	mat.set_shader_parameter("tint", [Color.WHITE, Color("f0c8a0"), Color("ff9a8a"), Color("c8b8ff"), Color("ff9ae8"), Color("ffc83a"), Color("8ad8ff"), Color("b8ffb0")][Farm.level("rasse") % 8])
-	mat.set_shader_parameter("glow", 0.0 if Farm.level("rasse") < 4 else 0.35)
 	for i in mini(Farm.cows(), 14):
-		var m := MeshInstance3D.new()
-		m.mesh = cow
-		m.material_override = mat
-		m.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+		var m := Kuh.new()
+		m.baue(i, Farm.level("rasse"))
 		m.position = track.world(1.0, -7.0, 0.05) if i == 0 else track.world(12.0 + ((i - 1) / 4) * 3.6, -13.5 + ((i - 1) % 4) * 3.1)
 		m.rotation.y = 1.9 if i == 0 else i * 2.4
 		add_child(m)
@@ -1520,8 +1516,17 @@ func _farm_life(dt: float) -> void:
 	var full := Farm.stock / Farm.load_max()
 	_pile_up.visible = walk and Farm.stock >= 1.0
 	_pile_up.multimesh.visible_instance_count = clampi(ceili(full * 21.0), 0, 21)
-	for i in _cows.size(): _cows[i].visible = walk
 	spatzen.tick(dt, hero.global_position, walk)
+	_cows[0].zug = hand.pull if walk and hand.busy and hand.at == "cow" else 0.0
+	Tiere.schau(hero.global_position if walk or not is_instance_valid(lead) else lead.global_position)
+	for k in _cows:
+		k.visible = walk
+		if walk and k.lebe(dt, hero.global_position, cam.global_position): sfx.play("moo", -13.0, 0.85 + 0.05 * (k.nr % 7))
+	if not _leben:
+		_leben = Hofleben.new()
+		add_child(_leben)
+	_leben.visible = walk
+	if walk: _leben.tick(dt, _cows, hero.global_position, cam.global_position)
 	sfx.size = empire_size()
 	if walk: sfx.life(dt, Farm.cows(), Farm.level("robo"))
 	while _step < Farm.STEPS.size() and Farm.sold >= Farm.STEPS[_step][1]:
