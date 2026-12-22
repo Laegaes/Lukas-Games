@@ -44,6 +44,10 @@ var _raw: Array[MeshInstance3D] = []
 var _done: Array[MeshInstance3D] = []
 var _pail: Node3D             # steht bei der Kuh
 var _stream: MeshInstance3D
+var _jet: MeshInstance3D      # Milch vom Euter in den Eimer
+var _stool: MeshInstance3D
+var _fire: MeshInstance3D
+var _steam: CPUParticles3D
 var _held: Node3D             # hängt an der Hand
 var _load: Array[MeshInstance3D] = []
 var _drops: CPUParticles3D
@@ -248,32 +252,37 @@ func bot(dt: float) -> void:
 func setup(main: Node3D) -> void:
 	g = main
 	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
-	var brown := Color("8a5a34")
-	for m: MeshInstance3D in g.track.stations:      # Kessel ohne die feste Kelle, die dreht sich jetzt
-		if m.position.distance_to(pos("kettle")) < 1.0: m.mesh = Meshes.merge(_kettle())
-	_milk = _part([[Meshes.cyl(0.95, 0.95, 0.06, 20), Transform3D.IDENTITY, CREAM]])
-	_paddle = _part([[Meshes.cyl(0.07, 0.07, 1.9, 8), Meshes.xf(Vector3(0.42, 0.75, 0), Vector3(0, 0, -14)), brown], [Meshes.box(0.34, 0.5, 0.1), Meshes.at(0.2, -0.15, 0), Color("a8743c")], [Meshes.ball(0.12, 8), Meshes.at(0.65, 1.7, 0), Color("c8323e")]])
+	_milk = _model("milch")
+	_fire = _model("flammen")
+	_fire.position = pos("kettle", 0.12)
+	_fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_steam = _puffs(Color("fffaf0"), 7, 1.7)
+	_steam.position = pos("kettle", 1.75)
+	_model("rampe").position = pos("ramp")
+	_stool = _model("schemel")
+	_paddle = _model("loeffel")
 	_paddle.position = pos("kettle", 1.35)
 	var press := Node3D.new()
 	add_child(press)
 	_press_node = press
 	press.position = pos("press")
 	press.rotation.y = 2.5           # schaut zum Kessel, von dort kommt man
-	_part(_press(), press)
+	_model("presse", press)
 	_plate = Node3D.new()
 	press.add_child(_plate)
-	_part([[Meshes.cyl(0.62, 0.62, 0.18, 18), Meshes.at(0, 0, 0), Color("a8743c")], [Meshes.cyl(0.11, 0.11, 1.5, 10), Meshes.at(0, 0.8, 0), Color("aab4c4")]], _plate)
+	_model("pressplatte", _plate)
 	_lever = Node3D.new()
 	_lever.position = Vector3(0, 2.62, 0.2)
 	press.add_child(_lever)
-	_part([[Meshes.cyl(0.08, 0.08, 2.0, 8), Meshes.xf(Vector3(1.0, 0, 0), Vector3(0, 0, 90)), brown], [Meshes.ball(0.17, 10), Meshes.at(2.0, 0, 0), Color("c8323e")], [Meshes.cyl(0.2, 0.2, 0.4, 10), Meshes.xf(Vector3.ZERO, Vector3(90, 0, 0)), Color("6a7484")]], _lever)
-	for i in 6: _raw.append(_wheel(press, Vector3(-1.45 - (i / 3) * 0.95, 0.3 + (i % 3) * 0.4, 0.1), 0.42))
-	_pallet = _part([[Meshes.box(3.1, 0.12, 1.1), Meshes.at(2.45, 0.08, 0.5), Color("a8743c")]])
+	_model("hebel", _lever)
+	for i in 6: _raw.append(_wheel(press, Vector3(-1.45 - (i / 3) * 0.95, 0.67 + (i % 3) * 0.4, 0.1), 0.42))
+	_pallet = _model("kaesetisch")
 	_pallet.transform = press.transform
-	for i in 9: _done.append(_wheel(_pallet, Vector3(1.5 + (i / 3) * 0.95, 0.3 + (i % 3) * 0.4, 0.5), 0.45))
+	for i in 9: _done.append(_wheel(_pallet, Vector3(1.5 + (i / 3) * 0.95, 0.68 + (i % 3) * 0.42, 0.5), 0.45))
 	_pail = _bucket(self)
 	_pail.position = pos("cow", 0.05) + Vector3(0.55, 0, 1.25)
-	_stream = _part([[Meshes.cyl(0.13, 0.08, 0.95, 8), Transform3D.IDENTITY, Color.WHITE]])
+	_stream = _model("guss")
+	_jet = _model("strahl")
 	_held = _bucket(g.hero._j.foreR)
 	_held.position = Vector3(0, -0.72, 0)
 	for i in 5: _load.append(_wheel(g.hero._j.head, Vector3(0, 0.72 + i * 0.36, 0), 0.4))
@@ -319,6 +328,32 @@ func _part(parts: Array, to: Node3D = self) -> MeshInstance3D:
 	to.add_child(m)
 	return m
 
+func _model(id: String, to: Node3D = self) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = Models.mesh(id)
+	to.add_child(m)
+	return m
+
+func _puffs(c: Color, n: int, life: float) -> CPUParticles3D:      # Dampf
+	var p := CPUParticles3D.new()
+	p.mesh = Meshes.tinted("puff", c)
+	p.amount = n
+	p.lifetime = life
+	p.direction = Vector3.UP
+	p.spread = 18.0
+	p.gravity = Vector3(0, 0.3, 0)
+	p.initial_velocity_min = 0.5
+	p.initial_velocity_max = 0.9
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.45
+	p.scale_amount_min = 0.25
+	p.scale_amount_max = 0.45
+	p.scale_amount_curve = Curve.new()
+	for q: Vector2 in [Vector2(0, 0), Vector2(0.3, 1), Vector2(1, 0)]: p.scale_amount_curve.add_point(q)
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	return p
+
 func _wheel(to: Node3D, p: Vector3, r: float) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.transform = Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3.ONE * r), p)
@@ -342,27 +377,10 @@ func _label(size: float) -> Label3D:
 func _bucket(to: Node3D) -> Node3D:
 	var n := Node3D.new()
 	to.add_child(n)
-	_part([[Meshes.cyl(0.2, 0.27, 0.42, 14), Meshes.at(0, 0.21, 0), Color("b8c2cc")], [Meshes.torus(0.25, 0.3), Meshes.at(0, 0.42, 0), Color("8792a0")], [Meshes.torus(0.24, 0.27), Meshes.xf(Vector3(0, 0.46, 0), Vector3(90, 0, 0)), Color("6a7484")]], n)
-	_part([[Meshes.cyl(0.24, 0.24, 0.03, 14), Transform3D.IDENTITY, Color.WHITE]], n).name = "Milch"
+	_model("eimer", n)
+	var m := _model("milch", n)
+	m.name = "Milch"
 	return n
-
-func _kettle() -> Array:
-	var p := [[Meshes.cyl(0.7, 1.05, 1.1, 20), Meshes.at(0, 1.05, 0), Color("d8803a")], [Meshes.torus(0.95, 1.12), Meshes.at(0, 1.6, 0), Color("ffb060")], [Meshes.cyl(0.9, 0.9, 0.04, 20), Meshes.at(0, 1.42, 0), Color("6a3a1a")]]
-	for i in 5:
-		p.append([Meshes.cyl(0.14, 0.0, 0.5, 6), Meshes.at(cos(i * 1.257) * 0.4, 0.3, sin(i * 1.257) * 0.4), Color(1.0, 0.55, 0.15, 0.5)])
-		p.append([Meshes.ball(0.22, 6), Meshes.at(cos(i * 1.257 + 0.6) * 0.9, 0.12, sin(i * 1.257 + 0.6) * 0.9), Color("8b8f98")])
-	return p
-
-func _press() -> Array:
-	var wood := Color("a8743c")
-	var dark := Color("7a4f2c")
-	var p := [[Meshes.box(2.2, 0.35, 1.5), Meshes.at(0, 0.35, 0), wood], [Meshes.cyl(0.72, 0.72, 0.14, 20), Meshes.at(0, 0.6, 0), Color("cfd6de")], [Meshes.box(0.34, 0.12, 0.5), Meshes.at(0, 0.56, 0.85), Color("cfd6de")],
-		[Meshes.box(2.3, 0.34, 0.42), Meshes.at(0, 2.3, 0), dark], [Meshes.cyl(0.24, 0.24, 0.5, 12), Meshes.at(0, 2.35, 0), Color("6a7484")],
-		[Meshes.box(2.2, 0.12, 1.1), Meshes.at(-1.95, 0.08, 0.1), wood], [Meshes.cyl(0.26, 0.3, 0.35, 12), Meshes.at(0, 0.18, 1.1), Color("b8c2cc")]]
-	for x in [-0.95, 0.95]:
-		p.append([Meshes.box(0.26, 2.3, 0.3), Meshes.at(x, 1.2, 0), dark])
-		p.append([Meshes.box(0.34, 0.2, 1.7), Meshes.at(x, 0.1, 0), dark])
-	return p
 
 ## Haltung der Figur bei der Arbeit, "" = normale Bewegung
 func pose() -> String:
@@ -406,7 +424,19 @@ func _process(dt: float) -> void:
 		var m: Node3D = b.get_node("Milch")
 		m.visible = fill > 0.0
 		m.position.y = 0.05 + 0.34 * fill
-		m.scale = Vector3(0.75 + 0.25 * fill, 1, 0.75 + 0.25 * fill)
+		m.scale = Vector3(0.24 + 0.055 * fill, 0.6, 0.24 + 0.055 * fill)      # Milchspiegel hat Radius 0.95
+		m.rotation.y = _t * 0.4
+	# Milchstrahl, erst links, dann rechts; der Schemel rutscht unter den Hintern
+	var milking: bool = busy and _step == "milk"
+	var side := -0.09 if pull < 0.5 else 0.09
+	var squirt := sin(fposmod(pull * 2.0, 1.0) * PI)
+	_jet.visible = milking and squirt > 0.25 and _pail.visible
+	if _jet.visible:
+		var udder: Vector3 = g._cows[0].transform * Vector3(side, 0.5, -0.45)
+		var to: Vector3 = _pail.position + Vector3.UP * 0.12 - udder
+		var flat := Vector3(to.x, 0, to.z)
+		_jet.transform = Transform3D(Basis(to, Vector3.UP * 0.8, flat.cross(Vector3.UP).normalized() * squirt), udder)
+	_stool.position = _stool.position.lerp((hero.position if milking and hero.speed < 0.6 else pos("cow") + Vector3(1.35, 0.03, 1.75)), minf(dt * 14.0, 1.0) if dt > 0.0 else 1.0)
 	# Laibe auf dem Kopf
 	_loaves(_load, Farm.hands if on else 0.0, false)
 	for i in _load.size(): _load[i].position.x = sin(_t * 5.0 + i * 0.6) * 0.025 * (i + 1) * minf(hero.speed * 0.4 + 0.3, 1.4)
@@ -416,6 +446,11 @@ func _process(dt: float) -> void:
 	_milk.position = pos("kettle", lerpf(1.44, 1.6, lvl))
 	if busy and _step == "stir": _turn = lerp_angle(_turn, smoothstep(0.0, 1.0, pull) * TAU, minf(dt * 14.0, 1.0))
 	_paddle.rotation.y = -_turn
+	_milk.rotation.y = -_turn * 1.0 - _t * 0.15
+	var hot := 1.35 if busy and at == "kettle" else 1.0
+	_fire.scale = Vector3(1.0 + 0.05 * sin(_t * 9.0), hot * (1.0 + 0.16 * sin(_t * 13.0) + 0.1 * sin(_t * 21.0 + 1.0)), 1.0 + 0.05 * cos(_t * 8.0))
+	_fire.rotation.y = 0.12 * sin(_t * 5.0)
+	_steam.emitting = Farm.milk >= Farm.MILK or busy and _step == "stir"
 	_paddle.visible = not Farm.has("senn")     # dann schieben die Mäuse ihr Drehkreuz
 	# Presse
 	_press_node.visible = not Farm.has("presse")
@@ -431,7 +466,7 @@ func _process(dt: float) -> void:
 	_loaves(_raw, Farm.raw, true)
 	_loaves(_done, Farm.done, false)
 	if not _raw.is_empty() and _raw[0].visible:      # der erste liegt unter der Platte
-		_raw[0].position = Vector3(0, 0.67 + (_plate_y - 0.85) * 0.5, 0)
+		_raw[0].position = Vector3(0, 0.67 + (_plate_y - 0.82) * 0.5, 0)
 		_raw[0].scale = Vector3(0.6 * clampf((_plate_y - 0.72) / 0.8, 0.35, 1.2), 0.6, 0.6)
 	# Schweiss
 	_drops.emitting = on and _sweat > 0.55
