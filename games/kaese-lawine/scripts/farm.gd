@@ -46,6 +46,7 @@ static var push := 0
 static var done := 0.0        # gepresst, wartet auf den Transport
 static var hands := 0.0       # Laibe, die man gerade trägt
 static var stock := 0.0
+static var away := 0.0        # Ladung der laufenden Fahrt. Im Spielstand zählt sie zum Lager, bis sie verkauft ist
 static var bank := 0.0
 static var sold := 0.0        # insgesamt, zählt zum Ziel
 static var run := 0.0         # seit dem letzten Reifen
@@ -65,6 +66,7 @@ static func reset() -> void:
 	hands = 0.0
 	milk = 0.0
 	stock = 0.0
+	away = 0.0
 	bank = 0.0
 	run = 0.0
 	lv = {}
@@ -255,7 +257,7 @@ static func prestige() -> int:
 
 static func data() -> Dictionary:
 	stamp = Time.get_unix_time_from_system()
-	return {"stir": stir, "push": push, "pail": pail, "can": can, "raw": raw, "done": done, "hands": hands, "milk": milk, "stock": stock, "bank": bank, "sold": sold, "run": run, "gold": gold, "lv": lv, "stamp": stamp, "played": played, "won": won}
+	return {"stir": stir, "push": push, "pail": pail, "can": can, "raw": raw, "done": done, "hands": hands, "milk": milk, "stock": stock + away, "bank": bank, "sold": sold, "run": run, "gold": gold, "lv": lv, "stamp": stamp, "played": played, "won": won}
 
 static func read(d: Dictionary) -> void:
 	reset()
@@ -271,7 +273,7 @@ static func read(d: Dictionary) -> void:
 	bank = _f(d.get("bank"))
 	sold = _f(d.get("sold"))
 	run = _f(d.get("run"))
-	gold = int(_f(d.get("gold")))
+	gold = int(minf(_f(d.get("gold")), 1.0e15))
 	stamp = _f(d.get("stamp"))
 	played = _f(d.get("played"))
 	won = d.get("won", false) == true
@@ -279,6 +281,7 @@ static func read(d: Dictionary) -> void:
 		for id: String in LIST: lv[id] = clampi(int(_f(d.lv.get(id, 0))), 0, LIST[id].max)
 		if not d.lv.has("band") and level("senn") > 0:      # Spielstand von vor der Fabrik: Automatik behalten
 			for id: String in ["leitung", "presse", "band"]: lv[id] = 1
+		elif not d.lv.has("leitung") and level("robo") > 0: lv.leitung = 1      # der alte Roboter molk direkt in den Kessel
 
 static func _f(v) -> float:
-	return maxf(float(v), 0.0) if (v is float or v is int) and is_finite(float(v)) else 0.0
+	return clampf(float(v), 0.0, 1.0e60) if (v is float or v is int) and is_finite(float(v)) else 0.0

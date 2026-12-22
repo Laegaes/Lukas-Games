@@ -621,9 +621,10 @@ func _gold_button() -> Button:
 	p.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	p.pressed.connect(func() -> void:
 		if not p.has_meta("sure"):
-			p.set_meta("sure", true)
+			p.set_meta("sure", Time.get_ticks_msec())
 			p.text = "Wirklich? Taler, Lager und Upgrades gehen auf null, Gebäude bleiben. Nochmal klicken."
 			return
+		if Time.get_ticks_msec() - int(p.get_meta("sure")) < 600: return      # ein Doppelklick ist noch keine Antwort
 		sound.emit("fanfare", 1.0)
 		Farm.prestige()
 		bought.emit()
