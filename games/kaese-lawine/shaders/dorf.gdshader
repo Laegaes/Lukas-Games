@@ -51,6 +51,6 @@ void fragment() {
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;
 	IRRADIANCE = vec4(umgebung(NORMAL, up) * 1.9 + l_rand * 0.10, 1.0);      // helle Hauswände werfen sich gegenseitig Licht zu
-	EMISSION = (c * 0.8 + 0.06) * rand_licht(NORMAL, VIEW, up) + c * (COLOR.a < 0.9 ? 1.25 + blink : 0.0);
+	EMISSION = (c * 0.8 + 0.06) * rand_licht(NORMAL, VIEW, up) + c * (COLOR.a < 0.9 ? 1.25 + blink : 0.0) + c * 0.32 * smoothstep(90.0, 260.0, length(VERTEX));      // von weit oben leuchtet das Dorf aus dem Tal
 	FOG = vec4(nebel, 1.0 - exp(-length(VERTEX) * dicht));
 }
