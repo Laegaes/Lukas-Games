@@ -82,6 +82,7 @@ func setup(seed_value: int) -> void:
 	_decor(seed_value)
 	boden.hof()
 	boden.schatten(self)
+	_teilen()
 	boden.fertig()
 
 static func cx(s: float) -> float:
@@ -187,10 +188,40 @@ func _weite(n: MeshInstance3D, kind: String) -> void:
 	n.visibility_range_end = WEIT.get(kind, 230.0) * _sicht
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind in FLACH or kind in ["coin", "geysir"] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
+## Grosse MultiMeshes (Bäume, Gras, Blumen) in Abschnitte zu 80 m zerlegen: was hinter der Kamera oder weit weg ist, wird nicht gezeichnet
+func _teilen() -> void:
+	for m: MultiMeshInstance3D in find_children("*", "MultiMeshInstance3D", false, false):
+		var alt := m.multimesh
+		if alt.instance_count < 100: continue
+		var teile := {}
+		for i in alt.instance_count: teile.get_or_add(int(floorf(-alt.get_instance_transform(i).origin.z / 80.0)), []).append(i)
+		var hoch := alt.mesh.get_aabb().size.y
+		for k in teile:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = alt.mesh
+			mm.instance_count = teile[k].size()
+			var mitte := Vector3(0, 0, -(k + 0.5) * 80.0)
+			for j in teile[k].size():
+				var x := alt.get_instance_transform(teile[k][j])
+				if j == 0: mitte.y = x.origin.y
+				x.origin -= mitte
+				mm.set_instance_transform(j, x)
+			var n := MultiMeshInstance3D.new()
+			n.multimesh = mm
+			n.position = mitte
+			n.cast_shadow = m.cast_shadow
+			n.material_override = m.material_override
+			n.set_meta("teil", 900.0 if hoch > 3.0 else 190.0)
+			n.visibility_range_end = n.get_meta("teil") * _sicht
+			add_child(n)
+		m.queue_free()
+
 func sicht(f: float) -> void:
 	_sicht = f
 	for n in get_children():
 		if n.has_meta("art"): _weite(n, n.get_meta("art"))
+		elif n.has_meta("teil"): n.visibility_range_end = n.get_meta("teil") * maxf(f, 0.6 if n.get_meta("teil") > 500.0 else 0.0)
 
 ## Etwas aufstellen. Harte Hindernisse zu nah an der sicheren Linie werden weggelassen (dann null).
 func put(kind: String, s: float, lat: float, yaw := 0.0, up := 0.0) -> Obj:
