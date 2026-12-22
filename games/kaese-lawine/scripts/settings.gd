@@ -33,7 +33,7 @@ static func grafik(g: Node) -> void:
 	w.scaling_3d_scale = [0.6, 0.8, 1.0][n]
 	w.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X][n]
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][n], true)
-	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][n])
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW][n])
 	g.stimmung.stufe(n)
 	g.track.sicht([0.5, 0.75, 1.0][n])
 	_weit = [0.6, 0.8, 1.0][n]

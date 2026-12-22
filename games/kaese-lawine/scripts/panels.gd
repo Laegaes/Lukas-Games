@@ -798,7 +798,11 @@ func open_options() -> void:
 	gap.size_flags_vertical = SIZE_EXPAND_FILL
 	_box.add_child(gap)
 	var step := [0]
-	var w := Hud.button("Spielstand löschen", 20, Vector2(0, 54), Color("a03a34"))
+	var w := Hud.button("Spielstand löschen", 17, Vector2(0, 54), Color("a03a34"))
+	w.size_flags_horizontal = SIZE_EXPAND_FILL
+	var reihe := HBoxContainer.new()               # nebeneinander, damit es auf Handys nicht zu hoch wird
+	reihe.add_theme_constant_override("separation", 8)
+	_box.add_child(reihe)
 	w.name = "wipe"
 	w.pressed.connect(func() -> void:
 		step[0] += 1
@@ -810,13 +814,13 @@ func open_options() -> void:
 			visible = false
 			page = ""
 			wiped.emit())
-	_box.add_child(w)
+	reihe.add_child(w)
 	if not OS.has_feature("web"):
-		var q := Hud.button("Speichern und beenden", 20, Vector2(0, 54), Color("3a3d4d"))
+		var q := Hud.button("Speichern und beenden", 17, Vector2(0, 54), Color("3a3d4d"))
 		q.pressed.connect(func() -> void:
 			Profile.save()
 			get_tree().quit())
-		_box.add_child(q)
+		reihe.add_child(q)
 
 func _grafik() -> void:
 	var h := HBoxContainer.new()

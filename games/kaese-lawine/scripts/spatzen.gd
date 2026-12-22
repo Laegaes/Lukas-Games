@@ -4,7 +4,7 @@ extends Node3D
 ## Drei Haltungen (sitzt, Flügel oben, Flügel unten) sind drei MultiMeshes, mehr kostet das nicht.
 
 const PLATZ := [Vector2(-7, 9), Vector2(-9, -9), Vector2(13, 13), Vector2(12, -9), Vector2(-14, 5), Vector2(4, 14), Vector2(-4, -11), Vector2(17, 4)]     # (s, quer)
-const FARBE := [["a8683c", "e8cda0", "6a3f28"], ["7f9cc8", "ffffff", "e8683c"], ["d8502c", "ffb84a", "5a2430"], ["8a7ad8", "ffe08a", "5a48a8"]]           # Rücken, Bauch, Flügel je Berg
+const FARBE := [["c98d58", "f2dcb4", "8f5c3a"], ["7f9cc8", "ffffff", "e8683c"], ["d8502c", "ffb84a", "5a2430"], ["8a7ad8", "ffe08a", "5a48a8"]]           # Rücken, Bauch, Flügel je Berg
 const NAH := 3.4
 
 var track: Track
@@ -23,7 +23,7 @@ func setup(t: Track) -> void:
 		add_child(m)
 		_bilder.append(m)
 	for i in 5:
-		var p := _nahe(0)
+		var p := _nahe([0, 0, 0, 1, 2][i])
 		_v.append({"pos": p, "von": p, "nach": p, "flug": 1.0, "dreh": _r.randf() * TAU, "t": _r.randf() * 3.0, "hop": 1.0, "ort": 0, "warte": 0.0})
 
 static func _mesh(haltung: int) -> ArrayMesh:
@@ -46,7 +46,7 @@ static func _mesh(haltung: int) -> ArrayMesh:
 
 func _nahe(ort: int) -> Vector3:
 	var p: Vector2 = PLATZ[ort]
-	return track.world(p.x + _r.randf_range(-1.6, 1.6), p.y + _r.randf_range(-1.6, 1.6))
+	return track.world(p.x + _r.randf_range(-2.2, 2.2), p.y + _r.randf_range(-2.2, 2.2))
 
 func tick(dt: float, wer: Vector3, da: bool) -> void:
 	visible = da
@@ -60,11 +60,11 @@ func tick(dt: float, wer: Vector3, da: bool) -> void:
 		var bild := 0
 		if v.flug < 1.0:
 			v.flug = minf(v.flug + dt / 1.9, 1.0)
-			var f := smoothstep(0.0, 1.0, v.flug)
-			v.pos = v.von.lerp(v.nach, f) + Vector3.UP * sin(v.flug * PI) * 3.4
+			var f := smoothstep(0.0, 1.0, maxf(v.flug, 0.0))
+			v.pos = v.von.lerp(v.nach, f) + Vector3.UP * sin(maxf(v.flug, 0.0) * PI) * 3.4
 			var d: Vector3 = v.nach - v.von
 			v.dreh = atan2(d.x, d.z)
-			bild = 1 if fmod(t * 11.0 + i * 0.37, 1.0) < 0.5 else 2
+			bild = 0 if v.flug < 0.0 else 1 if fmod(t * 11.0 + i * 0.37, 1.0) < 0.5 else 2
 		else:
 			v.warte -= dt
 			if v.pos.distance_to(wer) < NAH and v.warte < 0.0: _auf(i, wer)
@@ -95,5 +95,5 @@ func _auf(i: int, wer: Vector3) -> void:     # weg, und zwar dorthin, wo gerade 
 		if track.world(PLATZ[ort].x, PLATZ[ort].y).distance_to(wer) > 8.0: break
 	_v[i].von = _v[i].pos
 	_v[i].nach = _nahe(ort)
-	_v[i].flug = 0.0
+	_v[i].flug = -0.05 * i                 # nicht alle im selben Augenblick
 	_v[i].warte = 0.6

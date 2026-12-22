@@ -65,7 +65,7 @@ void sky() {
 			}
 		}
 		if (night > 0.5 && moon > 0.5) {
-			vec3 m = normalize(vec3(-0.46, 0.34, -1.0));      // Käsemond mit Löchern
+			vec3 m = normalize(vec3(-0.36, 0.25, -1.0));      // Käsemond mit Löchern
 			vec2 p = kugel(e, m) / 0.095;
 			if (dot(e, m) > 0.0) {
 				float a = length(p);
@@ -75,7 +75,7 @@ void sky() {
 				c += vec3(0.35, 0.28, 0.12) * exp(-max(a - 1.0, 0.0) * 1.6) * 0.5 * step(1.0, a);
 			}
 		} else if (art == 3) {                               // die Erde
-			vec3 m = normalize(vec3(0.30, 0.36, -1.0));
+			vec3 m = normalize(vec3(-0.34, 0.27, -1.0));
 			vec2 p = kugel(e, m) / 0.125;
 			float a = length(p);
 			if (dot(e, m) > 0.0) {

@@ -5,7 +5,7 @@ render_mode specular_disabled;
 #include "res://shaders/licht.gdshaderinc"
 uniform int art = 0;                     // 0 Wiese, 1 Schnee, 2 Lava, 3 Mond
 uniform sampler2D bild : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D felsbild : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D felsbild : filter_linear_mipmap, repeat_enable;
 uniform sampler2D rausch : filter_linear_mipmap, repeat_enable;
 uniform sampler2D flecken : filter_linear, repeat_disable;      // R Trampelpfad, G Schatten unter Bäumen
 uniform vec3 g1; uniform vec3 g2; uniform vec3 side; uniform vec3 rock; uniform vec3 peak; uniform vec3 goal; uniform vec3 ramp1; uniform vec3 ramp2;
@@ -74,32 +74,36 @@ void fragment() {
 		c = mix(c, c * vec3(0.80, 0.58, 0.34), clamp((t.a - 0.2) * 1.25, 0.0, 1.0) * 0.55 * (0.35 + 0.65 * nah));
 	}
 
-	// Fels, darüber der Gipfel
-	vec4 k = texture(felsbild, vec2(p.y, d * 1.35) / 17.0);
-	float unruhe = (r.g - 0.5) * 16.0 + (rm - 0.5) * 7.0;
-	float fels = smoothstep(-0.35, 0.35, (d - fels_ab + unruhe) * 0.22 + (k.a - 0.5) * 1.7);
-	vec3 fc = f(rock) * mix(vec3(1.0), k.rgb * 2.0, 0.95) * (0.85 + 0.3 * r.b);
-	c *= 1.0 - 0.35 * smoothstep(-2.2, 0.0, (d - fels_ab + unruhe) * 0.22 + (k.a - 0.5) * 1.7) * (1.0 - fels);      // Fuss des Felsens
-	c = mix(c, fc, fels);
+	// Fels, Zungen und Gipfel gibt es nur am Hang: auf der Piste spart das vier Bildzugriffe
+	float fels = 0.0;
+	if (d > 16.0) {
+		// Fels, darüber der Gipfel
+		vec4 k = texture(felsbild, vec2(p.y, d * 1.35) / 17.0);
+		float unruhe = (r.g - 0.5) * 16.0 + (rm - 0.5) * 7.0;
+		fels = smoothstep(-0.35, 0.35, (d - fels_ab + unruhe) * 0.22 + (k.a - 0.5) * 1.7);
+		vec3 fc = f(rock) * mix(vec3(1.0), k.rgb * 2.0, art == 3 ? 0.6 : 0.95) * (0.85 + 0.3 * r.b);
+		c *= 1.0 - 0.35 * smoothstep(-2.2, 0.0, (d - fels_ab + unruhe) * 0.22 + (k.a - 0.5) * 1.7) * (1.0 - fels);      // Fuss des Felsens
+		c = mix(c, fc, fels);
 
-	// Zungen, die vom Grat herunterlaufen
-	float quer = texture(rausch, vec2(s / 70.0, 0.31 + sign(lat) * 0.2)).r + (texture(rausch, vec2(s / 26.0, d / 60.0)).g - 0.5) * 0.16;
-	float zw = breite - abs(quer - 0.5) - max(24.0 - d, 0.0) * 0.0035 - max(18.0 - d, 0.0) * 0.05;
-	float zunge = smoothstep(0.0, 0.004, zw + (t.g - 0.5) * 0.012);
-	if (zunge > 0.0 || zw > -0.02) {
-		float lauf = texture(rausch, vec2(s / 9.0, d / 22.0 + TIME * 0.035 * step(0.01, strom_glut))).g;
-		vec3 zc = f(strom) * (0.65 + 0.7 * smoothstep(0.35, 0.65, lauf));
-		if (strom_glut > 0.0) zc = mix(zc * vec3(0.45, 0.25, 0.3), zc * vec3(1.15, 1.25, 1.1), smoothstep(0.0, 0.014, zw + (lauf - 0.5) * 0.03));
-		else zc *= mix(vec3(1.0), k.rgb * 2.0, 0.8);
-		c = mix(c * (1.0 - 0.45 * smoothstep(-0.012, 0.0, zw)), zc, zunge);
-		leucht = mix(leucht, strom_glut * (0.35 + 0.65 * smoothstep(0.0, 0.016, zw)), zunge);
+		// Zungen, die vom Grat herunterlaufen
+		float quer = texture(rausch, vec2(s / 70.0, 0.31 + sign(lat) * 0.2)).r + (texture(rausch, vec2(s / 26.0, d / 60.0)).g - 0.5) * 0.16;
+		float zw = breite - abs(quer - 0.5) - max(24.0 - d, 0.0) * 0.0035 - max(18.0 - d, 0.0) * 0.05;
+		float zunge = smoothstep(0.0, 0.004, zw + (t.g - 0.5) * 0.012);
+		if (zunge > 0.0 || zw > -0.02) {
+			float lauf = texture(rausch, vec2(s / (art == 3 ? 26.0 : 9.0), d / (art == 3 ? 40.0 : 22.0) + TIME * 0.035 * step(0.01, strom_glut))).g;
+			vec3 zc = f(strom) * (0.65 + 0.7 * smoothstep(0.35, 0.65, lauf));
+			if (strom_glut > 0.0) zc = mix(zc * vec3(0.45, 0.25, 0.3), zc * vec3(1.15, 1.25, 1.1), smoothstep(0.0, 0.014, zw + (lauf - 0.5) * 0.03));
+			else zc *= mix(vec3(1.0), k.rgb * 2.0, 0.8);
+			c = mix(c * (1.0 - 0.45 * smoothstep(-0.012, 0.0, zw)), zc, zunge);
+			leucht = mix(leucht, strom_glut * (0.35 + 0.65 * smoothstep(0.0, 0.016, zw)), zunge);
+		}
+
+		float gz = (d - gipfel_ab + unruhe * 0.55) * 0.34 + (0.5 - k.a) * 1.5;
+		float gipfel = smoothstep(-0.25, 0.25, gz);
+		c = mix(c * (1.0 - 0.38 * smoothstep(-1.3, -0.1, gz)), f(peak) * (0.90 + 0.2 * weit.g), gipfel);
+		leucht *= 1.0 - gipfel;
+		if (art == 2) leucht += gipfel * 0.55;
 	}
-
-	float gz = (d - gipfel_ab + unruhe * 0.55) * 0.34 + (0.5 - k.a) * 1.5;
-	float gipfel = smoothstep(-0.25, 0.25, gz);
-	c = mix(c * (1.0 - 0.38 * smoothstep(-1.3, -0.1, gz)), f(peak) * (0.90 + 0.2 * weit.g), gipfel);
-	leucht *= 1.0 - gipfel;
-	if (art == 2) leucht += gipfel * 0.55;
 
 	// Ziel: Sand und Karo-Streifen
 	float zs = smoothstep(-0.3, 0.3, s - ziel + 3.0 + (hoch - 0.5) * 1.5) * (1.0 - smoothstep(-0.6, 0.6, d - 24.0 + (hoch - 0.5) * 3.0));
@@ -108,7 +112,7 @@ void fragment() {
 	c = mix(c, mix(vec3(0.05, 0.04, 0.05), vec3(0.86, 0.83, 0.76), mod(floor(lat) + floor(s), 2.0)) * (0.8 + 0.4 * t.g), ks * 0.9);
 
 	// Schanzen: Bohlen mit Pfeilen bergab
-	for (int i = 0; i < 5; i++) {
+	if (d < 17.2) for (int i = 0; i < 5; i++) {
 		float u = s - ramps[i];
 		if (u > -15.0 && u < 0.5 && d < 16.6 + (hoch - 0.5)) {
 			float b = (u + 15.0) / 1.29;                  // zwölf Bohlen
