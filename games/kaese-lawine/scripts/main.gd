@@ -21,6 +21,7 @@ var guide := Guide.new()
 var _feat_in := 1.0
 var empire := EmpireView.new()
 var hand := Handwork.new()     # Melken, Schleppen, Rühren, Pressen
+var works := Works.new()       # Maschinen und Fließbänder
 var _new_building := ""
 var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
@@ -129,6 +130,9 @@ func _ready() -> void:
 	empire.sound.connect(func(id: String) -> void: sfx.play({"klopf": "hammer", "coin": "fertig", "fanfare": "etappe"}.get(id, id)))
 	empire.build_asked.connect(build)
 	add_child(empire)
+	works.setup(track)
+	works.sound.connect(func(id: String) -> void: sfx.play({"klopf": "hammer"}.get(id, id), -4.0))
+	add_child(works)
 	hero.dress(Profile.look)
 	add_child(hero)
 	add_child(hud)
@@ -280,6 +284,7 @@ func _to_alm() -> void:
 	track.relay(week * 1000 + Profile.rounds)
 	for m in track.stations: m.visible = true
 	empire.visible = true
+	works.visible = true
 	mesh = Meshes.cheese(eco.sort_def())
 	shiny = false
 	lead = _spawn("lead", 0.0, 0.0)
@@ -374,6 +379,7 @@ func start_round() -> void:
 	if is_instance_valid(lead): _remove(lead)
 	for m in track.stations: m.visible = false
 	empire.visible = false
+	works.visible = false
 	sfx.music("fahrt")
 	if Profile.rounds > 0: _roll_shiny()
 	_set_ride(Rides.pick(_last_ride) if Profile.rounds > 0 else "")
@@ -1176,6 +1182,8 @@ func _wire_extras() -> void:
 		party.hello())                # vielleicht mit neuem Namen
 	panels.bought.connect(_farm_props)
 	panels.counted.connect(quest)
+	panels.bought.connect(works.refresh)
+	panels.closed.connect(works.parade)
 	panels.wiped.connect(func() -> void:
 		save_now()                    # sonst holt die zweite Kopie im Browser den alten Stand zurück
 		get_tree().reload_current_scene())

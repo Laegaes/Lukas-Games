@@ -34,6 +34,8 @@ var _bot_in := 0.0
 var _turn := 0.0
 var _plate_y := 0.0
 var _t := 0.0
+var _press_node: Node3D       # die Handpresse, weicht der Dampfpresse aus Works
+var _pallet: Node3D           # hier liegen die fertigen Laibe zum Abholen
 var _paddle: MeshInstance3D
 var _milk: MeshInstance3D
 var _lever: Node3D
@@ -48,7 +50,6 @@ var _drops: CPUParticles3D
 var _ring: MeshInstance3D
 var _ring_mat := ShaderMaterial.new()
 var _ring_text: Label3D
-var _signs := {}
 
 # --- Regeln, ohne Bild: auch für Bot und Simulation --------------------------
 
@@ -68,17 +69,6 @@ static func todo() -> String:
 	if Farm.pail >= Farm.pail_max() or Farm.pail > 0.0 and Farm.milk + Farm.pail >= Farm.MILK * Farm.batch(): return "kettle"
 	return "kettle" if Farm.milk >= Farm.MILK * Farm.batch() else "cow"
 
-## Was eine Station ganz von allein macht ("" = Handarbeit)
-static func auto(where: String) -> String:
-	match where:
-		"cow":
-			if Farm.has("robo"): return "Läuft von allein" if Farm.has("leitung") else "Der Roboter melkt.\nEimer voll abholen!"
-			if Farm.has("leitung"): return "Milch läuft von allein\nin den Kessel"
-		"kettle": if Farm.has("senn"): return "Läuft von allein" if Farm.has("leitung") else "Der Senn rührt von allein.\nEr braucht nur Milch!"
-		"press": if Farm.has("presse"): return "Läuft von allein" if Farm.has("band") else "Presst von allein.\nLaibe abholen!"
-		"ramp": if Farm.has("band"): return "Das Förderband trägt\nvon allein"
-	return ""
-
 static func slow() -> float:
 	return maxf((1.0 - 0.4 * minf(Farm.pail / Farm.pail_max(), 1.0)) * (0.6 if Farm.hands > 0.0 else 1.0), 0.45)
 
@@ -89,16 +79,18 @@ static func text(where: String) -> String:
 		"cow":
 			if st == "": return "Eimer voll! Ab zum Kessel"
 			if Farm.has("robo"): return "Läuft von allein   (mithelfen: gedrückt halten)" if Farm.has("leitung") else "Eimer am Roboter füllen   (%s L)" % Farm.num(snappedf(Farm.can, 0.1))
-			return "Kuh melken   (gedrückt halten)"
+			return "Kuh melken   (die Milch läuft von allein weiter)" if Farm.has("leitung") else "Kuh melken   (gedrückt halten)"
 		"kettle":
 			if st == "pour": return "Eimer in den Kessel kippen"
+			if st == "" and Farm.has("senn"): return "Rührt von allein, braucht aber Milch"
 			if st == "": return "Zu wenig Milch   (%s von %d Litern)" % [Farm.num(floorf(Farm.milk * 10.0) / 10.0), int(Farm.MILK)]
 			return "Läuft von allein   (mithelfen: gedrückt halten)" if Farm.has("senn") else "Käse rühren   (gedrückt halten)"
 		"press":
 			if st == "push": return "Käse pressen   (gedrückt halten)"
-			if st == "grab": return "Laib auf den Kopf nehmen" if Farm.hands_max() < 2.0 else "Laibe auf den Kopf nehmen   (bis zu %s)" % Farm.num(Farm.hands_max())
+			if st == "grab": return ("Laib auf den Kopf nehmen" if Farm.hands_max() < 2.0 else "Laibe auf den Kopf nehmen, bis zu %s" % Farm.num(Farm.hands_max())) + ("   (gepresst wird von allein)" if Farm.has("presse") else "")
 			if Farm.hands > 0.0: return "Kopf voll! Ab zur Rampe"
-			return "Läuft von allein" if auto("press") == "Läuft von allein" else "Nichts zu pressen. Erst im Kessel rühren"
+			if Farm.has("presse"): return "Läuft von allein" if Farm.has("band") else "Presst von allein. Gleich liegt hier Käse!"
+			return "Nichts zu pressen. Erst im Kessel rühren"
 		"ramp": return "Laib ablegen" if Farm.hands < 2.0 else "%s Laibe ablegen" % Farm.num(Farm.hands)
 	return ""
 
@@ -264,6 +256,7 @@ func setup(main: Node3D) -> void:
 	_paddle.position = pos("kettle", 1.35)
 	var press := Node3D.new()
 	add_child(press)
+	_press_node = press
 	press.position = pos("press")
 	press.rotation.y = 2.5           # schaut zum Kessel, von dort kommt man
 	_part(_press(), press)
@@ -275,7 +268,9 @@ func setup(main: Node3D) -> void:
 	press.add_child(_lever)
 	_part([[Meshes.cyl(0.08, 0.08, 2.0, 8), Meshes.xf(Vector3(1.0, 0, 0), Vector3(0, 0, 90)), brown], [Meshes.ball(0.17, 10), Meshes.at(2.0, 0, 0), Color("c8323e")], [Meshes.cyl(0.2, 0.2, 0.4, 10), Meshes.xf(Vector3.ZERO, Vector3(90, 0, 0)), Color("6a7484")]], _lever)
 	for i in 6: _raw.append(_wheel(press, Vector3(-1.45 - (i / 3) * 0.95, 0.3 + (i % 3) * 0.4, 0.1), 0.42))
-	for i in 9: _done.append(_wheel(press, Vector3(1.5 + (i / 3) * 0.95, 0.3 + (i % 3) * 0.4, 0.5), 0.45))
+	_pallet = _part([[Meshes.box(3.1, 0.12, 1.1), Meshes.at(2.45, 0.08, 0.5), Color("a8743c")]])
+	_pallet.transform = press.transform
+	for i in 9: _done.append(_wheel(_pallet, Vector3(1.5 + (i / 3) * 0.95, 0.3 + (i % 3) * 0.4, 0.5), 0.45))
 	_pail = _bucket(self)
 	_pail.position = pos("cow", 0.05) + Vector3(0.55, 0, 1.25)
 	_stream = _part([[Meshes.cyl(0.13, 0.08, 0.95, 8), Transform3D.IDENTITY, Color.WHITE]])
@@ -316,11 +311,6 @@ func setup(main: Node3D) -> void:
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring)
 	_ring_text = _label(0.0075)
-	for id: String in SPOTS:
-		_signs[id] = _label(0.0085)
-		_signs[id].position = pos(id, UP[id] + 0.3)
-		_signs[id].modulate = Color("9dff9a")
-		_signs[id].no_depth_test = false
 	_process(0.0)
 
 func _part(parts: Array, to: Node3D = self) -> MeshInstance3D:
@@ -368,7 +358,7 @@ func _press() -> Array:
 	var dark := Color("7a4f2c")
 	var p := [[Meshes.box(2.2, 0.35, 1.5), Meshes.at(0, 0.35, 0), wood], [Meshes.cyl(0.72, 0.72, 0.14, 20), Meshes.at(0, 0.6, 0), Color("cfd6de")], [Meshes.box(0.34, 0.12, 0.5), Meshes.at(0, 0.56, 0.85), Color("cfd6de")],
 		[Meshes.box(2.3, 0.34, 0.42), Meshes.at(0, 2.3, 0), dark], [Meshes.cyl(0.24, 0.24, 0.5, 12), Meshes.at(0, 2.35, 0), Color("6a7484")],
-		[Meshes.box(2.2, 0.12, 1.1), Meshes.at(-1.95, 0.08, 0.1), wood], [Meshes.box(3.1, 0.12, 1.1), Meshes.at(2.45, 0.08, 0.5), wood], [Meshes.cyl(0.26, 0.3, 0.35, 12), Meshes.at(0, 0.18, 1.1), Color("b8c2cc")]]
+		[Meshes.box(2.2, 0.12, 1.1), Meshes.at(-1.95, 0.08, 0.1), wood], [Meshes.cyl(0.26, 0.3, 0.35, 12), Meshes.at(0, 0.18, 1.1), Color("b8c2cc")]]
 	for x in [-0.95, 0.95]:
 		p.append([Meshes.box(0.26, 2.3, 0.3), Meshes.at(x, 1.2, 0), dark])
 		p.append([Meshes.box(0.34, 0.2, 1.7), Meshes.at(x, 0.1, 0), dark])
@@ -425,20 +415,22 @@ func _process(dt: float) -> void:
 	_milk.visible = Farm.milk > 0.0
 	_milk.position = pos("kettle", lerpf(1.44, 1.6, lvl))
 	if busy and _step == "stir": _turn = lerp_angle(_turn, smoothstep(0.0, 1.0, pull) * TAU, minf(dt * 14.0, 1.0))
-	elif Farm.has("senn") and Farm.milk >= Farm.MILK: _turn += dt * 5.0
 	_paddle.rotation.y = -_turn
+	_paddle.visible = not Farm.has("senn")     # dann schieben die Mäuse ihr Drehkreuz
 	# Presse
-	var down := sin(pull * PI) if busy and _step == "push" else (absf(sin(_t * 3.0)) if Farm.has("presse") and Farm.cook_rate() > 0.0 else 0.0)
+	_press_node.visible = not Farm.has("presse")
+	_pallet.visible = not Farm.has("presse") or not Farm.has("band")
+	var down := sin(pull * PI) if busy and _step == "push" else 0.0
 	_lever.rotation.z = lerpf(0.55, -0.45, down)
 	if busy and _step == "push":               # der Hebel schwenkt zu dem, der zieht
 		var p: Vector3 = _lever.get_parent().to_local(g.walker.position)
 		_lever.rotation.y = lerp_angle(_lever.rotation.y, atan2(-p.z, p.x), minf(dt * 9.0, 1.0))
-	var want := 1.55 - 0.5 * (Farm.push + down) / (Farm.PUSHES + 1.0) if Farm.raw >= 1.0 or Farm.has("presse") else 1.7
+	var want := 1.55 - 0.5 * (Farm.push + down) / (Farm.PUSHES + 1.0) if Farm.raw >= 1.0 else 1.7
 	_plate_y = lerpf(_plate_y, want, minf(dt * 10.0, 1.0)) if dt > 0.0 else want
 	_plate.position.y = _plate_y
 	_loaves(_raw, Farm.raw, true)
 	_loaves(_done, Farm.done, false)
-	if not _raw.is_empty() and _raw[0].visible and not Farm.has("presse"):      # der erste liegt unter der Platte
+	if not _raw.is_empty() and _raw[0].visible:      # der erste liegt unter der Platte
 		_raw[0].position = Vector3(0, 0.67 + (_plate_y - 0.85) * 0.5, 0)
 		_raw[0].scale = Vector3(0.6 * clampf((_plate_y - 0.72) / 0.8, 0.35, 1.2), 0.6, 0.6)
 	# Schweiss
@@ -459,11 +451,6 @@ func _process(dt: float) -> void:
 		_ring_mat.set_shader_parameter("prog", progress(at, pull if busy else 0.0))
 		_ring_mat.set_shader_parameter("pull", pull)
 		_ring_mat.set_shader_parameter("beat", BEAT)
-	for id: String in _signs:
-		var l: Label3D = _signs[id]
-		l.text = auto(id)
-		l.visible = l.text != "" and not (show and id == at) and g.state == g.St.WALK and g.walker.position.distance_to(pos(id)) < 9.0
-		if l.visible: l.scale = Vector3.ONE * _fit(l.position)
 
 ## Anzeigen direkt vor der Kamera schrumpfen, damit sie nie das Bild füllen
 func _fit(p: Vector3) -> float: return clampf(g.cam.position.distance_to(p) / 8.0, 0.1, 1.0)
