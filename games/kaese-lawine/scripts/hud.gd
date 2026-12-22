@@ -610,8 +610,8 @@ func win() -> void:
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
 	_line(v, "1 MILLION KÄSE!", 52, Color("ffd83d"))
-	_line(v, "Du bist der Käsekönig.", 30, Color("7dff8a"))
-	_line(v, "Angefangen mit einer Kuh, einem Eimer und kalten Händen.", 19, Color("e8e8ee"))
+	_line(v, "Wette gewonnen! Der Berg gehört dir.", 30, Color("7dff8a"))
+	_line(v, "Angefangen mit einer Kuh, einem Eimer und kalten Händen.\nUnterkäsingen feiert dich als Käsekönig. Und Graf Gouda\nfängt morgen um vier als Praktikant bei den Mäusen an.", 19, Color("e8e8ee"))
 	_line(v, "Spielzeit: %d Std. %d Min.  ·  Fahrten: %d  ·  Geheimnisse: %d/%d" % [int(Farm.played / 3600.0), int(Farm.played / 60.0) % 60, Profile.rounds, Profile.secrets.size(), Profile.SECRETS.size()], 18, Color("9fe8ff"))
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
