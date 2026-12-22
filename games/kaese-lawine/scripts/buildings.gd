@@ -430,7 +430,7 @@ static func _spins(o: Dictionary, k: Kit, at: Array, turn: float, more := {}) ->
 
 ## Leuchtschild mit Tafel dahinter
 static func _sign(k: Kit, o: Dictionary, text: String, x: float, y: float, z: float, h: float, col := Color("fff0a0"), back := Color("2b2140"), glow := Color(1.0, 0.35, 0.5, 0.5)) -> void:
-	var w := text.length() * h * 0.66 + h * 0.8
+	var w := (text.length() + text.count("M") * 0.35) * h * 0.66 + h * 0.8
 	k.b(x, y - h * 0.78, z - 0.2, w + 0.3, h * 1.56, 0.2, glow)
 	k.b(x, y - h * 0.68, z - 0.15, w, h * 1.36, 0.24, back)
 	o.signs.append({"text": text, "pos": Vector3(x, y, z + 0.06), "h": h, "col": col})

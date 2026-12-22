@@ -231,7 +231,7 @@ def tempel():
         g += [tube([G(s * .92, -.18, 0), G(s * 1.2, -.62, .3), G(s * .95, -.86, .62), G(s * .62, -.8, .68)], [.13, .12, .1, .09], SKIN, 8, 3), ball(G(s * .58, -.78, .7), (.13, .12, .1), SKIN, seg=10), ring(G(s * .58, -.7, .74), .07, .025, SKIN, (90, 0, 0), 8), ring(G(s * .82, -.83, .66), .11, .035, GOLD, (0, 90, 0), 10)]
         g += [ball(G(s * .5, -.98, .34), (.52, .38, .2), "ff9a3a", seg=12), ball(G(s * .16, -1.0, .62), (.24, .13, .1), SKIN, seg=8), ball(G(s * .98, .16, 0), (.12, .16, .26), SKIN, seg=8), ball(G(s * 1.0, -.12, .02), .06, GOLD, seg=6)]
     g += [tube([G(-.17, -.24, f), G(0, -.32, f + .02), G(.17, -.24, f)], .03, "a8402f", 4, 3), ball(G(0, .5, f - .08), .06, "ff4a5a", seg=8, glow=True), ball(G(0, 1.08, 0), (.2, .2, .15), HOLZ, seg=10), ring(G(0, 1.0, 0), .19, .04, GOLD, seg=10), ball(G(0, -.72, .1), (.62, .4, .3), "ff9a3a", seg=12)]
-    part("grosser_laib", g, dist=.4)
+    part("grosser_laib", g, dist=.4, k=.1)
     k = ball((0, 0, .0), (1.25, 1.0, .35), None, seg=18); grad(k, "a83a68", "e8709c", -.3, .2)
     part("kissen", k, tube([(math.cos(i * TAU / 16) * 1.24, math.sin(i * TAU / 16) * .99, 0) for i in range(17)], .05, GOLD, 4, 1), [ball((sx * .9, sy * .72, 0), .09, GOLD, seg=6) for sx in (-1, 1) for sy in (-1, 1)], dist=.4)
 
