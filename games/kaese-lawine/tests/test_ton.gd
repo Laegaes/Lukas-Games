@@ -1,5 +1,5 @@
 # godot --headless --fixed-fps 60 --path . --script res://tests/test_ton.gd
-# Prüft Geräusche (alle da, Varianten, Kaufserie), Musikschichten, Baustelle und das Speichern während der Fahrt.
+# Prüft Geräusche (alle da, Varianten, Kaufserie), Musikschichten und das Speichern während der Fahrt.
 extends SceneTree
 
 var failed := 0
@@ -26,7 +26,7 @@ func run() -> bool:
 	await wait(2)
 	ok(s._s.values().all(func(l): return l.size() > 0 and l.all(func(w): return w is AudioStreamWAV and w.get_length() > 0.05)), "%d Geräusche geladen" % s._s.size())
 	# Jeder Name, den der Code abspielt, muss es geben
-	var rx := RegEx.create_from_string("(?:sfx\\.play|sfx\\.later|sound\\.emit)\\((?:[0-9.]+, )?\"([a-z]+)\"")
+	var rx := RegEx.create_from_string("(?:sfx\\.play|sound\\.emit)\\(\"([a-z]+)\"")
 	var lost := []
 	for f in DirAccess.get_files_at("res://scripts"):
 		if f.ends_with(".gd"):
@@ -49,13 +49,6 @@ func run() -> bool:
 	ok(pitches[0] == 1.0 and pitches[5] == 2.0 and pitches[13] == 4.0, "Kaufserie steigt: %s" % [pitches.map(func(x): return snappedf(x, 0.01))])
 	await wait(90)
 	ok(s._series() == 1.0, "nach einer Pause fängt die Serie unten an")
-	s.build()
-	await wait(20)
-	ok(s._later.is_empty(), "Baustelle wartet auf das Ende der Kaufserie")
-	await wait(20)
-	ok(s._later.size() == 4, "Hammer und Fanfare sind geplant")
-	await wait(80)
-	ok(s._later.is_empty(), "Baustelle fertig")
 	ok(Net.stamp("") == -1.0 and Net.stamp("kaputt{") == -1.0 and Net.stamp("[1]") == -1.0 and Net.stamp('{"farm":{"stamp":12}}') == 12.0, "zweite Kopie: Alter lesbar, Kaputtes zählt nicht")
 	# Schichten
 	ok(s.wind.bus == &"Effekte" and s._pool[0].bus == &"Effekte" and s._tracks.alm.all(func(l): return l[0].bus == &"Musik"), "Busse Musik und Effekte")
@@ -85,7 +78,7 @@ func run() -> bool:
 	var g = load("res://main.tscn").instantiate()
 	root.add_child(g)
 	await wait(5)
-	ok(g.empire() >= 0.0 and g.empire() < 0.2, "kleines Imperium, leise Kapelle")
+	ok(g.empire_size() >= 0.0 and g.empire_size() < 0.2, "kleines Imperium, leise Kapelle")
 	g.start_round()
 	ok(g.cargo == 5.0 and Farm.stock == 0.0, "Ladung unterwegs")
 	g.save_now()

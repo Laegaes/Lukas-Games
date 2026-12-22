@@ -60,7 +60,7 @@ func _physics_process(dt: float) -> void:
 	if flat.length() > 0.6:
 		face = face.slerp(flat.normalized(), minf(dt * 12.0, 1.0)).normalized() if face.dot(flat.normalized()) > -0.98 else flat.normalized().rotated(Vector3.UP, 0.1)
 	for o: Track.Obj in track.near(maxf(s, 0.0)):     # nicht durch Bäume, Felsen, Kühe laufen
-		if o.alive and o.kind in ["tree", "rock", "cow", "hay", "can"]:
+		if o.alive and not o.kind in Track.ZONE and not o.kind in ["coin", "gate", "fence"]:
 			var d := Vector2(position.x - o.pos.x, position.z - o.pos.z)
 			var rr: float = Track.RAD[o.kind] + 0.35
 			if d.length() < rr and position.y < o.pos.y + 2.2:

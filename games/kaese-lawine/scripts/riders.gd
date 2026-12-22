@@ -246,7 +246,7 @@ func setup(main: Node3D) -> void:
 	g = main
 	track = g.track
 	for b in track.find_children("*", "StaticBody3D", false, false): b.collision_layer |= 2     # Laibe der KI berühren nur den Boden
-	for i in 4:
+	for i in 2:
 		var l := Label3D.new()
 		l.font_size = 56
 		l.outline_size = 16
@@ -256,7 +256,7 @@ func setup(main: Node3D) -> void:
 		l.outline_modulate = Color(0.13, 0.1, 0.08)
 		l.visible = false
 		add_child(l)
-		if i < 3: _names.append(l)
+		if i < 1: _names.append(l)
 		else: _bubble = l
 	_bubble.font_size = 64
 	_bubble.pixel_size = 0.0085
@@ -332,7 +332,7 @@ func _prepare(b: Bot) -> void:
 	c.setup(track, g.eco, "helper", g.mesh)
 	c.size_level = 0               # Bäume und Felsen bleiben für alle KI-Laibe hart
 	c.top *= KINDS[b.kind][0] * motor()
-	c.dmg *= 0.85 - 0.5 * skill()
+	c.dmg *= 0.55 - 0.3 * skill()
 	c.collision_layer = 0          # stößt weder dich noch andere Laibe an
 	c.collision_mask = 2
 	c.freeze = true
@@ -382,7 +382,7 @@ func _plan(c: Cheese, fwd: float, b: Bot) -> void:
 	var far := fwd * (0.5 + 1.4 * k) + 4.0
 	for i in range(int(s / 10.0), mini(int((s + far) / 10.0) + 1, track.buckets.size())):
 		for o: Track.Obj in track.buckets[i]:
-			if o.alive and o.s > s and o.s < s + far and not o.kind in ["coin", "gate"]:
+			if o.alive and o.s > s and o.s < s + far and not o.kind in ["coin", "gate", "boost", "ring", "flagge", "trampolin", "pfeil_gut", "pfeil_boese"]:
 				if fposmod(sin(o.s * 12.99 + o.lat * 4.1 + b.id * 78.2) * 43758.5, 1.0) < k * 1.01: seen.append(o)
 	var others: Array = g.cheeses.filter(func(x: Cheese) -> bool: return x != c and not x.done and absf(x.s - s) < 9.0)
 	if seen.is_empty() and others.is_empty():
@@ -398,7 +398,7 @@ func _plan(c: Cheese, fwd: float, b: Bot) -> void:
 			var at := move_toward(c.lat, x, 10.0 * maxf(o.s - s, 0.0) / maxf(fwd, 8.0))
 			var gap: float = absf(o.lat - at) - c.r * 0.9 - Track.RAD[o.kind]
 			if gap < 0.7:
-				cost += (24.0 if o.kind in ["tree", "rock"] else 7.0) * (1.0 if gap < 0.15 else 0.4)
+				cost += (24.0 if Track.HARD.has(o.kind) else 7.0) * (1.0 if gap < 0.15 else 0.4)
 				if gap < 0.15 and (block == null or o.s < block.s): block = o
 		for x2: Cheese in others:
 			if absf(x2.lat - x) < c.r + x2.r + 0.6: cost += 9.0 if x2.role == "lead" else 1.5
@@ -406,7 +406,7 @@ func _plan(c: Cheese, fwd: float, b: Bot) -> void:
 			best = cost
 			b.target = x
 			first = block
-	if first and first.kind != "tree":     # kein Weg vorbei: drüberhüpfen
+	if first and not first.kind in Track.TALL:     # kein Weg vorbei: drüberhüpfen
 		var tt := (first.s - s) / maxf(fwd, 8.0)
 		if tt > 0.3 and tt < 0.58: c.hop()
 

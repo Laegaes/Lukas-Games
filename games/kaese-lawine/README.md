@@ -28,7 +28,7 @@ Godot 4.8, alles im Code. `farm.gd` und `empire.gd` sind Wirtschaft und Gebäude
 
 ```bash
 godot --headless --path . --import            # einmal vorab
-for t in farm welt neu runner hud ki ton; do godot --headless --fixed-fps 60 --path . --script res://tests/test_$t.gd; done
+for t in farm welt neu runner hud ki imperium strecke ton; do godot --headless --fixed-fps 60 --path . --script res://tests/test_$t.gd; done
 python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuft per Doppelklick
 ```
 
@@ -40,6 +40,8 @@ python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuf
 | `test_runner` | ein Bot wirtschaftet und fährt mehrere Minuten |
 | `test_hud` | Anzeige in allen Auflösungen, Shop, Einstieg, Erfolge |
 | `test_ki` | KI-Fahrer |
+| `test_imperium` | Bauplätze, Gebäude, Bau-Szene |
+| `test_strecke` | Strecken-Baukasten, alle Fahrt-Arten |
 | `test_ton` | Geräusche, Musikschichten, Speichern während der Fahrt |
 
 `sim_balance.gd` und `sim_imperium.gd` rechnen das Tempo bis zur Million durch.

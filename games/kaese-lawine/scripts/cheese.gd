@@ -35,6 +35,7 @@ var ghost := false         # Rennkonkurrent: berührt keine Hindernisse
 var turbo := 1.0
 var feather := false
 var brain := Callable()    # lenkt KI-Fahrer, siehe Riders.think
+var slip := 1.0            # < 1 auf Glatteis
 var _air := 0.0
 var _hop_cd := 0.0
 var _hit_cd := 0.0
@@ -112,7 +113,8 @@ func _physics_process(dt: float) -> void:
 	if absf(lat) > Track.HALF + 2.5:
 		want = Track.dcx(s) * fwd - signf(lat) * 9.0
 	var grip: float = Maps.m().grip if grounded else 0.35
-	v.x = move_toward(v.x, want, LAT_ACCEL * grip / (1.0 + 0.05 * size_level) * dt)
+	slip = move_toward(slip, 1.0, dt * 1.5)
+	v.x = move_toward(v.x, want, LAT_ACCEL * grip * slip / (1.0 + 0.05 * size_level) * dt)
 	v.z = -fwd
 	linear_velocity = v
 	_hits(dt)
@@ -133,6 +135,9 @@ func _hits(dt: float) -> void:
 				gates += 1
 				smashed.emit(self, o)
 			continue
+		if o.kind in Track.ZONE:
+			track.zone(self, o, dt)
+			continue
 		var dx := p.x - o.pos.x
 		var dz := p.z - o.pos.z
 		var rr: float = r * 0.9 + Track.RAD[o.kind]
@@ -140,7 +145,9 @@ func _hits(dt: float) -> void:
 			continue
 		if p.y - r > o.pos.y + (5.0 if o.kind == "tree" else 2.0):
 			continue
-		if rausch or plow or ((o.kind != "tree" or size_level >= Economy.TREE_LEVEL) and (o.kind != "rock" or size_level >= Economy.ROCK_LEVEL)):
+		if o.pos.y > p.y + r + 2.2:            # hängt zu hoch in der Luft
+			continue
+		if rausch or plow or Track.breaks(o.kind, size_level):
 			if o.kind != "coin" or role == "lead":
 				smashed.emit(self, o)
 			continue

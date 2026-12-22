@@ -5,7 +5,7 @@ extends Node
 ## Name -> Anzahl der Varianten (name1.wav, name2.wav ...). 0 = nur name.wav. Bei jedem Abspielen kommt eine andere.
 const SOUNDS := {"thud": 0, "smash": 0, "coin": 0, "gate": 0, "moo": 3, "cash": 0, "buy": 0, "whoosh": 0, "milch": 4, "blubb": 3, "jodel": 0, "schrei": 0, "aua": 0,
 	"juhu": 0, "quak": 0, "ufo": 0, "pups": 0, "fieps": 0, "klopf": 0, "rakete": 0, "fanfare": 0, "schnarch": 0, "geheim": 0,
-	"hammer": 3, "saege": 0, "fertig": 0, "etappe": 0, "robo": 3, "glocke": 3, "schritt": 3, "nein": 0}
+	"hammer": 3, "fertig": 0, "etappe": 0, "robo": 3, "glocke": 3, "schritt": 3, "nein": 0}
 const PURE := ["fanfare", "fertig", "etappe", "geheim", "buy"]       # Melodien nicht verstimmen
 ## Musik auf der Alm: [Datei, ab dieser Größe voll zu hören]. Alle Schichten laufen gleichzeitig, nur die Lautstärke ändert sich.
 const LAYERS := [["musik_alm", 0.0], ["alm_akkord", 0.15], ["alm_melodie", 0.35], ["alm_schlag", 0.6], ["alm_blech", 0.85]]
@@ -29,8 +29,6 @@ var _track := ""
 var _t := 0.0
 var _combo := -1              # Kaufserie
 var _combo_t := -9.0
-var _later: Array = []        # [Zeitpunkt, Name, db, pitch]
-var _build_at := -1.0
 var _robo_in := 3.0
 var _bell_in := 2.0
 
@@ -82,18 +80,11 @@ func play(id: String, db := 0.0, pitch := 1.0) -> void:
 	p.pitch_scale = pitch * (1.0 if id in PURE else randf_range(0.94, 1.06))
 	p.play()
 
-func later(wait: float, id: String, db := 0.0, pitch := 1.0) -> void:
-	if not muted: _later.append([_t + wait, id, db, pitch])
-
 ## Kaufserie: Jeder schnelle Kauf klingt einen Ton höher (Pentatonik, höchstens zwei Oktaven).
 func _series() -> float:
 	_combo = mini(_combo + 1, 10) if _t - _combo_t < 1.3 else 0
 	_combo_t = _t
 	return pow(2.0, (SCALE[_combo % 5] + 12 * (_combo / 5)) / 12.0)
-
-## Baustelle: hämmert, sobald eine Kaufserie vorbei ist, dann ist es fertig.
-func build() -> void:
-	_build_at = _t + 0.55
 
 func music(id: String) -> void:
 	if muted or _track == id:
@@ -117,15 +108,6 @@ func _process(dt: float) -> void:
 			m.pitch_scale = lerpf(m.pitch_scale, music_pitch, minf(dt * 4.0, 1.0))
 			if id != _track and m.playing and _tracks[id].all(func(x): return x[0].volume_db <= OFF + 1.0):
 				for x in _tracks[id]: x[0].stop()
-	if _build_at > 0.0 and _t >= _build_at:
-		_build_at = -1.0
-		later(0.0, "saege", -3.0)
-		for i in 3: later(0.55 + 0.17 * i, "hammer", -4.0, 1.0 + 0.06 * i)
-		later(1.15, "fertig", -1.0)
-	for e in _later.duplicate():
-		if _t >= e[0]:
-			_later.erase(e)
-			play(e[1], e[2], e[3])
 
 ## Leben auf der Alm: Kuhglocken und Melkroboter, je mehr davon, desto öfter
 func life(dt: float, cows: int, robots: int) -> void:

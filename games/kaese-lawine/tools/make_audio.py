@@ -186,7 +186,6 @@ for i in range(3):       # Rühren: Kelle zieht durch, zwei bis drei Blasen
     save(f"blubb{i + 1}", at((0, env(band(noise(.36), 120, 700), .1, .16) * .9), *bl))
 def schlag(f): return env(dec(sweep([f, f * .8], .13), 38) + dec(band(noise(.13), 500, 4500), 75) * .7 + dec(np.sin(2*np.pi*f*5.3*t(.13)), 45) * .25, .001, .03)
 for i, f in enumerate((240, 285, 215)): save(f"hammer{i + 1}", schlag(f), LAUT)
-save("saege", at(*[(q * .17, env(band(noise(.15), 700 + 500 * (q % 2), 3800) * (.6 + .4 * np.sign(np.sin(2*np.pi*90*t(.15)))), .03, .05)) for q in range(4)]), LEISE)
 def akk(ns, d): return sum(brass(n, d) for n in ns) + bell(ns[-1] + 12, d)
 save("fertig", at((0, akk((67, 71), .12)), (.12, akk((71, 74), .12)), (.24, akk((67, 74, 79), .55))))
 save("etappe", at((0, akk((60, 67), .16)), (.16, akk((64, 72), .16)), (.32, akk((67, 76), .16)), (.48, akk((65, 72, 77), .3)), (.8, akk((67, 74, 79), .28)), (1.08, akk((60, 67, 76, 84), 1.1)),
