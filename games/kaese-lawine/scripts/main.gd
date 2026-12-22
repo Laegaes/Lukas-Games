@@ -25,6 +25,7 @@ var works := Works.new()       # Maschinen und Fließbänder
 var hof := Hof.new()           # Besuch, Bauschild, Begrüßung
 var dinge := Hofdinge.new()    # Hütte, Stationen, Shop, Deko
 var bauen := Bauen.new()       # Bauhammer: hinstellen, verschieben, verkaufen
+var geschichte := Geschichte.new()   # Szenen, Post, Ziel, Käsefest
 var _new_building := ""
 var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
@@ -203,6 +204,8 @@ func _ready() -> void:
 		walker.active = true
 		_auto_cam = 2.0
 		works.parade())
+	geschichte.setup(self)
+	add_child(geschichte)
 	_start_walk()
 	_place_hero(1.0)
 	_camera(1.0)
@@ -334,6 +337,9 @@ func _find_near() -> void:
 	var p := walker.position
 	_near = {}
 	_cow = null
+	if geschichte.fesselt():               # E und Leertaste blättern gerade im Gespräch
+		hud.prompt("")
+		return
 	var all: Array = [
 		{"pos": _spot("schrank"), "r": 3.0, "text": "Kleiderschrank öffnen", "go": open_wardrobe},
 		{"pos": _spot("automat"), "r": 3.0, "text": "Käsomat: Skin ziehen (%d Shiny)" % Profile.shinies, "go": open_panel.bind("slot")},
@@ -793,8 +799,10 @@ func _win() -> void:
 	sfx.play("fanfare", 2.0)
 	sfx.play("jodel")
 	hud.mode(state)
-	hud.win()
-	secrets.cow_rain(func() -> Vector3: return hero.position)
+	geschichte.fest(func() -> void:
+		hud.win()
+		sfx.play("jodel")
+		secrets.cow_rain(func() -> Vector3: return hero.position))
 
 # --- Eingabe --------------------------------------------------------------
 
