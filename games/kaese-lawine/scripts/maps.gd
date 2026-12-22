@@ -4,7 +4,7 @@ extends RefCounted
 
 const LIST := [
 	{"name": "Sommeralm", "text": "Sonne, Kühe, Gemütlichkeit.", "need": 0, "g1": "62933f", "g2": "78a54a", "side": "548a40", "rock": "a39c90", "peak": "eef3f7", "goal": "dcc48c", "ramp1": "a8743c", "ramp2": "cfb27e",
-		"top": "2f86dc", "hor": "cfeaf8", "fog": "cfe6f3", "fogd": 0.0022, "sun": "fff0d0", "sunE": 0.74, "amb": "c8dcff", "ambE": 0.42, "grav": 16.0, "grip": 1.0, "a1": 14.0, "a2": 5.0, "ramps": [150.0, 318.0, 475.0],
+		"top": "2f86dc", "hor": "cfeaf8", "fog": "cfe6f3", "fogd": 0.0018, "sun": "fff0d0", "sunE": 0.74, "amb": "c8dcff", "ambE": 0.42, "grav": 16.0, "grip": 1.0, "a1": 14.0, "a2": 5.0, "ramps": [150.0, 318.0, 475.0],
 		"leaf": ["2f7a43", "388a4c", "43995a"], "trunk": "7a4f2c", "stone": "8b8f98", "tuft": "5fa347", "pay": 1.0, "weather": ""},
 	{"name": "Eiszapfenberg", "text": "Rutschig! Schneemänner haben hier Vorfahrt. Eigentlich.", "need": 100, "g1": "b9cde2", "g2": "c9daeb", "side": "a3bad4", "rock": "7d8ea4", "peak": "ffffff", "goal": "cfdcea", "ramp1": "6fa8dc", "ramp2": "b8daf4",
 		"top": "4a86d2", "hor": "ffdcd6", "fog": "dbe4f6", "fogd": 0.0032, "sun": "ffdfc4", "sunE": 0.57, "amb": "bccdff", "ambE": 0.52, "grav": 16.0, "grip": 0.5, "a1": 10.0, "a2": 7.0, "ramps": [120.0, 250.0, 380.0, 500.0],
