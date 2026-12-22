@@ -29,6 +29,7 @@ signal zoned(c: Cheese, o: Obj)       # ein Laib berührt gerade neu eine Zone
 
 const CLEAR := [Vector2(395, 22), Vector2(385, 26), Vector2(212, -22), Vector2(20, 21), Vector2(-3, -21), Vector2(10, 17), Vector2(-23, 2)]
 const p_clear := 13.0
+const TAL := Vector3(612.0, 652.0, 44.0)      # hinter dem Ziel öffnet sich das Tal fürs Dorf: von, bis, so viel breiter je Seite (auch in boden.gdshader)
 const FREI := [Vector2(95, 20), Vector2(262, -20.5), Vector2(505, 21), Vector2(395, 22), Vector2(212, -22), Vector2(20, 21)]     # hier wohnen Geheimnisse: keine Häuser
 
 class Obj:
@@ -70,6 +71,7 @@ var _seed := 0
 var _rasen: Array = []         # Gras und Trittsteine am Hof: [MultiMesh, Nummer, Lage, Weltpunkt, gemäht], siehe maehen()
 var _h := PackedFloat32Array()
 var _noise := FastNoiseLite.new()
+var dorf := Dorf.new()                       # Unterkäsingen
 var boden: Boden                             # Aussehen des Geländes, siehe boden.gd
 
 func setup(seed_value: int) -> void:
@@ -100,7 +102,7 @@ static func dcx(s: float) -> float:
 
 ## Halbe Breite der ebenen Fläche: oben das weite Plateau, am Start läuft es trichterförmig zur Piste zu
 static func half(s: float) -> float:
-	return HALF + (WIDE - HALF) * (1.0 - smoothstep(-14.0, 6.0, s))
+	return HALF + (WIDE - HALF) * (1.0 - smoothstep(-14.0, 6.0, s)) + TAL.z * smoothstep(TAL.x, TAL.y, s)
 
 func height(s: float, lat: float) -> float:
 	var c := clampf(s, 0.0, 758.0)
@@ -116,6 +118,11 @@ func height(s: float, lat: float) -> float:
 	if d > 0.0:
 		y += 0.055 * d * d if d < 9.0 else 4.455 + 0.99 * (d - 9.0)
 		y += _noise.get_noise_2d(lat, s) * minf(d, 14.0) * 0.5
+		if s > 572.0 and d > 28.0: y -= 0.86 * (d - 28.0) * smoothstep(572.0, 603.0, s)      # ums Dorf runde Hügel statt Wände
+	if s > 625.0:                                           # Dorf: die Seiten steigen sanft an, hinter dem Platz geht es den Kirchberg hinauf
+		y += 0.19 * maxf(absf(lat) - 26.0, 0.0) * smoothstep(628.0, 660.0, s)
+		var u := s - 700.0
+		if u > 0.0: y += 0.31 * u * u / (u + 9.0) - 0.22 * maxf(u - 78.0, 0.0)
 	if s < -BACK:
 		y += (-BACK - s) * 1.1
 	return y
@@ -124,16 +131,17 @@ func world(s: float, lat: float, up := 0.0) -> Vector3:
 	return Vector3(cx(s) + lat, height(s, lat) + up, -s)
 
 func _terrain() -> void:
-	_ground(0.0, 288, 44)                                   # Piste
+	_ground(0.0, 244, 44)                                   # Piste bis zum Ziel
+	_ground(FINISH - 5.0, 45, 46, 2.0)                      # Tal mit dem Dorf, grobes Netz
 	_ground(-(BACK + 25.0), int((BACK + 25.0) / 2.5), 100)  # Plateau
 
-func _ground(from: float, rows: int, cols: int) -> void:
+func _ground(from: float, rows: int, cols: int, grob := 1.0) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for r in rows + 1:
-		var s := from + r * 2.5
+		var s := from + r * 2.5 * grob
 		for c in cols + 1:
-			var lat := (c - cols / 2.0) * 2.3
+			var lat := (c - cols / 2.0) * 2.3 * grob
 			var d := absf(lat) - half(s) + HALF
 			var g := Maps.col("g1") if posmod(floori(s / 7.5), 2) == 0 else Maps.col("g2")
 			if s < 0.0: g = Maps.col("g1").lerp(Maps.col("g2"), 0.5 + _noise.get_noise_2d(lat, s))
@@ -148,7 +156,7 @@ func _ground(from: float, rows: int, cols: int) -> void:
 					g = Maps.col("ramp1") if int((s - ra + 20.0) / 5.0) % 2 == 0 else Maps.col("ramp2")
 			st.set_color(g.lightened(absf(_noise.get_noise_2d(lat * 3.0, s * 3.0)) * 0.12))
 			st.set_uv(Vector2(s, lat))
-			st.add_vertex(world(s, lat))
+			st.add_vertex(world(s, lat, -0.5 if grob > 1.0 and r == 0 else 0.0))      # taucht unter die Piste, damit keine Fuge bleibt
 	for r in rows:
 		for c in cols:
 			var a := r * (cols + 1) + c
@@ -332,22 +340,14 @@ func _decor(seed_value: int) -> void:
 		var k := rng.randf_range(0.8, 1.7)
 		for p: Vector2 in CLEAR:       # Platz für Geheimnisse lassen
 			if Vector2(s, lat).distance_to(p) < p_clear: lat = signf(lat) * rng.randf_range(38.0, 46.0)
+		if s > 606.0: lat += signf(lat) * (half(s) - HALF)           # im Tal rückt der Wald hinter das Dorf
 		spots[[0, 1, 0, 1, 2][i / 2 % 5]].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(k * rng.randf_range(0.9, 1.1), k, k * rng.randf_range(0.9, 1.1))), world(s, lat, -0.4)))
 	for i in 3: _many(Meshes.tree(i, "wind"), spots[i])
 	_grass(rng)
 	_yard(rng)
-	var cols := [Color("e0412f"), Color("3b82c4"), Color("e8a72e"), Color("4aa35a")]
-	# Hütte, vier Buden und der Zielbogen als EIN Netz
-	var teile: Array = [Teile.part("ziel")]
-	var mitte := Transform3D(Basis.IDENTITY, world(FINISH, 0.0))
-	teile.append([Meshes.hut(), mitte.affine_inverse() * _at(664.0, 21.0, -0.5), Color.WHITE])
-	for i in 4:
-		var t := mitte.affine_inverse() * Transform3D(Basis(Vector3.UP, PI / 2 if i % 2 else -PI / 2), world(636.0 + (i / 2) * 13.0, -14.0 if i % 2 else 14.0))
-		teile.append_array([[Teile.raw("strecke", "markt"), t, Color.WHITE], [Teile.raw("strecke", "markt_tuch"), t, cols[i]]])
-	_prop(Meshes.merge(teile), FINISH, 0.0, 0.0)
-	var qualm := Hofdinge.rauch()
-	qualm.position = _at(664.0, 21.0, -0.5) * Vector3(2.72, 8.4, -1.2)
-	add_child(qualm)
+	_prop(Teile.raw("strecke", "ziel"), FINISH, 0.0, 0.0)
+	dorf.setup(self)
+	add_child(dorf)
 
 ## Viele gleiche Dinge in einem Zug zeichnen
 func _many(mesh: Mesh, at: Array) -> MultiMeshInstance3D:
