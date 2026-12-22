@@ -75,8 +75,7 @@ var _trail: CPUParticles3D
 var shiny := false            # dieser Laib glitzert
 var sale := 0.0               # Wert des gerade verkauften Laibs, setzbar beim Roulette
 var _fire: Gradient
-var _weather: CPUParticles3D
-var _stars: Node3D
+var stimmung := Stimmung.new()   # Licht, Himmel, Luft
 var _infected_cd := 0.0
 var ride := ""                # Besonderheit dieser Fahrt, siehe Rides
 var _last_ride := ""
@@ -85,9 +84,9 @@ var _race := 0                # Wettrennen: 0 läuft, 1 gewonnen, -1 verloren
 var _count := 0               # Torlauf: getroffene Tore, Vielfraß: Bissen
 var _ava := 0.0               # Käselawine: so weit ist sie (s)
 var _ava_node: Node3D
-var _sky := ShaderMaterial.new()
-var _sun: DirectionalLight3D
-var _env: Environment
+var _sky := stimmung.sky
+var _sun := stimmung.sun
+var _env := stimmung.env
 var _lamp: OmniLight3D
 var _save_in := 15.0
 var _shove_cd := 0.0
@@ -171,6 +170,7 @@ func _ready() -> void:
 	riders.setup(self)
 	add_child(riders)
 	_farm_props()
+	Settings.grafik(self)
 	hand.setup(self)
 	add_child(hand)
 	_start_walk()
@@ -231,12 +231,7 @@ func _particles(m: Mesh, life: float) -> CPUParticles3D:
 	return p
 
 func _world() -> void:
-	var sun := DirectionalLight3D.new()
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 70
-	add_child(sun)
-	_sun = sun
+	add_child(stimmung)
 	_lamp = OmniLight3D.new()
 	_lamp.omni_range = 34.0
 	_lamp.light_energy = 3.0
@@ -244,20 +239,7 @@ func _world() -> void:
 	_lamp.visible = false
 	_lamp.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_lamp)
-	var env := Environment.new()
-	_env = env
-	env.background_mode = Environment.BG_SKY
-	env.sky = Sky.new()
-	_sky.shader = load("res://shaders/sky.gdshader")
-	env.sky.sky_material = _sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.fog_enabled = true
-	env.fog_sky_affect = 0.0
 	_mood(0, false)
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	_make_weather()
 
 # --- Zu Fuß ---------------------------------------------------------------
 
@@ -1000,8 +982,7 @@ func _process(dt: float) -> void:
 	_trail.color = Color.WHITE if rausch_t > 0.0 else (Skins.color(Skins.LIST[Profile.skin][1]) if fancy else Color("bff4ff"))
 	_trail.scale_amount_max = 1.5 if rausch_t > 0.0 else 0.8
 	_trail.color_ramp = _fire if rausch_t > 0.0 else null
-	if _weather: _weather.position = cam.position + Vector3(0, 9.0 if Maps.cur == 1 else -5.0, -14)
-	if _stars: _stars.position = cam.position
+	stimmung.folge(cam.position, real)
 	if _trail.emitting:
 		_trail.position = lead.get_global_transform_interpolated().origin + Vector3(0, -lead.r * 0.6, 0.5)
 	if state != St.WALK: guide.visible = false
@@ -1184,6 +1165,7 @@ func _wire_extras() -> void:
 	panels.counted.connect(quest)
 	panels.bought.connect(works.refresh)
 	panels.closed.connect(works.parade)
+	panels.graphics.connect(func() -> void: Settings.grafik(self))
 	panels.wiped.connect(func() -> void:
 		save_now()                    # sonst holt die zweite Kopie im Browser den alten Stand zurück
 		get_tree().reload_current_scene())
@@ -1325,17 +1307,7 @@ func _set_ride(id: String) -> void:
 	hud.ride(d[0] + ("   Wert x%s" % Farm.num(d[3]).replace(",0", "") if d[3] > 1.0 else ""), d[1], Color(d[2]))
 
 ## Licht, Himmel und Nebel dieser Fahrt
-func _mood(n: int, night: bool) -> void:
-	var d := Maps.sky(n, night)
-	_sun.light_color = d.sun
-	_sun.light_energy = d.sunE
-	_sun.rotation_degrees = Vector3(d.tilt, -35, 0)
-	_env.ambient_light_color = d.amb
-	_env.ambient_light_energy = d.ambE
-	_env.fog_light_color = d.fog
-	_env.fog_density = d.fogd
-	for k in ["top", "hor", "sun", "night"]: _sky.set_shader_parameter(k, d[k])
-	_sky.set_shader_parameter("moon", 0.0 if Maps.cur == 3 else 1.0)
+func _mood(n: int, night: bool) -> void: stimmung.setze(Maps.sky(n, night))
 
 ## So viel ist die Ladung bei dieser Fahrt-Art am Ziel wert
 func _ride_value() -> float:
@@ -1510,50 +1482,6 @@ func _roll_shiny() -> void:             # etwa jeder 8. Laib glitzert, späteste
 		Profile.since_shiny = 0
 		hud.toast("SHINY-KÄSE! Bring ihn heil ins Tal")
 		sfx.play("geheim", 2.0)
-
-func _make_weather() -> void:
-	var kind: String = Maps.m().weather
-	if kind in ["schnee", "funken"]:
-		var b := BoxMesh.new()
-		b.size = Vector3.ONE * (0.12 if kind == "schnee" else 0.1)
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = Color.WHITE if kind == "schnee" else Color("ffb03a")
-		b.material = m
-		_weather = _particles(b, 3.5)
-		_weather.amount = 260 if kind == "schnee" else 130
-		_weather.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		_weather.emission_box_extents = Vector3(24, 3, 26)
-		_weather.gravity = Vector3(1.0, -1.0, 0) if kind == "schnee" else Vector3(0.5, 1.5, 0)
-		_weather.initial_velocity_min = 2.0
-		_weather.initial_velocity_max = 5.0
-		_weather.direction = Vector3.DOWN if kind == "schnee" else Vector3.UP
-		_weather.emitting = true
-	elif kind == "sterne":
-		_stars = Node3D.new()
-		_stars.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
-		add_child(_stars)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 3
-		var parts: Array = []
-		for i in 260:
-			var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.02, 1), rng.randf_range(-1, 1)).normalized()
-			parts.append([Meshes.box(1, 1, 1), Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(0.7, 1.9)), d * 440.0), Color("fff8e0")])
-		var e := Vector3(130, 120, -400)
-		parts.append([Meshes.ball(38.0, 28), Transform3D(Basis.IDENTITY, e), Color("3a86d8")])
-		for q in [Vector3(-12, 12, 32), Vector3(14, -4, 32), Vector3(-6, -20, 29), Vector3(22, 18, 24)]:
-			parts.append([Meshes.ball(9.0, 12), Transform3D(Basis.IDENTITY, e + q), Color("4aa85a")])
-		var mi := MeshInstance3D.new()
-		mi.mesh = Meshes.merge(parts)
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.vertex_color_use_as_albedo = true
-		m.vertex_color_is_srgb = true
-		m.disable_fog = true
-		mi.material_override = m
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.extra_cull_margin = 500.0
-		_stars.add_child(mi)
 
 # --- Effekte --------------------------------------------------------------
 

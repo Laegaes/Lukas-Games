@@ -55,12 +55,14 @@ var parts: Array[String] = []  # Abschnitte dieser Fahrt, von oben nach unten
 var marks: Array = []          # [Abschnitt, Beginn], für Tests und Bilder
 var clock := 0.0               # läuft ab dem Start, bewegt Pendler und Fontänen
 var _kit := {}
+var _sicht := 1.0             # Grafikstufe, siehe sicht()
 var _pool: Array[MeshInstance3D] = []      # Knoten werden wiederverwendet
 var _deco: Array[MeshInstance3D] = []
 var _seed := 0
 var stations: Array[MeshInstance3D] = []   # stehen auf den Startbahnen, in der Runde unsichtbar
 var _h := PackedFloat32Array()
 var _noise := FastNoiseLite.new()
+var boden: Boden                             # Aussehen des Geländes, siehe boden.gd
 
 func setup(seed_value: int) -> void:
 	a1 = Maps.m().a1
@@ -73,9 +75,13 @@ func setup(seed_value: int) -> void:
 		y -= (0.30 + 0.12 * cos(i / 40.0)) * smoothstep(-5.0, 15.0, i) * (1.0 - smoothstep(600.0, 635.0, i))
 	for i in 80:
 		buckets.append([])
+	boden = Boden.new()
 	_terrain()
 	_layout(seed_value)
 	_decor(seed_value)
+	boden.hof()
+	boden.schatten(self)
+	boden.fertig()
 
 static func cx(s: float) -> float:
 	return (a1 * sin(s / 70.0) + a2 * sin(s / 37.0)) * smoothstep(0.0, 90.0, s) * (1.0 - smoothstep(560.0, 640.0, s))
@@ -132,6 +138,7 @@ func _ground(from: float, rows: int, cols: int) -> void:
 				if s > ra - 15.0 and s < ra + 0.5 and d < HALF:
 					g = Maps.col("ramp1") if int((s - ra + 20.0) / 5.0) % 2 == 0 else Maps.col("ramp2")
 			st.set_color(g.lightened(absf(_noise.get_noise_2d(lat * 3.0, s * 3.0)) * 0.12))
+			st.set_uv(Vector2(s, lat))
 			st.add_vertex(world(s, lat))
 	for r in rows:
 		for c in cols:
@@ -140,7 +147,7 @@ func _ground(from: float, rows: int, cols: int) -> void:
 			for i: int in [a, b, a + 1, a + 1, b, b + 1]:
 				st.add_index(i)
 	st.generate_normals()
-	st.set_material(Meshes.mat("boden"))
+	st.set_material(boden.mat)
 	var mesh := st.commit()
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -169,7 +176,20 @@ func _take(kind: String) -> MeshInstance3D:
 	n.mesh = _kit[kind]
 	n.material_override = null
 	n.visible = true
+	_weite(n, kind)
 	return n
+
+## So weit ist etwas zu sehen (m). Dahinter wäre es kleiner als ein paar Bildpunkte. Flaches und Kleines wirft keinen Schatten
+const WEIT := {"coin": 150.0, "can": 150.0, "kiste": 150.0, "fahne": 170.0, "kegel": 170.0, "fence": 200.0, "matsch": 200.0, "eis": 200.0, "lava": 240.0, "tree": 330.0, "haus": 340.0, "wimpel": 340.0, "ring": 300.0, "gate": 300.0}
+func _weite(n: MeshInstance3D, kind: String) -> void:
+	n.set_meta("art", kind)
+	n.visibility_range_end = WEIT.get(kind, 230.0) * _sicht
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind in FLACH or kind in ["coin", "geysir"] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+func sicht(f: float) -> void:
+	_sicht = f
+	for n in get_children():
+		if n.has_meta("art"): _weite(n, n.get_meta("art"))
 
 ## Etwas aufstellen. Harte Hindernisse zu nah an der sicheren Linie werden weggelassen (dann null).
 func put(kind: String, s: float, lat: float, yaw := 0.0, up := 0.0) -> Obj:
@@ -274,7 +294,6 @@ func _decor(seed_value: int) -> void:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
 	_grass(rng)
-	_sky(rng)
 	_prop(Meshes.hut(), 3.0, -15.5, 0.5)
 	stations.append(_prop(Meshes.closet(), 7.0, -7.5, 0.35))
 	stations.append(_prop(Meshes.kaesomat(), 8.5, 6.0, -0.2))
@@ -305,19 +324,6 @@ func _grass(rng: RandomNumberGenerator) -> void:   # Büschel und Blumen: man sp
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.6, 1.2)), world(s, lat)))
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
-
-func _sky(rng: RandomNumberGenerator) -> void:
-	if Maps.cur == 3:
-		return
-	for i in 16:
-		var p: Array = []
-		for j in 5:
-			p.append([Meshes.ball(rng.randf_range(5.0, 9.0), 8), Meshes.xf(Vector3((j - 2) * 7.0, rng.randf_range(-1.5, 1.5), rng.randf_range(-2, 2)), Vector3.ZERO, Vector3(1, 0.55, 1)), Color("ffffff") if Maps.cur < 2 else Color("5a3a4a")])
-		var mi := MeshInstance3D.new()
-		mi.mesh = Meshes.merge(p)
-		mi.position = Vector3((1 if i % 2 else -1) * rng.randf_range(20, 170), _h[mini(i * 45, 700)] + rng.randf_range(75, 110), -i * 48.0 - 60.0)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 

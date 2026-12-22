@@ -1,5 +1,6 @@
 shader_type spatial;
 #include "res://shaders/cheese.gdshaderinc"
+#include "res://shaders/licht.gdshaderinc"
 uniform int pat = 0;
 uniform vec4 c1 : source_color; uniform vec4 c2 : source_color; uniform vec4 c3 : source_color;
 uniform float shiny = 0.0;
@@ -18,10 +19,8 @@ void fragment() {
 	}
 	ALBEDO = k.rgb;
 	ROUGHNESS = 0.55;
-	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = k.rgb * (k.a + rim * 0.4);
+	vec3 up = VIEW_MATRIX[1].xyz;
+	IRRADIANCE = vec4(umgebung(NORMAL, up), 1.0);
+	EMISSION = k.rgb * k.a + (k.rgb * 0.8 + 0.06) * rand_licht(NORMAL, VIEW, up);
 }
-void light() {
-	float l = dot(NORMAL, LIGHT);
-	DIFFUSE_LIGHT += (smoothstep(-0.05, 0.22, l) * 0.72 + smoothstep(0.45, 0.6, l) * 0.28) * ATTENUATION * LIGHT_COLOR / PI;
-}
+void light() { DIFFUSE_LIGHT += stufen(dot(NORMAL, LIGHT), ATTENUATION) * LIGHT_COLOR; }
