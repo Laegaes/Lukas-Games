@@ -71,6 +71,7 @@ static func read(d: Dictionary) -> void:
 	Quests.level = d.get("quest_level", {}) if d.get("quest_level") is Dictionary else {}
 	Quests.active = d.get("quests", []) if d.get("quests") is Array else []
 	Quests.fill()
+	Empire.read(d.get("empire") if d.get("empire") is Dictionary else {})
 	Farm.read(d.get("farm") if d.get("farm") is Dictionary else {})
 	var l = d.get("look", {})
 	look = Looks.default_look()
@@ -82,7 +83,7 @@ static func read(d: Dictionary) -> void:
 				look[k] = str(l[k])
 
 static func data() -> Dictionary:
-	return {"version": 1, "marks": marks, "best": best, "rounds": rounds, "volume": volume, "owned": owned, "chars": chars, "secrets": secrets, "look": look, "farm": Farm.data(),
+	return {"version": 1, "marks": marks, "best": best, "rounds": rounds, "volume": volume, "owned": owned, "chars": chars, "secrets": secrets, "look": look, "farm": Farm.data(), "empire": Empire.data(),
 		"shinies": shinies, "skins": skins, "skin": skin, "since_epic": since_epic, "since_legend": since_legend, "since_shiny": since_shiny, "map": map, "pname": pname,
 		"quests": Quests.active, "quest_level": Quests.level}
 

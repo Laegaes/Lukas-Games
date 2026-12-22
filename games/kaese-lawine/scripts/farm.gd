@@ -8,21 +8,21 @@ const OFFLINE_MAX := 8.0 * 3600.0
 const GOLD_BASE := 2000.0     # verkaufte Käse seit dem letzten Reifen
 const TABS := {"stall": "Stall", "kueche": "Käserei", "fahrt": "Fahrt", "ki": "KI-Fahrer"}
 const LIST := {
-	"kuh": {"tab": "stall", "name": "Noch eine Kuh", "cost": 25.0, "grow": 1.75, "max": 60},
-	"rasse": {"tab": "stall", "name": "Bessere Kühe", "cost": 400.0, "grow": 4.2, "max": 30},
-	"eimer": {"tab": "stall", "name": "Größerer Eimer", "cost": 40.0, "grow": 2.5, "max": 40},
-	"robo": {"tab": "stall", "name": "Melkroboter", "cost": 600.0, "grow": 2.6, "max": 40},
-	"kessel": {"tab": "kueche", "name": "Größerer Kessel", "cost": 45.0, "grow": 2.35, "max": 40},
-	"senn": {"tab": "kueche", "name": "Mäuse-Senn", "cost": 900.0, "grow": 2.6, "max": 40},
-	"sort": {"tab": "kueche", "name": "Teurere Käsesorte", "cost": 250.0, "grow": 8.0, "max": 25},
-	"rezept": {"tab": "kueche", "name": "Geheimrezept", "cost": 90.0, "grow": 2.8, "max": 50},
-	"extra": {"tab": "fahrt", "name": "Größere Lawine", "cost": 60.0, "grow": 2.4, "max": 40},
+	"kuh": {"tab": "stall", "name": "Noch eine Kuh", "cost": 25.0, "grow": 2.8, "max": 60},
+	"rasse": {"tab": "stall", "name": "Bessere Kühe", "cost": 400.0, "grow": 6.7, "max": 30},
+	"eimer": {"tab": "stall", "name": "Größerer Eimer", "cost": 40.0, "grow": 4.0, "max": 40},
+	"robo": {"tab": "stall", "name": "Melkroboter", "cost": 600.0, "grow": 4.2, "max": 40},
+	"kessel": {"tab": "kueche", "name": "Größerer Kessel", "cost": 45.0, "grow": 6.5, "max": 40},
+	"senn": {"tab": "kueche", "name": "Mäuse-Senn", "cost": 900.0, "grow": 7.0, "max": 40},
+	"sort": {"tab": "kueche", "name": "Teurere Käsesorte", "cost": 250.0, "grow": 12.0, "max": 25},
+	"rezept": {"tab": "kueche", "name": "Geheimrezept", "cost": 90.0, "grow": 4.5, "max": 50},
+	"extra": {"tab": "fahrt", "name": "Größere Lawine", "cost": 60.0, "grow": 6.5, "max": 40},
 	"size": {"tab": "fahrt", "name": "Dickerer Laib", "cost": 80.0, "grow": 3.4, "max": 10},
 	"speed": {"tab": "fahrt", "name": "Mehr Schwung", "cost": 90.0, "grow": 3.4, "max": 8},
 	"rind": {"tab": "fahrt", "name": "Harte Rinde", "cost": 70.0, "grow": 3.2, "max": 8},
-	"helper": {"tab": "ki", "name": "KI-Fahrer", "cost": 1500.0, "grow": 2.7, "max": 40},
-	"kitempo": {"tab": "ki", "name": "KI-Rennmotor", "cost": 4000.0, "grow": 3.2, "max": 25},
-	"kihirn": {"tab": "ki", "name": "KI-Fahrschule", "cost": 2500.0, "grow": 5.0, "max": 10},
+	"helper": {"tab": "ki", "name": "KI-Fahrer", "cost": 1500.0, "grow": 7.3, "max": 40},
+	"kitempo": {"tab": "ki", "name": "KI-Rennmotor", "cost": 4000.0, "grow": 8.6, "max": 25},
+	"kihirn": {"tab": "ki", "name": "KI-Fahrschule", "cost": 2500.0, "grow": 8.0, "max": 10},
 }
 const BREEDS := ["Hauskuh", "Bergkuh", "Turbokuh", "Edelkuh", "Discokuh", "Goldkuh", "Weltraumkuh", "Legendenkuh"]
 ## Etappen auf dem Weg zur Million: [Name, verkaufte Käse]
@@ -62,16 +62,16 @@ static func buy(id: String) -> bool:
 	return true
 
 # --- Zahlen (n = Stufe, damit der Shop vorher und nachher zeigen kann) -----
-static func boost() -> float: return 1.0 + 0.25 * gold
+static func boost() -> float: return 1.0 + 0.05 * gold
 static func cows(n := level("kuh")) -> int: return 1 + n
-static func squirt(k := level("kuh"), e := level("eimer")) -> float: return cows(k) * pow(1.25, e) * pow(1.6, level("rasse")) * boost()   # Liter pro Handgriff
+static func squirt(k := level("kuh"), e := level("eimer")) -> float: return cows(k) * pow(1.25, e) * pow(1.6, level("rasse")) * boost() * Empire.mult("milk")   # Liter pro Handgriff
 static func milk_rate(k := level("kuh"), e := level("eimer"), r := level("robo")) -> float: return squirt(k, e) * 0.35 * r
-static func batch(n := level("kessel")) -> float: return floorf(pow(1.3, n) + n * 0.7)      # Käse pro Rühren
+static func batch(n := level("kessel")) -> float: return floorf((pow(1.3, n) + n * 0.7) * Empire.mult("cook"))      # Käse pro Rühren
 static func cook_rate(n := level("senn"), k := level("kessel")) -> float: return 0.2 * n * batch(k)
-static func load_max(n := level("extra")) -> float: return floorf(5.0 * pow(1.25, n) + n)
-static func ship_rate(n := level("helper"), t := level("kitempo")) -> float: return 0.01 * n * load_max() * pow(1.2, t)
+static func load_max(n := level("extra")) -> float: return floorf((5.0 * pow(1.25, n) + n) * Empire.mult("load"))
+static func ship_rate(n := level("helper"), t := level("kitempo")) -> float: return 0.01 * n * load_max() * pow(1.2, t) * Empire.mult("ship")
 static func ki_share(n := level("kihirn")) -> float: return minf(0.4 + 0.06 * n, 1.0)    # Anteil am vollen Preis
-static func price(s := level("sort"), z := level("size"), r := level("rezept")) -> float: return 4.0 * pow(2.0, s) * pow(1.15, z) * pow(1.2, r) * boost()
+static func price(s := level("sort"), z := level("size"), r := level("rezept")) -> float: return 4.0 * pow(2.0, s) * pow(1.15, z) * pow(1.2, r) * boost() * Empire.mult("price")
 
 static func effect(id: String) -> String:
 	var n := level(id)

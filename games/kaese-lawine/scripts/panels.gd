@@ -312,7 +312,7 @@ func _refresh_shop() -> void:
 		var id: String = b.get_meta("id")
 		if id == "gold":
 			b.disabled = Farm.ripe() < 1
-			b.text = "REIFEKELLER: neu anfangen für +%d goldene Laibe (jeder +25 %% auf Milch und Preis, du hast %d)" % [Farm.ripe(), Farm.gold] if Farm.ripe() else "REIFEKELLER: ab %s verkauften Käsen (bisher %s)" % [Economy.fmt(Farm.GOLD_BASE), Economy.fmt(Farm.run)]
+			b.text = "REIFEKELLER: neu anfangen für +%d goldene Laibe (jeder +5 %% auf Milch und Preis, Gebäude bleiben, du hast %d)" % [Farm.ripe(), Farm.gold] if Farm.ripe() else "REIFEKELLER: ab %s verkauften Käsen (bisher %s)" % [Economy.fmt(Farm.GOLD_BASE), Economy.fmt(Farm.run)]
 		else:
 			b.get_node("name").text = "%s   Stufe %d\n%s" % [Farm.LIST[id].name, Farm.level(id), Farm.effect(id)]
 	_process(0.0)
