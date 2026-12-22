@@ -240,9 +240,9 @@ def bau_maus(klein=False):
     m = [teil(haut([ball((0, .02, .42), (.33, .31, .38), None), ball((0, -.04, .95), (.31, .29, .28), None), ball((0, -.3, .88), (.17, .18, .14), None), ball((0, 0, .7), (.2, .2, .2), None)], G, .04, 5, 230 if klein else 420), fellchen)]
     m += [teil(ball((0, -.49, .91), (.07, .055, .055), "f0788c", seg=q(8)), 9), teil(box((0, -.43, .755), (.09, .03, .09), "fffaf0", bevel=.015, seg=q(1)), 9)]
     for i, x in enumerate((-1, 1)):
-        m += [teil(ball((.125 * x, -.29, 1.02), (.062, .05, .085), "15151a", seg=q(10)), 10 + i), teil(ball((.112 * x, -.335, 1.055), .02, WEISS, seg=q(6)), 10 + i)]
+        m += [teil(ball((.125 * x, -.29, 1.02), (.062, .05, .085), "15151a", seg=q(10)), 10 + i)] + ([] if klein else [teil(ball((.112 * x, -.335, 1.055), .02, WEISS, seg=6), 10 + i), teil(ball((.2 * x, -.2, .87), (.07, .05, .055), "c0b8c8", seg=6), 1)])
         m += [teil(ball((.31 * x, .02, 1.25), (.24, .06, .24), G, (0, 0, 10 * x), q(12)), 12 + i), teil(ball((.31 * x, -.022, 1.245), (.175, .04, .175), ROSA, (0, 0, 10 * x), q(10)), 12 + i)]
-        m += [teil(ball((.17 * x, -.07, .07), (.115, .17, .075), ROSA, seg=q(8)), 2 + i), teil(cyl((.16 * x, 0, .16), .07, .09, .18, G, seg=q(7), bevel=0), 2 + i), teil(ball((.2 * x, -.2, .87), (.07, .05, .055), "c0b8c8", seg=q(6)), 1)]
+        m += [teil(ball((.17 * x, -.07, .07), (.115, .17, .075), ROSA, seg=q(8)), 2 + i), teil(cyl((.16 * x, 0, .16), .07, .09, .18, G, seg=q(7), bevel=0), 2 + i)]
     m += [teil(tube([(0, .3, .22), (0, .55, .12), (.05, .8, .3), (.02, .82, .62), (-.1, .74, .72)], [.045, .04, .035, .028, .016], ROSA, 4 if klein else 6, 2 if klein else 3), 6)]
     vorn, hoch = [], []
     for i, x in enumerate((-1, 1)):
@@ -251,9 +251,9 @@ def bau_maus(klein=False):
     B = "3d78c9"
     latz = [teil(lathe([(.2, .02), (.33, .12), (.375, .3), (.36, .46), (.33, .5)], B, seg=q(14)), 0), teil(box((0, -.3, .55), (.3, .06, .2), B, (-8, 0, 0), .025, 1), 0), teil(ball((0, .0, .12), (.3, .28, .12), B, seg=q(10)), 0)]
     for i, x in enumerate((-1, 1)):
-        latz += [teil(tube([(.13 * x, -.31, .62), (.19 * x, -.2, .72), (.19 * x, .1, .7), (.14 * x, .3, .5)], .028, B, 4, 3), 0), teil(ball((.12 * x, -.345, .61), .03, GOLD, seg=q(6)), 0), teil(ball((.17 * x, -.075, .08), (.135, .19, .1), "3a3038", seg=q(8)), 2 + i)]
-    helm = [teil(o, 1) for o in (ball((0, .0, 1.13), (.3, .3, .2), "ffffff", seg=q(12)), cyl((0, -.05, 1.13), .34, .33, .05, "ffffff", (4, 0, 0), 14, .015), box((0, 0, 1.31), (.07, .4, .07), "ffffff", bevel=.03))]
-    laib = [cyl((0, 0, 1.68), .52, .52, .4, "e8952a", seg=q(20), bevel=.06), cyl((0, 0, 1.68), .455, .455, .43, "ffd25a", seg=q(20), bevel=.02)]
+        latz += [teil(tube([(.13 * x, -.31, .62), (.19 * x, -.2, .72), (.19 * x, .1, .7), (.14 * x, .3, .5)], .028, B, 4, 3), 0), teil(ball((.17 * x, -.075, .08), (.135, .19, .1), "3a3038", seg=q(8)), 2 + i)] + ([] if klein else [teil(ball((.12 * x, -.345, .61), .03, GOLD, seg=6), 0)])
+    helm = [teil(o, 1) for o in (ball((0, .0, 1.13), (.3, .3, .2), "ffffff", seg=q(12)), cyl((0, -.05, 1.13), .34, .33, .05, "ffffff", (4, 0, 0), q(18), 0 if klein else .015), box((0, 0, 1.31), (.07, .4, .07), "ffffff", bevel=0 if klein else .03))]
+    laib = [cyl((0, 0, 1.68), .52, .52, .4, "e8952a", seg=q(20), bevel=.06), cyl((0, 0, 1.68), .455, .455, .43, "ffd25a", seg=q(20), bevel=0 if klein else .02)]
     for i in range(6):
         a = i * 2.4 + .5; d = .11 + .055 * i; laib += [cyl((math.cos(a) * d, math.sin(a) * d, 1.68), .045 + .016 * (i % 3), .045 + .016 * (i % 3), .45, "d99a2b", seg=q(8), bevel=0)]
     laib = [teil(o, 14) for o in laib]

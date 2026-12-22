@@ -4,7 +4,7 @@ extends RefCounted
 
 const ART := {"kuh": 0, "maus": 1, "schaf": 2, "pinguin": 3, "alien": 4}
 ## Kuhsorten: [Fell, Flecken, Zubehör, Eigenlicht, Regenbogenflecken]. Reihenfolge wie Farm.BREEDS
-const RASSEN := [["fbf6ea", "382e2c", "", 0.0, false], ["f6e2c0", "8e5230", "berg", 0.0, false], ["fff2ea", "dc3c2c", "turbo", 0.0, false], ["f2eaff", "6a4a9e", "edel", 0.0, false],
+const RASSEN := [["fbf6ea", "382e2c", "", 0.12, false], ["f6e2c0", "8e5230", "berg", 0.12, false], ["fff2ea", "dc3c2c", "turbo", 0.12, false], ["f2eaff", "6a4a9e", "edel", 0.14, false],
 	["ffb0e4", "c83aa4", "disco", 0.2, false], ["ffc83a", "fff0a0", "gold", 0.35, false], ["cfe2f8", "3e56b0", "raum", 0.2, false], ["fffaf0", "ff8ad0", "legende", 0.3, true]]
 
 static var _roh := {}
@@ -18,17 +18,23 @@ static func roh(datei: String) -> Dictionary:
 		var pv := PackedVector3Array()
 		pv.resize(16)
 		var teile := {}
+		var netze := {}
 		for c: Node in n.find_children("*", "Node3D", true, false):
 			var t := String(c.name)
-			if c is MeshInstance3D: teile[t] = (c as MeshInstance3D).mesh.surface_get_arrays(0)
+			if c is MeshInstance3D:
+				netze[t] = (c as MeshInstance3D).mesh
+				teile[t] = netze[t].surface_get_arrays(0)
 			elif t.begins_with("p") and t.substr(1).is_valid_int(): pv[int(t.substr(1))] = (c as Node3D).position
 		n.free()
-		_roh[datei] = {"teile": teile, "pv": pv}
+		_roh[datei] = {"teile": teile, "pv": pv, "netze": netze}
 	return _roh[datei]
 
 ## Mehrere Teile einer Datei zu einem Netz fügen
 static func netz(datei: String, teile: Array, stoff: Material) -> ArrayMesh:
 	var key := datei + "|" + "+".join(teile) + "|%d" % stoff.get_instance_id()
+	if not _netze.has(key) and teile.size() == 1 and roh(datei).netze.has(teile[0]):      # unverändert: behält die Fernstufen vom Import
+		_netze[key] = roh(datei).netze[teile[0]].duplicate()
+		_netze[key].surface_set_material(0, stoff)
 	if not _netze.has(key):
 		var a := []
 		a.resize(Mesh.ARRAY_MAX)
