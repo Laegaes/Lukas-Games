@@ -94,6 +94,7 @@ func run() -> bool:
 	g.start_round()
 	ok(g.track.stations.size() == 5 and g.track.stations.all(func(m): return not m.visible), "Startbahnen sind frei")
 	g.launch(0.95)
+	Farm.sold = 100.0                  # das Käsino macht erst nach ein paar Fahrten auf
 	for v in [["rot", 1, 2.0], ["schwarz", 1, 0.0]]:
 		g.state = 1
 		Farm.bank = 1000.0

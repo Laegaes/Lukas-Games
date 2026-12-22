@@ -13,11 +13,11 @@ const LIST := {
 	"kuh": {"tab": "stall", "name": "Noch eine Kuh", "cost": 25.0, "grow": 2.8, "max": 60},
 	"rasse": {"tab": "stall", "name": "Bessere Kühe", "cost": 400.0, "grow": 6.7, "max": 30},
 	"eimer": {"tab": "stall", "name": "Größerer Eimer", "cost": 40.0, "grow": 4.0, "max": 40},
-	"robo": {"tab": "stall", "name": "Melkroboter", "cost": 1000.0, "grow": 4.2, "max": 40},
+	"robo": {"tab": "stall", "name": "Melkroboter", "cost": 750.0, "grow": 4.2, "max": 40},
 	"kessel": {"tab": "kueche", "name": "Größerer Kessel", "cost": 45.0, "grow": 6.5, "max": 40},
 	"senn": {"tab": "kueche", "name": "Mäuse-Senn", "cost": 3800.0, "grow": 6.5, "max": 40},
 	"leitung": {"tab": "auto", "name": "Milchleitung", "cost": 80.0, "grow": 1.0, "max": 1},
-	"presse": {"tab": "auto", "name": "Dampfpresse", "cost": 420.0, "grow": 1.0, "max": 1},
+	"presse": {"tab": "auto", "name": "Dampfpresse", "cost": 260.0, "grow": 1.0, "max": 1},
 	"band": {"tab": "auto", "name": "Förderband", "cost": 2200.0, "grow": 1.0, "max": 1},
 	"linien": {"tab": "auto", "name": "Noch eine Fertigungsstraße", "cost": 12000.0, "grow": 6.0, "max": 20},
 	"sort": {"tab": "kueche", "name": "Teurere Käsesorte", "cost": 250.0, "grow": 12.0, "max": 25},
@@ -34,7 +34,7 @@ const STIRS := 10             # Umdrehungen pro Kessel
 const PUSHES := 6             # Hebelzüge pro Pressgang
 const BREEDS := ["Hauskuh", "Bergkuh", "Turbokuh", "Edelkuh", "Discokuh", "Goldkuh", "Weltraumkuh", "Legendenkuh"]
 ## Etappen auf dem Weg zur Million: [Name, verkaufte Käse]
-const STEPS := [["Maus Mimi", 25], ["Mo der Praktikant", 100], ["Oma Resi", 400], ["Baustellen-Beat", 1500], ["Vreni", 5000], ["Graf Gouda", 20000],
+const STEPS := [["Nachbars Kater", 5], ["Maus Mimi", 25], ["Paketbote Paul", 50], ["Mo der Praktikant", 100], ["Der Musikverein", 200], ["Oma Resi", 400], ["Baustellen-Beat", 1500], ["Vreni", 5000], ["Graf Gouda", 20000],
 	["Captain Cheddar", 70000], ["Senn-o-Mat", 200000], ["Don Camembert", 500000], ["Der Käsekönig", 1000000]]
 
 static var pail := 0.0        # Milch im Eimer, den man trägt

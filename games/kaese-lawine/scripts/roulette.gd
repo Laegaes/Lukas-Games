@@ -14,6 +14,7 @@ const BETS := {
 	"d1": ["1 bis 12", 3, 12, "2f6fb0"], "d2": ["13 bis 24", 3, 12, "2f6fb0"], "d3": ["25 bis 36", 3, 12, "2f6fb0"],
 	"null": ["Käse-Null", 36, 1, "2f9a4a"]}
 const MAX_SPINS := 3
+const FROM := 25              # verkaufte Käse: Wer eben erst E gelernt hat, soll damit nicht seinen ersten Lohn verspielen
 const DUR := 6.5
 const PLACE := Vector3(0, 420, 650)
 
@@ -70,6 +71,8 @@ static func _lathe(prof: Array, seg: int) -> ArrayMesh:      # prof: [Radius, H�
 	var m: ShaderMaterial = Meshes.mat()
 	st.set_material(m)
 	return st.commit()
+
+static func open_yet() -> bool: return Farm.sold >= FROM
 
 func _ready() -> void:
 	position = PLACE

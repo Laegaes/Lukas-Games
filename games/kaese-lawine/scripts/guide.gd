@@ -80,4 +80,12 @@ static func step() -> Dictionary:
 	return _save("%sSpar auf %s: %s / %s Taler" % [nr, Calc.thing(id), Economy.fmt(Farm.bank), Economy.fmt(Farm.cost(id))], w)
 
 static func _shop(t: String, tab: String) -> Dictionary: return {"text": t + ("" if touch else "\nTaste B oder Knopf SHOP"), "at": "shop:" + tab}
-static func _save(t: String, w: Array) -> Dictionary: return {"text": t + "\n" + w[1], "at": w[0]}
+static func _save(t: String, w: Array) -> Dictionary:
+	var s := Calc.snack()
+	return {"text": t + "\n" + w[1] + ("\nReicht schon für: %s%s" % [s[0], "" if touch else " (Taste B)"] if s.size() else ""), "at": w[0]}
+
+## Der Shop-Reiter, in dem es gerade etwas Sinnvolles gibt, "" = egal
+static func tab() -> String:
+	var at: String = step().at
+	if at.begins_with("shop:"): return at.trim_prefix("shop:")
+	return Calc.snack()[1] if Calc.snack().size() else ""

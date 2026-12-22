@@ -19,11 +19,14 @@ const LIST := {
 	"dreh": ["DREHWURM", "Links ist rechts und rechts ist links", "c8ff5a", 2.5],
 }
 const TORE := 10
+## Erst ab dieser Fahrt dabei: Wer noch lenken lernt, soll nicht gleich zerspringen, verkehrt herum fahren oder im Dunkeln tappen.
+const WILD_FROM := 6
+const WILD := ["dreh", "glas", "bombe", "schmelz", "nacht", "lawine"]
 static var _recent: Array = []
 
 ## Nie eine der letzten sechs Arten noch einmal
-static func pick(last: String) -> String:
-	var k: String = LIST.keys().filter(func(x): return x != last and not x in _recent).pick_random()
+static func pick(last: String, rounds := WILD_FROM) -> String:
+	var k: String = LIST.keys().filter(func(x): return x != last and not x in _recent and (rounds >= WILD_FROM or not x in WILD)).pick_random()
 	_recent.append(k)
 	if _recent.size() > 6: _recent.pop_front()
 	return k
