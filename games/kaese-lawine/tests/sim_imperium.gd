@@ -51,7 +51,7 @@ const PLAYERS := [
 	{"name": "Folgt dem Pfeil", "pull": 0.95, "run": 6.5, "react": 1.0, "read": 5.0, "first": 1.0},
 	{"name": "Flink", "pull": 0.8, "run": 9.0, "react": 0.6, "read": 3.0, "first": 5.0}]
 const MACHINES := ["robo", "leitung", "senn", "presse", "band", "helper"]
-const LOOT := 1.45            # gemessen: der Fahr-Bot holt 56 Käsepreise mit 5 Laiben, 247 mit 40
+const LOOT := 1.45
 
 var t := 0.0
 var at := "ramp"
@@ -62,6 +62,10 @@ var visits := 0
 
 ## Weg zwischen zwei Stationen, wie sie am Anfang stehen
 func way(a: String, b: String) -> float: return Handwork.spot(a).distance_to(Handwork.spot(b))
+
+## Gemessen in der echten Szene (Käsepreise je Fahrt): 5 Laibe 81, mit Käselaib/Wachs/Lawine auf Stufe 3 146, 15 Laibe Stufe 5 320, 40 Laibe Stufe 8 698.
+## Größere, schnellere Laibe walzen also viel mehr platt. Ein Mensch holt davon etwa drei Viertel.
+func thrill() -> float: return 1.15 + 1.6 * minf((Farm.level("size") + Farm.level("speed")) / 16.0, 1.0)
 
 func spend(dt: float) -> void:
 	t += dt
@@ -134,7 +138,7 @@ func _play(p: Dictionary) -> void:
 		rides += 1
 		var n := Farm.take_load()
 		spend(600.0 / eco.top_speed() + 9.0)
-		Farm.sell(n, eco.sale(n, 0.7, 1) * 1.6 + LOOT * 60.0 * eco.smash(3.0, 10, n))
+		Farm.sell(n, (eco.sale(n, 0.7, 1) * 1.6 + LOOT * 60.0 * eco.smash(3.0, 10, n)) * thrill())
 		var some := false
 		while true:                           # immer das Billigste, egal ob Upgrade oder Gebäude
 			var best := ""

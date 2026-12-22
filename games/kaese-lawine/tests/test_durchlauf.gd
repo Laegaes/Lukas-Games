@@ -89,7 +89,7 @@ func play() -> bool:
 			Farm.tick(12.0)
 			if tick % 5 == 0:                                        # jede Spielminute eine Fahrt
 				var n := Farm.take_load()
-				Farm.sell(n, n * Farm.price() * 2.0)
+				Farm.sell(n, n * Farm.price() * 8.0)      # so viel bringt eine echte Fahrt, gemessen
 			hours += 12.0 / 3600.0
 			for id: String in Farm.LIST:
 				if Farm.level(id) < 25 and Farm.can_buy(id) and Farm.cost(id) < Farm.bank * 0.3 and Farm.buy(id): g.panels.bought.emit()
