@@ -34,6 +34,12 @@ static var since_legend := 0
 static var since_shiny := 0
 static var map := 0
 static var pname: String = ["Gouda-Gustl", "Brie-Gitte", "Emmen-Tim", "Rolf Rolle", "Camem-Bert", "Raclett-Anne"].pick_random()
+static var stats := {}        # Zähler für Erfolge und Statistik, siehe Feats
+static var feats := {}        # Erfolg -> true
+static var vol_music := 1.0
+static var vol_fx := 1.0
+static var sens := 1.0        # Kamera-Empfindlichkeit
+static var shake := true
 static var write := true
 static var loaded := false
 
@@ -42,56 +48,87 @@ static func load_file() -> void:
 		return
 	loaded = true
 	if Farm.lv.is_empty(): Farm.reset()
-	if not write or not FileAccess.file_exists(PATH):
+	if not write:
 		return
-	var d = JSON.parse_string(FileAccess.get_file_as_string(PATH))
-	if d is Dictionary:
-		read(d)
+	for p: String in [PATH, PATH + ".alt"]:      # kaputte Datei: die Sicherung nehmen
+		if not FileAccess.file_exists(p): continue
+		var j := JSON.new()
+		if j.parse(FileAccess.get_file_as_string(p)) == OK and j.data is Dictionary:
+			read(j.data)
+			return
 
 static func read(d: Dictionary) -> void:
-	marks = int(d.get("marks", 0))
-	best = float(d.get("best", 0))
-	rounds = int(d.get("rounds", 0))
-	volume = float(d.get("volume", 1.0))
+	marks = _i(d, "marks")
+	best = Farm._f(d.get("best"))
+	rounds = _i(d, "rounds")
+	volume = _part(d, "volume", 1.0)
+	vol_music = _part(d, "vol_music", 1.0)
+	vol_fx = _part(d, "vol_fx", 1.0)
+	sens = clampf(Farm._f(d.get("sens", 1.0)), 0.2, 3.0) if d.get("sens", 1.0) is float else 1.0
+	shake = d.get("shake", true) != false
+	stats = {}
+	if d.get("stats") is Dictionary:
+		for k in d.stats: stats[str(k)] = Farm._f(d.stats[k])
+	feats = {}
+	if d.get("feats") is Dictionary:
+		for k in d.feats:
+			if k in Feats.LIST: feats[k] = true
 	owned = d.get("owned", {}) if d.get("owned") is Dictionary else {}
 	chars = d.get("chars", {}) if d.get("chars") is Dictionary else {}
 	secrets = d.get("secrets", {}) if d.get("secrets") is Dictionary else {}
-	shinies = maxi(int(d.get("shinies", 1)), 0)
+	shinies = _i(d, "shinies", 1)
 	skins = {}
 	if d.get("skins") is Dictionary:
 		for k in d.skins:
 			if k in Skins.LIST: skins[k] = true
 	skin = str(d.get("skin", "")) if skins.has(str(d.get("skin", ""))) else ""
-	since_epic = int(d.get("since_epic", 0))
-	since_legend = int(d.get("since_legend", 0))
-	since_shiny = int(d.get("since_shiny", 0))
-	map = clampi(int(d.get("map", 0)), 0, Maps.LIST.size() - 1)
-	if not Maps.open(map): map = 0
+	since_epic = _i(d, "since_epic")
+	since_legend = _i(d, "since_legend")
+	since_shiny = _i(d, "since_shiny")
+	map = clampi(_i(d, "map"), 0, Maps.LIST.size() - 1)
 	pname = str(d.get("pname", pname)).left(14)
 	Quests.level = d.get("quest_level", {}) if d.get("quest_level") is Dictionary else {}
 	Quests.active = d.get("quests", []) if d.get("quests") is Array else []
 	Quests.fill()
 	Farm.read(d.get("farm") if d.get("farm") is Dictionary else {})
+	Empire.read(d.get("empire"))
+	if not Maps.open(map): map = 0        # erst jetzt sind die verkauften Käse bekannt
 	var l = d.get("look", {})
 	look = Looks.default_look()
 	if l is Dictionary:           # nur gültige Teile übernehmen, nie abstürzen
 		for k: String in look:
 			if k.begins_with("c_"):
-				look[k] = clampi(int(l.get(k, look[k])), 0, Looks.PALETTE.size() - 1)
+				look[k] = clampi(int(Farm._f(l.get(k, look[k]))), 0, Looks.PALETTE.size() - 1)
 			elif str(l.get(k, "")) in Looks.ITEMS[k]:
 				look[k] = str(l[k])
+
+static func _i(d: Dictionary, k: String, normal := 0) -> int:
+	return int(minf(Farm._f(d[k]), 1.0e15)) if d.has(k) else normal
+
+static func _part(d: Dictionary, k: String, normal: float) -> float:      # 0..1
+	return clampf(Farm._f(d[k]), 0.0, 1.0) if d.get(k) is float or d.get(k) is int else normal
+
+## Spielstand löschen. Einstellungen und Name bleiben.
+static func wipe() -> void:
+	var keep := {"volume": volume, "vol_music": vol_music, "vol_fx": vol_fx, "sens": sens, "shake": shake}
+	read(keep)
+	save()
 
 static func data() -> Dictionary:
 	return {"version": 1, "marks": marks, "best": best, "rounds": rounds, "volume": volume, "owned": owned, "chars": chars, "secrets": secrets, "look": look, "farm": Farm.data(),
 		"shinies": shinies, "skins": skins, "skin": skin, "since_epic": since_epic, "since_legend": since_legend, "since_shiny": since_shiny, "map": map, "pname": pname,
-		"quests": Quests.active, "quest_level": Quests.level}
+		"quests": Quests.active, "quest_level": Quests.level,
+		"empire": Empire.data(), "stats": stats, "feats": feats, "vol_music": vol_music, "vol_fx": vol_fx, "sens": sens, "shake": shake}
 
 static func save() -> void:
 	if not write:
 		return
-	var f := FileAccess.open(PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data()))
+	var f := FileAccess.open(PATH + ".neu", FileAccess.WRITE)
+	if f == null: return
+	f.store_string(JSON.stringify(data()))
+	f.close()
+	if FileAccess.file_exists(PATH): DirAccess.rename_absolute(PATH, PATH + ".alt")     # Sicherung, falls mal der Strom ausfällt
+	DirAccess.rename_absolute(PATH + ".neu", PATH)
 
 static func has(slot: String, id: String) -> bool:
 	return Looks.ITEMS[slot][id][1] == 0 or owned.has(slot + ":" + id)
