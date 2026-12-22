@@ -620,7 +620,7 @@ func _plan(want: Dictionary) -> void:
 			var oben := _an(rampe, ende + r * 4.6)
 			var w := wege.hof(raus, oben, RUTSCHE, [rampe.uid])
 			var c := Wege.laenge(w) + 60.0 * Wege.im_weg(wege.alle, oben, _an(rampe, ende + r * 1.5), 2.2, [rampe.uid], 0.7)
-			for j in w.size() - 1: c += 60.0 * (Wege.im_weg(wege.alle, w[j], w[j + 1], RUTSCHE, [rampe.uid], 0.7) + int(Wege.am_hang(w[j + 1])))
+			for j in w.size() - 1: c += 60.0 * (Wege.im_weg(wege.alle, w[j], w[j + 1], RUTSCHE, [rampe.uid], 0.7) + 2 * int(Wege.im_hang(w[j], w[j + 1])))
 			wahl.append([c, w])
 		var nimm: PackedVector2Array = wahl[0][1] if wahl[0][0] <= wahl[1][0] else wahl[1][1]
 		var los := _an(turm, Vector2(0, -1.4))

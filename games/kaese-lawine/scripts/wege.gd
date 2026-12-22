@@ -84,7 +84,7 @@ static func im_weg(liste: Array[Klotz], a: Vector2, b: Vector2, y: float, ohne: 
 func hof(a: Vector2, b: Vector2, y: float, ohne: Array, rand := 0.8) -> PackedVector2Array:
 	var d := (b - a).abs()
 	if minf(d.x, d.y) < 0.8: 
-		if im_weg(alle, a, b, y, ohne, rand) == 0: return PackedVector2Array([a, b])
+		if im_weg(alle, a, b, y, ohne, rand) == 0 and not im_hang(a, b): return PackedVector2Array([a, b])
 	var best := PackedVector2Array([a, b])
 	var score := INF
 	var xs := [b.x, a.x]
@@ -105,7 +105,7 @@ func hof(a: Vector2, b: Vector2, y: float, ohne: Array, rand := 0.8) -> PackedVe
 	for w: Array in wahl:
 		if w[1] >= score: break
 		var c: float = w[1]
-		for j in w[0].size() - 1: c += 60.0 * (im_weg(alle, w[0][j], w[0][j + 1], y, ohne, rand) + int(am_hang(w[0][j])))
+		for j in w[0].size() - 1: c += 60.0 * (im_weg(alle, w[0][j], w[0][j + 1], y, ohne, rand) + 2 * int(im_hang(w[0][j], w[0][j + 1])))
 		if c < score:
 			score = c
 			best = w[0]
@@ -253,6 +253,14 @@ func _gesperrt(xs: PackedFloat32Array, zs: PackedFloat32Array, eigen: Dictionary
 	return zu
 
 ## Vorn neben der Bergkante steigen die Flanken an
+## Läuft das gerade Stück irgendwo in den Berghang? Alle zwei Meter nachsehen, beide Enden inklusive
+static func im_hang(a: Vector2, b: Vector2) -> bool:
+	var n := maxi(ceili(a.distance_to(b) / 2.0), 1)
+	for q in n + 1:
+		var p := a.lerp(b, float(q) / n)
+		if absf(p.x) > Track.half(-p.y) + 1.0: return true
+	return false
+
 static func am_hang(p: Vector2) -> bool: return p.y < 1.0 and absf(p.x) > Track.half(-p.y) + 4.0
 
 ## Vom Gebäude (Punkt p, eigene Nummer uid) ans nächste Netzstück
