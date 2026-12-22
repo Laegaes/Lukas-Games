@@ -26,19 +26,23 @@ var grounded := true
 var s := 0.0
 var lat := 0.0
 var visual: MeshInstance3D
+var rausch := false         # Käserausch: schneller, unverwundbar, walzt alles nieder
+var up := Vector3.UP
 var _air := 0.0
 var _hop_cd := 0.0
 var _hit_cd := 0.0
 var _roll := 0.0
 var _lean := 0.0
 var _squash := 0.0
+var dir: Vector3:
+	get: return _dir
 var _dir := Vector3.FORWARD
 
 func setup(t: Track, eco: Economy, role_: String, mesh: Mesh) -> void:
 	track = t
 	role = role_
 	r = eco.radius() * (1.0 if role == "lead" else 0.7)
-	top = eco.top_speed() * (1.0 if role == "lead" else 0.97)
+	top = eco.top_speed() * (1.0 if role == "lead" else 1.05)
 	dmg = eco.damage_mult()
 	size_level = eco.lv.size
 	mass = r * r * (6.0 if role == "lead" else 1.5)
@@ -86,7 +90,9 @@ func _physics_process(dt: float) -> void:
 	_air = 0.0 if grounded else _air + dt
 	var fwd := -v.z
 	if s < Track.FINISH + 8.0:
-		fwd -= 5.4 / (top * top) * fwd * absf(fwd) * dt
+		fwd -= 5.4 / pow(top * (1.3 if rausch else 1.0), 2.0) * fwd * absf(fwd) * dt
+		if rausch:
+			fwd += 7.0 * dt
 		if fwd < 9.0 and s > 6.0:
 			fwd += 9.0 * dt
 	else:
@@ -125,7 +131,7 @@ func _hits(dt: float) -> void:
 			continue
 		if p.y - r > o.pos.y + (5.0 if o.kind == "tree" else 2.0):
 			continue
-		if (o.kind != "tree" or size_level >= Economy.TREE_LEVEL) and (o.kind != "rock" or size_level >= Economy.ROCK_LEVEL):
+		if rausch or ((o.kind != "tree" or size_level >= Economy.TREE_LEVEL) and (o.kind != "rock" or size_level >= Economy.ROCK_LEVEL)):
 			if o.kind != "coin" or role == "lead":
 				smashed.emit(self, o)
 			continue
@@ -158,4 +164,5 @@ func _process(dt: float) -> void:
 	var k := r * (0.88 + 0.12 * maxf(hp, 0.0))
 	var b := Basis(_dir, _lean) * Basis(side, Vector3.UP, -_dir) * Basis(Vector3.RIGHT, -_roll)
 	b = Basis.from_scale(Vector3(1.0 + _squash * 0.5, 1.0 - _squash, 1.0 + _squash * 0.5) * k) * b
+	up = Basis(_dir, _lean) * Vector3.UP
 	visual.global_transform = Transform3D(b, p - Vector3(0, r - k + _squash * r, 0))

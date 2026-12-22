@@ -5,6 +5,10 @@ extends CanvasLayer
 signal bought(id: String)
 signal jump
 signal restart
+signal to_alm
+signal use
+signal dress
+signal volume
 
 var is_touch := false
 var debug: Label
@@ -25,6 +29,19 @@ var _shop: VBoxContainer
 var _btn := {}
 var _jump: Button
 var _shown := 0.0
+var _title: Control
+var _talk: PanelContainer
+var _talk_who: Label
+var _talk_text: Label
+var _talk_t := 0.0
+var _prompt: Button
+var _toast: Label
+var _toasts: Array = []
+var _toast_t := 0.0
+var _menu: HBoxContainer
+var _white: ColorRect
+var _rival: Label
+var _state := 4
 
 func _ready() -> void:
 	_root = Control.new()
@@ -67,7 +84,7 @@ func _ready() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 15)
 		for st in ["normal", "hover", "pressed", "disabled"]:
-			var sb := _style({"normal": Color("3f8f46"), "hover": Color("4eab56"), "pressed": Color("2f6e36"), "disabled": Color(0.12, 0.13, 0.16, 0.72)}[st])
+			var sb := style({"normal": Color("3f8f46"), "hover": Color("4eab56"), "pressed": Color("2f6e36"), "disabled": Color(0.12, 0.13, 0.16, 0.72)}[st])
 			b.add_theme_stylebox_override(st, sb)
 		b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.6))
 		b.pressed.connect(func() -> void: bought.emit(u.id))
@@ -78,21 +95,24 @@ func _ready() -> void:
 	_jump.focus_mode = Control.FOCUS_NONE
 	_jump.visible = false
 	_jump.add_theme_font_size_override("font_size", 24)
-	_jump.add_theme_stylebox_override("normal", _style(Color(0.1, 0.1, 0.15, 0.6)))
+	_jump.add_theme_stylebox_override("normal", style(Color(0.1, 0.1, 0.15, 0.6)))
 	_jump.button_down.connect(func() -> void: jump.emit())
 	_place(_jump, Control.PRESET_CENTER_BOTTOM, Rect2(-90, -130, 180, 76))
+	_extra()
 	if DisplayServer.is_touchscreen_available():
 		set_touch()
 
 func set_touch() -> void:
 	is_touch = true
 
-func _style(c: Color) -> StyleBoxFlat:
+static func style(c: Color, margin := 12) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = c
 	s.set_corner_radius_all(10)
-	s.content_margin_left = 12
-	s.content_margin_right = 12
+	s.set_content_margin_all(margin)
+	if margin == 12:
+		s.content_margin_top = 0
+		s.content_margin_bottom = 0
 	return s
 
 func _place(c: Control, preset: int, r: Rect2) -> void:
@@ -108,7 +128,7 @@ func _label(size: int, col: Color, preset: int, r: Rect2, center := false) -> La
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_outline_color", Color(0.12, 0.09, 0.06, 0.9))
-	l.add_theme_constant_override("outline_size", maxi(size / 5, 5))
+	l.add_theme_constant_override("outline_size", maxi(size / 5, 9))
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if center:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -121,8 +141,8 @@ func _bar_node(col: Color, preset: int, r: Rect2) -> ProgressBar:
 	p.max_value = 1.0
 	p.step = 0.0
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("background", _style(Color(0, 0, 0, 0.5)))
-	p.add_theme_stylebox_override("fill", _style(col))
+	p.add_theme_stylebox_override("background", style(Color(0, 0, 0, 0.5)))
+	p.add_theme_stylebox_override("fill", style(col))
 	_place(p, preset, r)
 	return p
 
@@ -143,7 +163,119 @@ func refresh(eco: Economy) -> void:
 			b.text = "%d  %s   %s\n%s" % [i + 1, u.name, Economy.fmt(eco.cost(u.id)), eco.effect_text(u.id)]
 		b.disabled = not eco.can_buy(u.id)
 
+func _extra() -> void:
+	_rival = _label(16, Color("cfe8ff"), Control.PRESET_TOP_LEFT, Rect2(26, 90, 420, 26))
+	_toast = _label(28, Color("9fffb0"), Control.PRESET_CENTER_TOP, Rect2(-450, 138, 900, 40), true)
+	_title = Control.new()
+	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_title, Control.PRESET_FULL_RECT, Rect2())
+	var a := _label(92, Color("ffd83d"), Control.PRESET_CENTER_TOP, Rect2(-600, 60, 1200, 120), true)
+	a.text = "KÄSE-LAWINE"
+	a.add_theme_constant_override("outline_size", 26)
+	var b := _label(24, Color.WHITE, Control.PRESET_CENTER_TOP, Rect2(-600, 176, 1200, 34), true)
+	b.text = "Reite den Käse. Verschone keine Kuh."
+	var c := _label(19, Color.WHITE, Control.PRESET_CENTER_BOTTOM, Rect2(-600, -46, 1200, 30), true)
+	c.text = "WASD laufen  ·  Maus ziehen: umsehen  ·  UMSCHALT rennen  ·  LEERTASTE springen  ·  C Bauchrutscher  ·  E benutzen"
+	for l: Label in [a, b, c]:
+		l.reparent(_title)
+	_menu = HBoxContainer.new()
+	_menu.add_theme_constant_override("separation", 8)
+	_place(_menu, Control.PRESET_TOP_RIGHT, Rect2(-330, 16, 314, 46))
+	_menu.alignment = BoxContainer.ALIGNMENT_END
+	for m in [["Kleidung (K)", dress], ["Ton", volume]]:
+		var bt := Button.new()
+		bt.text = m[0]
+		bt.focus_mode = Control.FOCUS_NONE
+		bt.custom_minimum_size = Vector2(90, 46)
+		bt.add_theme_font_size_override("font_size", 17)
+		bt.add_theme_stylebox_override("normal", style(Color(0.1, 0.1, 0.15, 0.7)))
+		bt.pressed.connect(func() -> void:
+			m[1].emit()
+			if m[0] == "Ton": toast("Ton: %d %%" % roundi(Profile.volume * 100)))
+		_menu.add_child(bt)
+	_prompt = Button.new()
+	_prompt.focus_mode = Control.FOCUS_NONE
+	_prompt.visible = false
+	_prompt.add_theme_font_size_override("font_size", 23)
+	_prompt.add_theme_stylebox_override("normal", style(Color("3f8f46")))
+	_prompt.add_theme_stylebox_override("hover", style(Color("4eab56")))
+	_prompt.pressed.connect(func() -> void: use.emit())
+	_place(_prompt, Control.PRESET_CENTER_BOTTOM, Rect2(-240, -250, 480, 58))
+	_talk = PanelContainer.new()
+	_talk.add_theme_stylebox_override("panel", style(Color(0.1, 0.09, 0.12, 0.88), 16))
+	_talk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_talk.visible = false
+	_place(_talk, Control.PRESET_CENTER_BOTTOM, Rect2(-330, -178, 660, 104))
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_talk.add_child(v)
+	_talk_who = Label.new()
+	_talk_who.add_theme_color_override("font_color", Color("ffe26b"))
+	_talk_who.add_theme_font_size_override("font_size", 18)
+	v.add_child(_talk_who)
+	_talk_text = Label.new()
+	_talk_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_talk_text.add_theme_font_size_override("font_size", 20)
+	v.add_child(_talk_text)
+	_white = ColorRect.new()
+	_white.color = Color(1, 1, 1, 0)
+	_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_white, Control.PRESET_FULL_RECT, Rect2())
+
+func mode(st: int) -> void:       # 0 anschieben, 1 rollen, 2 Ergebnis, 3 Ende, 4 laufen, 5 anziehen
+	_state = st
+	var play := st <= 2
+	for c: Control in [_shop, _hp, _speed, _prog, _hint, _time, _money, _combo, _rival, _msg, _msg2]:
+		c.visible = play
+	_earned.visible = st != 3
+	_menu.visible = st == 4
+	if st == 3:
+		_talk_t = 0.0
+		_toasts.clear()
+		_toast_t = 0.0
+
+func title(on: bool) -> void:
+	_title.visible = on
+
+func prompt(t: String) -> void:
+	_prompt.visible = t != ""
+	_prompt.text = "E   " + t if not is_touch else t
+
+func talk(who: String, text: String) -> void:
+	_talk_who.text = who
+	_talk_text.text = text
+	_talk_t = 2.5 + text.length() * 0.045
+
+func toast(t: String) -> void:
+	_toasts.append(t)
+
+func secret(id: String) -> void:
+	var r: Array = Profile.SECRETS[id][2]
+	toast("GEHEIMNIS %d/%d: %s   +60 Marken" % [Profile.secrets.size(), Profile.SECRETS.size(), Profile.SECRETS[id][0]])
+	if r.size():
+		toast("Neu im Schrank: " + Looks.ITEMS[r[0]][r[1]][0])
+
+func flash() -> void:
+	_white.color.a = 0.75
+	_white.create_tween().tween_property(_white, "color:a", 0.0, 0.7)
+
 func tick(g: Node, speed: float) -> void:
+	var dt := get_process_delta_time()
+	_talk_t -= dt
+	_talk.visible = _talk_t > 0.0 and _state != 5
+	_toast_t -= dt
+	if _toast_t <= 0.0:
+		_toast.text = _toasts.pop_front() if _toasts.size() else ""
+		_toast_t = 2.6 if _toast.text != "" else 0.0
+	if _state == 4:
+		_earned.position.y = 20
+		_earned.text = "%s Käsemarken   ·   Geheimnisse %d/%d   ·   Rekord %s" % [Economy.fmt(Profile.marks), Profile.secrets.size(), Profile.SECRETS.size(), Economy.fmt(Profile.best)]
+	_bar.visible = _state == 0
+	_jump.visible = is_touch and _state in [1, 4]
+	if _state > 2:
+		if _state == 5: _earned.text = ""
+		return
+	_earned.position.y = 64
 	var eco: Economy = g.eco
 	_shown = lerpf(_shown, eco.money, 0.2) if absf(_shown - eco.money) > 1.0 else eco.money
 	_money.text = "%s Taler" % Economy.fmt(_shown)
@@ -151,14 +283,13 @@ func tick(g: Node, speed: float) -> void:
 	var t := ceili(g.time_left)
 	_time.text = "%d:%02d" % [t / 60, t % 60]
 	_time.modulate = Color("ff7a6a") if t <= 30 else Color.WHITE
-	_combo.text = "KOMBO x%d" % g.combo if g.combo >= 3 else ""
+	_rival.text = "Noch %s bis %s" % [Economy.fmt(Profile.RIVALS[g._overtaken][1] - eco.earned), Profile.RIVALS[g._overtaken][0]] if g._overtaken < Profile.RIVALS.size() else "Du bist der Käsekönig!"
+	_combo.text = "KÄSERAUSCH!  x%d" % g.combo if g.rausch_t > 0.0 else "KOMBO x%d" % g.combo if g.combo >= 3 else ""
 	for id: String in _btn:
 		if _btn[id].disabled == eco.can_buy(id):
 			refresh(eco)
 			break
-	_bar.visible = g.state == 0
 	_needle.position = Vector2(400.0 * (g.power() if g.charge >= 0.0 else 0.0) - 4.0, -8)
-	_jump.visible = is_touch and g.state == 1
 	var ok: bool = is_instance_valid(g.lead)
 	_speed.text = "%d km/h" % roundi(speed * 3.6)
 	_hp.value = maxf(g.lead.hp, 0.0) if ok else 0.0
@@ -167,33 +298,49 @@ func tick(g: Node, speed: float) -> void:
 		debug.text = "FPS %d\nTempo %.1f m/s (max %.1f)\nHeil %.0f %%  Tore %d\nQuer %.1f  Laibe %d\nWoche %d  Runde Nr. %d" % [
 			Engine.get_frames_per_second(), speed, g.lead.top, g.lead.hp * 100, g.lead.gates, g.lead.lat, g.cheeses.size(), g.week, g.rolls]
 
-func end(eco: Economy, list: Array, mark: int, st: Dictionary) -> void:
-	for c: Control in [_shop, _bar, _jump, _combo, _hp, _speed, _prog, _hint, _msg, _msg2, _money, _earned, _time]:
-		c.visible = false
+func end(eco: Economy, res: Dictionary, st: Dictionary) -> void:
 	var p := PanelContainer.new()
-	var sb := _style(Color(0.1, 0.09, 0.12, 0.92))
-	sb.set_content_margin_all(28)
-	p.add_theme_stylebox_override("panel", sb)
-	_place(p, Control.PRESET_CENTER, Rect2(-300, -270, 600, 540))
+	p.add_theme_stylebox_override("panel", style(Color(0.1, 0.09, 0.12, 0.92), 22))
+	_place(p, Control.PRESET_LEFT_WIDE, Rect2(24, 24, 580, -48))
+	p.offset_bottom = -24
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 6)
 	p.add_child(v)
-	_line(v, "Feierabend!", 40, Color.WHITE)
-	_line(v, Economy.fmt(eco.earned) + " Punkte", 52, Color("ffe26b"))
-	_line(v, "%d Fahrten  ·  %d Laibe geliefert  ·  %d Sachen plattgewalzt  ·  beste Kombo %d" % [st.rolls, st.delivered, st.smashed, st.combo], 16, Color("cfd3e0"))
-	_line(v, "Deine Bestenliste auf diesem Berg", 20, Color("9fe8ff"))
-	for i in 5:
-		if i < list.size():
-			_line(v, "%d.   %s   (%s)" % [i + 1, Economy.fmt(list[i].score), list[i].date], 20, Color("7dff8a") if i == mark else Color.WHITE)
-	var b := Button.new()
-	b.text = "NOCHMAL"
-	b.custom_minimum_size = Vector2(0, 64)
-	b.add_theme_font_size_override("font_size", 28)
-	b.add_theme_stylebox_override("normal", _style(Color("3f8f46")))
-	b.add_theme_stylebox_override("hover", _style(Color("4eab56")))
-	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(func() -> void: restart.emit())
-	v.add_child(b)
+	_line(v, "NEUER REKORD!" if res.record else "Feierabend!", 34, Color("7dff8a") if res.record else Color.WHITE)
+	_line(v, Economy.fmt(eco.earned) + " Punkte", 46, Color("ffe26b"))
+	_line(v, "Fahrten: %d  ·  Laibe: %d  ·  Plattgewalzt: %d  ·  Kombo: %d" % [st.rolls, st.delivered, st.smashed, st.combo], 16, Color("cfd3e0"))
+	_line(v, "+%d Käsemarken für den Kleiderschrank" % res.marks, 20, Color("ffc24a"))
+	_line(v, "Dorf-Rangliste", 20, Color("9fe8ff"))
+	var rows: Array = [["DU", Profile.best, true]]
+	for r in Profile.RIVALS:
+		rows.append([r[0], r[1], false])
+	rows.sort_custom(func(a, b): return a[1] > b[1])
+	for i in rows.size():
+		var h := HBoxContainer.new()
+		v.add_child(h)
+		for part in [["%d.  %s" % [i + 1, rows[i][0]], true], [Economy.fmt(rows[i][1]), false]]:
+			var l := Label.new()
+			l.text = part[0]
+			l.add_theme_font_size_override("font_size", 17)
+			l.add_theme_color_override("font_color", Color("7dff8a") if rows[i][2] else Color("e8e8ee"))
+			if part[1]: l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(l)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(row)
+	for bt in [["NOCHMAL", restart, Color("3f8f46")], ["ZUR ALM", to_alm, Color("6a4bb0")]]:
+		var b := Button.new()
+		b.text = bt[0]
+		b.custom_minimum_size = Vector2(0, 58)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.size_flags_vertical = Control.SIZE_SHRINK_END
+		b.add_theme_font_size_override("font_size", 26)
+		b.add_theme_stylebox_override("normal", style(bt[2]))
+		b.add_theme_stylebox_override("hover", style(bt[2].lightened(0.15)))
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func() -> void: bt[1].emit())
+		row.add_child(b)
 
 func _line(v: VBoxContainer, t: String, size: int, col: Color) -> void:
 	var l := Label.new()

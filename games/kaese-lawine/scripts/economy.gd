@@ -9,12 +9,12 @@ const TREE_LEVEL := 3   # ab dieser Größe fallen Bäume
 const ROCK_LEVEL := 6   # ab dieser Größe zerbröseln Felsen
 
 const UPS := [
-	{"id": "size", "name": "Größerer Laib", "cost": 30.0, "grow": 2.15, "max": 10},
-	{"id": "speed", "name": "Mehr Schwung", "cost": 25.0, "grow": 2.1, "max": 8},
-	{"id": "rind", "name": "Dickere Rinde", "cost": 20.0, "grow": 2.1, "max": 8},
-	{"id": "extra", "name": "Lawine: +1 Laib", "cost": 60.0, "grow": 2.0, "max": 12},
-	{"id": "helper", "name": "Lehrling", "cost": 90.0, "grow": 2.7, "max": 6},
-	{"id": "sort", "name": "Bessere Sorte", "cost": 140.0, "grow": 5.0, "max": 5},
+	{"id": "size", "name": "Größerer Laib", "cost": 30.0, "grow": 2.3, "max": 10},
+	{"id": "speed", "name": "Mehr Schwung", "cost": 25.0, "grow": 2.25, "max": 8},
+	{"id": "rind", "name": "Dickere Rinde", "cost": 20.0, "grow": 2.2, "max": 8},
+	{"id": "extra", "name": "Lawine: +1 Laib", "cost": 60.0, "grow": 2.2, "max": 12},
+	{"id": "helper", "name": "Lehrling", "cost": 90.0, "grow": 3.0, "max": 6},
+	{"id": "sort", "name": "Bessere Sorte", "cost": 140.0, "grow": 6.0, "max": 5},
 ]
 const SORTS := [
 	{"name": "Frischkäse", "col": Color("fbf3d9"), "rind": Color("d8b98a")},
@@ -71,7 +71,7 @@ func effect_text(id: String) -> String:
 	return ""
 
 func radius() -> float: return 0.8 + 0.26 * lv.size
-func top_speed() -> float: return 23.0 + 2.2 * lv.speed
+func top_speed() -> float: return 26.0 + 1.9 * lv.speed
 func damage_mult() -> float: return pow(0.8, lv.rind)
 func sort_mult() -> float: return pow(2.0, lv.sort)
 func helper_interval(n: int) -> float: return 14.0 / maxf(n, 1)

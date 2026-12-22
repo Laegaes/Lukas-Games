@@ -47,6 +47,33 @@ static func cyl(r0: float, r1: float, h: float, seg := 8) -> CylinderMesh:
 	m.rings = 1
 	return m
 
+static func cap(r: float, h: float, seg := 10) -> CapsuleMesh:
+	var m := CapsuleMesh.new()
+	m.radius = r
+	m.height = maxf(h, r * 2.0)
+	m.radial_segments = seg
+	m.rings = 3
+	return m
+
+static func torus(inner: float, outer: float) -> TorusMesh:
+	var m := TorusMesh.new()
+	m.inner_radius = inner
+	m.outer_radius = outer
+	m.rings = 14
+	m.ring_segments = 8
+	return m
+
+## Trapezförmige Platte (unten breit, oben schmal), Dicke 1 vor der Streckung
+static func flat(w0: float, w1: float, h: float) -> ArrayMesh:
+	var c := cyl(w0 * 0.7071, w1 * 0.7071, h, 4)
+	var st := SurfaceTool.new()
+	st.append_from(c, 0, Transform3D(Basis(Vector3.UP, PI / 4), Vector3.ZERO))
+	return st.commit()
+
+## Position + Drehung in Grad + Streckung
+static func xf(p: Vector3, deg := Vector3.ZERO, sc := Vector3.ONE) -> Transform3D:
+	return Transform3D(Basis.from_euler(deg * PI / 180.0) * Basis.from_scale(sc), p)
+
 static func ball(r: float, seg := 8) -> SphereMesh:
 	var m := SphereMesh.new()
 	m.radius = r
@@ -132,6 +159,18 @@ static func hut() -> ArrayMesh:
 		[box(8.1, 1.2, 7.1), at(0, 0.3, 0), Color("dcd6c8")],
 		[roof, at(0, 6, 0), Color("b8402f")],
 		[box(1.8, 3, 0.2), at(0, 1.5, 3.55), Color("5d3a22")],
+	])
+
+static func closet() -> ArrayMesh:
+	return merge([
+		[box(2.4, 2.7, 0.9), at(0, 1.35, 0), Color("9a5f33")],
+		[box(2.7, 0.2, 1.1), at(0, 2.75, 0), Color("7a4426")],
+		[box(1.05, 2.2, 0.06), at(-0.57, 1.35, 0.47), Color("c98d52")],
+		[box(1.05, 2.2, 0.06), at(0.57, 1.35, 0.47), Color("c98d52")],
+		[ball(0.07, 6), at(-0.12, 1.35, 0.53), Color("ffcc33")],
+		[ball(0.07, 6), at(0.12, 1.35, 0.53), Color("ffcc33")],
+		[ball(0.16, 8), at(-0.57, 1.9, 0.48), Color("e0508c")],
+		[ball(0.16, 8), at(0.57, 1.9, 0.48), Color("e0508c")],
 	])
 
 static func stall(c: Color) -> ArrayMesh:

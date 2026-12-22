@@ -11,6 +11,7 @@ func ok(cond: bool, label: String) -> void:
 
 func _initialize() -> void:
 	await process_frame
+	Profile.write = false
 	var e := Economy.new()
 	ok(not e.buy("size"), "ohne Geld kein Kauf")
 	e.earn(1000)
@@ -27,7 +28,6 @@ func play(sd: int) -> bool:
 	seed(sd)
 	var g: Node = load("res://main.tscn").instantiate()
 	g.bot = true
-	g.save_scores = false
 	root.add_child(g)
 	var ticks := 0
 	var fell := 0

@@ -9,6 +9,9 @@ const RAMPS := [150.0, 318.0, 475.0]
 const SMASH := {"fence": 1.0, "hay": 2.0, "can": 3.0, "cow": 6.0, "tree": 4.0, "rock": 9.0, "coin": 2.0}
 const RAD := {"fence": 1.6, "hay": 1.0, "can": 0.6, "cow": 1.1, "tree": 0.5, "rock": 1.3, "coin": 1.3}
 
+const CLEAR := [Vector2(395, 22), Vector2(385, 26), Vector2(212, -22), Vector2(20, 21), Vector2(-3, -21), Vector2(10, 17), Vector2(-23, 2)]
+const p_clear := 13.0
+
 class Obj:
 	var kind: String
 	var s: float
@@ -16,6 +19,7 @@ class Obj:
 	var pos: Vector3
 	var yaw: float
 	var node: MeshInstance3D
+	var gold := false
 	var alive := true
 	var vel := Vector3.ZERO
 
@@ -78,7 +82,8 @@ func _terrain() -> void:
 			var d := absf(lat)
 			var g := Color("6db04a") if (r / 3) % 2 == 0 else Color("7fc257")
 			if d > HALF - 1.0:
-				g = Color("5da04a").lerp(Color("9a958c"), smoothstep(24.0, 40.0, d))
+				g = Color("5da04a").lerp(Color("9a958c"), smoothstep(24.0, 38.0, d))
+				g = g.lerp(Color("eef3f7"), smoothstep(40.0, 47.0, d + _noise.get_noise_2d(s * 2.0, lat) * 6.0))
 			if s > FINISH - 3.0 and d < 24.0:
 				g = Color("e3cf9b")
 			for ra: float in RAMPS:
@@ -130,6 +135,9 @@ func _reset(o: Obj) -> void:
 	o.alive = true
 	o.node.visible = true
 	o.node.transform = Transform3D(Basis(Vector3.UP, o.yaw), o.pos)
+	if o.gold:
+		o.gold = false
+		o.node.material_override = null
 
 func _layout(seed_value: int) -> void:
 	var m := {"tree": Meshes.tree(), "rock": Meshes.rock(), "fence": Meshes.fence(), "hay": Meshes.hay(),
@@ -208,16 +216,52 @@ func _decor(seed_value: int) -> void:
 		var s := rng.randf_range(-15.0, 700.0)
 		var lat := rng.randf_range(26.0, 46.0) * (1.0 if i % 2 else -1.0)
 		var k := rng.randf_range(0.8, 1.7)
+		for p: Vector2 in CLEAR:       # Platz für Geheimnisse lassen
+			if Vector2(s, lat).distance_to(p) < p_clear: lat = signf(lat) * rng.randf_range(38.0, 46.0)
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * k), world(s, lat, -0.4)))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
+	_grass(rng)
+	_sky(rng)
 	_prop(Meshes.hut(), 1.0, -12.5, 0.4)
+	_prop(Meshes.closet(), 3.0, -6.6, 0.0)
 	_prop(Meshes.hut(), 668.0, 0.0, 0.0)
 	var cols := [Color("e0412f"), Color("3b82c4"), Color("e8a72e"), Color("4aa35a")]
 	for i in 4:
 		_prop(Meshes.stall(cols[i]), 636.0 + (i / 2) * 13.0, -14.0 if i % 2 else 14.0, PI / 2 if i % 2 else -PI / 2)
+
+func _grass(rng: RandomNumberGenerator) -> void:   # Büschel und Blumen: man spürt das Tempo
+	var tuft: Array = []
+	for i in 4:
+		tuft.append([Meshes.cyl(0.05, 0.0, 0.42, 3), Meshes.xf(Vector3((i - 1.5) * 0.12, 0.2, (i % 2) * 0.1), Vector3(i * 9 - 12, i * 50, (1.5 - i) * 14)), Color("5fa347")])
+	var kinds := [[tuft, 1500], [tuft + [[Meshes.ball(0.1, 6), Meshes.at(0.05, 0.55, 0), Color("fffdf0")], [Meshes.ball(0.05, 5), Meshes.at(0.05, 0.6, -0.06), Color("ffcc33")]], 260],
+		[tuft + [[Meshes.ball(0.1, 6), Meshes.at(0, 0.55, 0), Color("e0508c")]], 200], [tuft + [[Meshes.ball(0.09, 6), Meshes.at(0, 0.5, 0), Color("5a6fe0")]], 200]]
+	for k in kinds:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = Meshes.merge(k[0])
+		mm.instance_count = k[1]
+		for i: int in k[1]:
+			var s := rng.randf_range(-20.0, 605.0)
+			var lat := rng.randf_range(-26.0, 26.0)
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.6, 1.2)), world(s, lat)))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+
+func _sky(rng: RandomNumberGenerator) -> void:
+	for i in 16:
+		var p: Array = []
+		for j in 5:
+			p.append([Meshes.ball(rng.randf_range(5.0, 9.0), 8), Meshes.xf(Vector3((j - 2) * 7.0, rng.randf_range(-1.5, 1.5), rng.randf_range(-2, 2)), Vector3.ZERO, Vector3(1, 0.55, 1)), Color("ffffff")])
+		var mi := MeshInstance3D.new()
+		mi.mesh = Meshes.merge(p)
+		mi.position = Vector3((1 if i % 2 else -1) * rng.randf_range(20, 170), _h[mini(i * 45, 700)] + rng.randf_range(75, 110), -i * 48.0 - 60.0)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
 
 func _prop(mesh: Mesh, s: float, lat: float, yaw: float) -> void:
 	var mi := MeshInstance3D.new()
@@ -245,6 +289,19 @@ func revive() -> void:
 	for o in objs:
 		if not o.alive:
 			_reset(o)
+
+func gild(from: float) -> void:                 # eine Kuh wird golden
+	var c := objs.filter(func(o: Obj) -> bool: return o.kind == "cow" and o.s > from)
+	if c.is_empty():
+		return
+	var o: Obj = c.pick_random()
+	o.gold = true
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("ffc81e")
+	m.emission_enabled = true
+	m.emission = Color("b06a00")
+	m.roughness = 0.3
+	o.node.material_override = m
 
 func fell(o: Obj, dir: Vector3) -> void:      # Baum kippt in Rollrichtung um
 	o.alive = false
