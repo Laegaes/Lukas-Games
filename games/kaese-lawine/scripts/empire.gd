@@ -9,13 +9,13 @@ const KINDS := {"milk": "Milch", "cook": "Käse pro Rühren", "price": "Verkaufs
 ## pos = Mitte des Bauplatzes in Metern (x quer, y Tiefe hinter der Hütte), size = Grundfläche. x -6..6 ist Hauptstrasse.
 const LIST := {
 	"stall": {"name": "Großer Kuhstall", "joke": "Fünf Sterne, Heu inklusive. Die Kühe haben schon bewertet.",
-		"cost": 150.0, "grow": 2.6, "unlock": 15, "kind": "milk", "step": 0.15, "pos": Vector2(-20, 24), "size": Vector2(24, 16)},
+		"cost": 500.0, "grow": 2.5, "unlock": 15, "kind": "milk", "step": 0.15, "pos": Vector2(-20, 24), "size": Vector2(24, 16)},
 	"molkerei": {"name": "Molkerei", "joke": "Hier wird nichts verschüttet. Außer montags.",
-		"cost": 240.0, "grow": 2.6, "unlock": 40, "kind": "cook", "step": 0.15, "pos": Vector2(19, 24), "size": Vector2(22, 16)},
+		"cost": 900.0, "grow": 2.5, "unlock": 40, "kind": "cook", "step": 0.15, "pos": Vector2(19, 24), "size": Vector2(22, 16)},
 	"windrad": {"name": "Windrad", "joke": "Dreht sich auch ohne Wind. Dann pustet Oma Resi.",
-		"cost": 1000.0, "grow": 2.7, "unlock": 150, "kind": "milk", "step": 0.15, "pos": Vector2(-47, 24), "size": Vector2(14, 14)},
+		"cost": 2000.0, "grow": 2.6, "unlock": 150, "kind": "milk", "step": 0.15, "pos": Vector2(-47, 24), "size": Vector2(14, 14)},
 	"fahrschule": {"name": "Fahrschule für KI", "joke": "Lektion 1: Der Baum weicht nicht aus.",
-		"cost": 2500.0, "grow": 2.7, "unlock": 400, "kind": "ship", "step": 0.2, "pos": Vector2(49, 25), "size": Vector2(26, 18)},
+		"cost": 4000.0, "grow": 2.6, "unlock": 400, "kind": "ship", "step": 0.2, "pos": Vector2(49, 25), "size": Vector2(26, 18)},
 	"keller": {"name": "Reifekeller-Halle", "joke": "Riecht man bis Italien. Italien hat sich beschwert.",
 		"cost": 6000.0, "grow": 2.8, "unlock": 1000, "kind": "price", "step": 0.15, "pos": Vector2(-21, 50), "size": Vector2(26, 22)},
 	"seilbahn": {"name": "Seilbahn", "joke": "Käse fährt erste Klasse. Mäuse stehen.",

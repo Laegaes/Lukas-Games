@@ -60,6 +60,8 @@ var _ring: MeshInstance3D
 var _ring_mat := ShaderMaterial.new()
 var _ring_text: Label3D
 
+static func spot(id: String) -> Vector2: return SPOTS[id]
+static func time(step: String) -> float: return TIME[step] * (Farm.grip() if step == "milk" else 1.0)
 # --- Regeln, ohne Bild: auch für Bot und Simulation --------------------------
 
 ## Der nächste Handgriff an einer Station, "" = hier gibt es gerade nichts zu tun
@@ -79,7 +81,7 @@ static func todo() -> String:
 	return "kettle" if Farm.milk >= Farm.MILK * Farm.batch() else "cow"
 
 static func slow() -> float:
-	return maxf((1.0 - 0.4 * minf(Farm.pail / Farm.pail_max(), 1.0)) * (0.6 if Farm.hands > 0.0 else 1.0), 0.45)
+	return maxf((1.0 - 0.4 * minf(Farm.pail / Farm.pail_max(), 1.0) * Farm.burden()) * (1.0 - 0.4 * Farm.burden() if Farm.hands > 0.0 else 1.0), 0.45)
 
 ## Text an der Taste
 static func text(where: String) -> String:
