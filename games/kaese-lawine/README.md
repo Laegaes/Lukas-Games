@@ -43,7 +43,7 @@ python3 tools/build_single.py                 # -> dist/kaese-lawine.html, läuf
 | `test_durchlauf` | ein ganzes Spiel vom ersten Melken bis zur vollen Fabrik, dabei gut 25 Mal gespeichert und neu geladen |
 | `test_hud` | Anzeige in allen Auflösungen, Shop, Einstieg, Erfolge |
 | `test_ki` | KI-Fahrer |
-| `test_imperium` | Bauplätze, Gebäude, Bau-Szene |
+| `test_imperium` | Gebäude an freien Plätzen, verschieben, verkaufen, Trampelpfade, Bau-Szene |
 | `test_strecke` | Strecken-Baukasten, alle Fahrt-Arten |
 | `test_ton` | Geräusche, Musikschichten, Speichern während der Fahrt |
 
