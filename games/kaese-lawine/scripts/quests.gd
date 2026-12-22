@@ -18,6 +18,7 @@ static var level := {}                # Zähler -> wie oft schon geschafft
 static func fits(k: String) -> bool:
 	match k:
 		"auto": return Calc.next() != ""
+		"casino": return Roulette.open_yet()
 		"line": return Calc.next() == "" and not Farm.maxed("linien")
 		"pour", "press", "carry": return not Farm.has(HAND[k]) and Farm._f(Profile.stats.get(k)) > 0.0      # erst, wenn man es schon kennt
 	return k not in HAND or not Farm.has(HAND[k])
