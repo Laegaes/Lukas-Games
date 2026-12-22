@@ -53,7 +53,7 @@ static func load_file() -> void:
 	for p: String in [PATH, PATH + ".alt"]:      # kaputte Datei: die Sicherung nehmen
 		if not FileAccess.file_exists(p): continue
 		var j := JSON.new()
-		if j.parse(FileAccess.get_file_as_string(p)) == OK and j.data is Dictionary:
+		if j.parse(FileAccess.get_file_as_string(p)) == OK and j.data is Dictionary and not j.data.is_empty():
 			read(j.data)
 			return
 
@@ -89,9 +89,9 @@ static func read(d: Dictionary) -> void:
 	pname = str(d.get("pname", pname)).left(14)
 	Quests.level = d.get("quest_level", {}) if d.get("quest_level") is Dictionary else {}
 	Quests.active = d.get("quests", []) if d.get("quests") is Array else []
-	Quests.fill()
 	Farm.read(d.get("farm") if d.get("farm") is Dictionary else {})
 	Empire.read(d.get("empire"))
+	Quests.fill()                         # erst jetzt ist bekannt, welche Maschinen stehen
 	if not Maps.open(map): map = 0        # erst jetzt sind die verkauften Käse bekannt
 	var l = d.get("look", {})
 	look = Looks.default_look()
@@ -125,8 +125,11 @@ static func save() -> void:
 		return
 	var f := FileAccess.open(PATH + ".neu", FileAccess.WRITE)
 	if f == null: return
-	f.store_string(JSON.stringify(data()))
+	var whole := f.store_string(JSON.stringify(data()))
+	f.flush()
+	whole = whole and f.get_error() == OK
 	f.close()
+	if not whole: return          # Platte voll: lieber den alten Stand behalten
 	if FileAccess.file_exists(PATH): DirAccess.rename_absolute(PATH, PATH + ".alt")     # Sicherung, falls mal der Strom ausfällt
 	DirAccess.rename_absolute(PATH + ".neu", PATH)
 

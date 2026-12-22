@@ -279,9 +279,9 @@ func _streets() -> void:
 		for i in int(absf(f.x) / 2.2): k.cy(sx * (w * 0.5 + 1.0 + i * 2.2), 0, f.y + sin(i * 2.7) * 0.8, 0.45, 0.42, y + 0.05, stone, Vector3.ZERO, 8)
 	var boxes := []
 	if _doors.is_empty():
-		k.b(-3.8, 0, 12.0, 0.35, 2.6, 0.35, Buildings.WOOD)
-		k.b(-3.8, 1.5, 11.9, 4.8, 2.0, 0.16, Color("d8a45c"))
-		_label(_street, {"text": "Hier entsteht ein\nKÄSE-IMPERIUM\n(irgendwann)", "pos": Vector3(-3.8, 2.5, 11.8), "h": 0.44, "col": Color("3a2412")}).rotation.y = PI
+		k.b(-9.5, 0, 12.0, 0.35, 2.6, 0.35, Buildings.WOOD)
+		k.b(-9.5, 1.5, 11.9, 4.8, 2.0, 0.16, Color("d8a45c"))
+		_label(_street, {"text": "Hier entsteht ein\nKÄSE-IMPERIUM\n(irgendwann)", "pos": Vector3(-9.5, 2.5, 11.8), "h": 0.44, "col": Color("3a2412")}).rotation.y = PI
 	else:
 		k.join(Buildings.gate(sum), Transform3D(Basis.IDENTITY, Vector3(0, 0, GATE_Z)))
 		for sz: float in [-1.0, 1.0]:
