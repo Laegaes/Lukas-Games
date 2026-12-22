@@ -13,7 +13,7 @@ const LIST := [
 		"top": "2a1430", "hor": "ff8a3e", "fog": "b0705e", "fogd": 0.0022, "sun": "ffbe8c", "sunE": 0.82, "amb": "d8b4cc", "ambE": 0.55, "grav": 17.5, "grip": 1.0, "a1": 18.0, "a2": 6.0, "ramps": [130.0, 290.0, 430.0, 540.0],
 		"leaf": ["5a3038", "9a4428", "e0702a"], "trunk": "2a1c1c", "stone": "4c3a40", "tuft": "a8481e", "pay": 1.5, "weather": "funken"},
 	{"name": "Der Mond", "text": "Er ist wirklich aus Käse. Alle hatten recht.", "need": 60000, "g1": "dcc67e", "g2": "e8d696", "side": "c8b27c", "rock": "c2ac78", "peak": "fff0a8", "goal": "fbe9a8", "ramp1": "c88a2a", "ramp2": "ffe48a",
-		"top": "05060f", "hor": "1c1c48", "fog": "2a2858", "fogd": 0.0014, "sun": "ffffff", "sunE": 0.76, "amb": "9aa4e8", "ambE": 0.44, "grav": 7.5, "grip": 0.85, "a1": 12.0, "a2": 8.0, "ramps": [110.0, 230.0, 350.0, 460.0, 550.0],
+		"top": "05060f", "hor": "1c1c48", "fog": "2a2858", "fogd": 0.0014, "sun": "ffffff", "sunE": 0.70, "amb": "9aa4e8", "ambE": 0.44, "grav": 7.5, "grip": 0.85, "a1": 12.0, "a2": 8.0, "ramps": [110.0, 230.0, 350.0, 460.0, 550.0],
 		"leaf": ["6a4bd8", "8a6af0", "b8a0ff"], "trunk": "4a3a8a", "stone": "c89a3a", "tuft": "f8e48a", "pay": 2.0, "weather": "sterne"},
 ]
 static var cur := 0
