@@ -59,6 +59,7 @@ func _logic() -> void:
 const PLAYERS := [
 	{"name": "Gemütlich", "pull": 1.0, "run": 6.5, "react": 1.0, "read": 6.0, "first": 5.0},
 	{"name": "Folgt dem Pfeil", "pull": 0.95, "run": 6.5, "react": 1.0, "read": 5.0, "first": 1.0},
+	{"name": "Wörtlich (kauft in der ersten Stunde nur, was die Anleitung nennt)", "pull": 0.95, "run": 6.5, "react": 1.0, "read": 5.0, "first": 1.0, "literal": true},
 	{"name": "Flink", "pull": 0.8, "run": 9.0, "react": 0.6, "read": 3.0, "first": 5.0}]
 const MACHINES := ["robo", "leitung", "senn", "presse", "band", "helper"]
 const LOOT := 1.45            # gemessen: der Fahr-Bot holt 56 Käsepreise mit 5 Laiben, 247 mit 40
@@ -67,12 +68,29 @@ var t := 0.0
 var at := "ramp"
 var seen := {}
 var pulls := 0
+var visit_in := 0.0           # Zeit auf der Alm bis zum nächsten Besuch
+var visits := 0
 
 func spend(dt: float) -> void:
 	t += dt
 	while dt > 0.0:
 		Farm.tick(minf(dt, 1.0))
 		dt -= 1.0
+
+## Besuch auf dem Hof: hingehen, E drücken, lesen. Kundschaft wartet, bis genug im Lager liegt.
+func visit(dt: float) -> void:
+	visit_in -= dt
+	if visit_in > 0.0 or Hof.serve(Hof.ORDER[visits % Hof.ORDER.size()]) <= 0.0: return
+	visits += 1
+	spend(5.0)
+	visit_in = Hof.PAUSE
+
+## Wer nur der Anleitung folgt, kauft nur, was dort steht: die nächste Maschine oder den genannten kleinen Kauf
+func named(p: Dictionary, id: String) -> bool:
+	if not p.has("literal") or Calc.next() == "": return true
+	var s := Guide.step()
+	if s.at.begins_with("shop:"): return s.text.contains(Empire.LIST[id].name if id in Empire.LIST else Calc.thing(id)) or Farm.LIST.keys().all(func(k): return Farm.level(k) == 0)
+	return Calc.snack().size() > 0 and Calc.snack()[0] == (Empire.LIST[id].name if id in Empire.LIST else Farm.LIST[id].name)
 
 ## Ein Handgriff an der Station, an der die Kette hängt, mit Weg dorthin
 func act(p: Dictionary) -> void:
@@ -104,6 +122,8 @@ func _play(p: Dictionary) -> void:
 	at = "ramp"
 	seen = {}
 	pulls = 0
+	visit_in = Hof.FIRST
+	visits = 0
 	var eco := Economy.new()
 	var step := 0
 	var out := ""
@@ -120,7 +140,9 @@ func _play(p: Dictionary) -> void:
 		if not first.has("5 Käse") and Farm.sold >= 5.0: first["5 Käse"] = t
 		var from := t                         # arbeiten, bis die Ladung voll ist oder die Geduld zu Ende
 		while Farm.stock < Farm.load_max() and (Farm.stock < 1.0 or Farm.stock < p.first and rides == 0 or rides > 0 and t - from < (90.0 if not Farm.has("band") else 45.0)):
+			var had := t
 			act(p)
+			if rides > 0: visit(t - had)
 			if Farm.stock >= 1.0 and not first.has("Käse"): first["Käse"] = t
 		if at != "ramp": spend(Handwork.SPOTS[at].distance_to(Handwork.SPOTS.ramp) / p.run)
 		at = "ramp"
@@ -134,11 +156,11 @@ func _play(p: Dictionary) -> void:
 			var best := ""
 			var low := Farm.bank
 			for id: String in Farm.LIST:
-				if Farm.can_buy(id) and Farm.cost(id) <= low:
+				if Farm.can_buy(id) and Farm.cost(id) <= low and named(p, id):
 					best = id
 					low = Farm.cost(id)
 			for id: String in Empire.LIST:
-				if Empire.can_buy(id) and Empire.cost(id) <= low:
+				if Empire.can_buy(id) and Empire.cost(id) <= low and named(p, id):
 					best = id
 					low = Empire.cost(id)
 			if best == "": break
@@ -174,7 +196,7 @@ func _play(p: Dictionary) -> void:
 	ok(first["Käse"] >= 40.0 and first["Käse"] <= 100.0, "erster Käse nach %d s" % first["Käse"])
 	if p.first > 1.0: ok(first["Fahrt"] >= 150.0 and first["Fahrt"] <= 270.0, "fünf Käse nach %d s" % first["Fahrt"])
 	var made := MACHINES.map(func(id): return first.get(id, 1e9))
-	ok(made.min() >= 6.5 * 60.0 and made.min() <= 11.0 * 60.0, "erste Maschine nach %.1f min" % (made.min() / 60.0))
+	ok(made.min() >= (3.0 if p.has("literal") else 6.5) * 60.0 and made.min() <= 11.0 * 60.0, "erste Maschine nach %.1f min" % (made.min() / 60.0))
 	ok(made.max() >= 38.0 * 60.0 and made.max() <= 62.0 * 60.0, "alles automatisch nach %.1f min" % (made.max() / 60.0))
 	ok(early >= 1, "kein Gebäude in 15 Minuten")
 	ok(worst <= 250.0, "länger als 4 Minuten ohne Kauf")

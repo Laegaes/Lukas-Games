@@ -22,6 +22,7 @@ var _feat_in := 1.0
 var empire := EmpireView.new()
 var hand := Handwork.new()     # Melken, Schleppen, Rühren, Pressen
 var works := Works.new()       # Maschinen und Fließbänder
+var hof := Hof.new()           # Besuch, Bauschild, Begrüßung
 var _new_building := ""
 var state := St.WALK
 var cargo := 0.0              # Käse auf dieser Fahrt
@@ -96,6 +97,7 @@ var _seen := 0                # letztes Bild in ms, erkennt einen schlafenden Ta
 var _stride := 0.0
 
 func _ready() -> void:
+	Engine.time_scale = 1.0       # falls die Szene mitten in einer Zeitlupe neu geladen wurde
 	Profile.write = Profile.write and not bot
 	if Profile.write and not Profile.loaded: Net.restore(Profile.PATH)
 	Profile.load_file()
@@ -138,7 +140,9 @@ func _ready() -> void:
 	add_child(hud)
 	hud.jump.connect(_press_jump)
 	hud.use.connect(interact)
-	hud.to_alm.connect(func() -> void: get_tree().reload_current_scene())
+	hud.to_alm.connect(func() -> void:
+		save_now()                    # sonst zählt die Zeit seit dem letzten Speichern doppelt
+		get_tree().reload_current_scene())
 	hud.dress.connect(open_wardrobe)
 	hud.feats.connect(open_panel.bind("feats"))
 	hud.options.connect(open_panel.bind("options"))
@@ -173,12 +177,17 @@ func _ready() -> void:
 	_farm_props()
 	hand.setup(self)
 	add_child(hand)
+	hof.setup(self)
+	add_child(hof)
+	panels.closed.connect(hof.cheer)
 	_start_walk()
 	_place_hero(1.0)
 	_camera(1.0)
 	if not bot:
+		var away := Time.get_unix_time_from_system() - Farm.stamp if Farm.stamp > 0.0 else 0.0
 		var got := Farm.offline(Time.get_unix_time_from_system())
 		if got[0] >= 1.0: hud.toast("Während du weg warst: %s Käse verkauft, +%s Taler" % [Economy.fmt(got[0]), Economy.fmt(got[1])])
+		hof.welcome(away)
 
 func _effects() -> void:
 	var bm := BoxMesh.new()
@@ -277,6 +286,7 @@ func _to_alm() -> void:
 	_thrown = false
 	sale = 0.0
 	cargo = 0.0
+	Farm.away = 0.0
 	combo = 0
 	_set_ride("")
 	sfx.music_pitch = 1.0
@@ -296,7 +306,7 @@ func _to_alm() -> void:
 	walker.place(-4.5, _lane() * 0.4)      # Freunde stehen nebeneinander, nicht ineinander
 	walker.face = Vector3.FORWARD
 	walker.active = true
-	yaw = 0.0
+	yaw = 0.55 if Farm.sold < 1.0 else 0.0      # beim ersten Mal schaut man gleich zur Kuh
 	pitch = -0.28
 	if Farm.sold >= Farm.GOAL and not Farm.won: _win()
 
@@ -307,7 +317,7 @@ func _find_near() -> void:
 	var all: Array = [
 		{"pos": track.world(7.0, -7.5), "r": 3.0, "text": "Kleiderschrank öffnen", "go": open_wardrobe},
 		{"pos": track.world(8.5, 6.0), "r": 3.0, "text": "Käsomat: Skin ziehen (%d Shiny)" % Profile.shinies, "go": open_panel.bind("slot")},
-		{"pos": track.world(7.5, 11.0), "r": 3.0, "text": "Bergkarte: Berg wählen", "go": open_panel.bind("maps")}] + hand.spots() + secrets.spots + empire.spots()
+		{"pos": track.world(7.5, 11.0), "r": 3.0, "text": "Bergkarte: Berg wählen", "go": open_panel.bind("maps")}] + hand.spots() + secrets.spots + empire.spots() + hof.spots()
 	if Farm.hands <= 0.0:                  # erst ablegen, dann fahren
 		all.append({"pos": track.world(0.0, 0.0), "r": 3.4, "text": "Lieferfahrt mit %s Käse starten!" % Economy.fmt(minf(floorf(Farm.stock), Farm.load_max())) if Farm.stock >= 1.0 else "Käse anschieben", "go": start_round})
 	var best := 1.0
@@ -325,7 +335,8 @@ func _find_near() -> void:
 
 func interact() -> void:
 	if state == St.RESULT:
-		open_roulette()
+		if Roulette.open_yet(): open_roulette()
+		elif result_t < 5.0: _to_alm()
 		return
 	if state == St.ROLL:
 		bail()
@@ -372,6 +383,7 @@ func start_round() -> void:
 		sfx.play("quak")
 		return
 	cargo = Farm.take_load()
+	Farm.away = cargo
 	Net.send({"t": "go"})
 	walker.active = false
 	hud.title(false)
@@ -382,10 +394,12 @@ func start_round() -> void:
 	works.visible = false
 	sfx.music("fahrt")
 	if Profile.rounds > 0: _roll_shiny()
-	_set_ride(Rides.pick(_last_ride) if Profile.rounds > 0 else "")
+	if Profile.rounds == Rides.WILD_FROM: hud.toast("Jetzt wird es wild: %d neue Fahrt-Arten!" % Rides.WILD.size())
+	_set_ride(Rides.pick(_last_ride, Profile.rounds) if Profile.rounds > 0 else "")
 	_ready_roll()
 
 func _deliver(n: float, value: float) -> void:
+	Farm.away = 0.0
 	Farm.sell(n, value)
 	roll_money += value
 	delivered += 1
@@ -649,7 +663,7 @@ func _on_finish(c: Cheese) -> void:
 		if not bot:
 			sale = v
 			result_t = 6.0
-			hud.prompt("Ab ins Käsino: %s Taler auf Roulette setzen" % Economy.fmt(v))
+			if Roulette.open_yet(): hud.prompt("Ab ins Käsino: %s Taler auf Roulette setzen" % Economy.fmt(v))
 			hud.hint("LEERTASTE: zurück zur Alm" if not hud.is_touch else "Tippen: zurück zur Alm")
 	else:
 		var tw := c.create_tween()     # hängt am Laib, stirbt also mit ihm
@@ -770,9 +784,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				KEY_R:
 					if state == St.WALK: walker.place(-4.5, 0.0)
 				KEY_ESCAPE:
-					if state == St.DRESS: wardrobe.close()
-					elif state == St.MENU: panels.close()
-					elif state == St.WALK: open_panel("options")
+					if state == St.WALK: open_panel("options")
+					else: _back()
 				KEY_F3: hud.debug.visible = not hud.debug.visible
 	elif e is InputEventJoypadButton:
 		if e.button_index == JOY_BUTTON_A:
@@ -781,7 +794,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.button_index == JOY_BUTTON_X and e.pressed: interact()
 		elif e.button_index == JOY_BUTTON_Y and e.pressed: open_panel("shop")
 		elif e.button_index == JOY_BUTTON_START and e.pressed: open_panel("options")
-		elif e.button_index == JOY_BUTTON_B and e.pressed and state == St.MENU: panels.close()
+		elif e.button_index == JOY_BUTTON_B and e.pressed: _back()
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and state in [St.READY, St.RESULT]:
 		press = e.pressed
 		release = not e.pressed
@@ -793,6 +806,14 @@ func _unhandled_input(e: InputEvent) -> void:
 			St.WALK: walker.jump()
 			St.RESULT:
 				if result_t < 5.6 if sale > 0.0 else result_t < 2.4: _to_alm()
+
+## Escape und Knopf B: aus jedem Fenster kommt man auch ohne Maus wieder heraus
+func _back() -> void:
+	match state:
+		St.DRESS: wardrobe.close()
+		St.MENU: panels.close()
+		St.CASINO: roulette.leave()
+		St.END: hud.to_alm.emit()
 
 func _press_jump() -> void:
 	if state == St.WALK: walker.jump()
@@ -911,14 +932,15 @@ func _physics_process(dt: float) -> void:
 			if _thrown: _throw(dt)
 			if result_t <= 0.0: _to_alm()
 
-## Speichern ohne die Ladung zu verlieren: Wer mitten in der Fahrt neu lädt, findet sie im Lager wieder.
+## Wer mitten in der Fahrt neu lädt, findet die Ladung im Lager wieder, siehe Farm.away
 func save_now() -> void:
 	if bot: return
-	var open := cargo if state in [St.READY, St.ROLL] else 0.0
-	Farm.stock += open
 	Profile.save()
 	if Profile.write: Net.keep(JSON.stringify(Profile.data()))
-	Farm.stock -= open
+
+## Fenster zu oder App weggelegt: vorher sichern
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and is_node_ready(): save_now()
 
 ## Tab versteckt oder wieder da: sofort sichern und still sein
 func _on_tab(hidden: bool) -> void:
@@ -1280,8 +1302,7 @@ func open_panel(id: String) -> void:
 	match id:
 		"slot": panels.open_slot()
 		"shop":
-			var at: String = Guide.step().at
-			if at.begins_with("shop:"): panels.shop_tab = at.trim_prefix("shop:")
+			if Guide.tab() != "": panels.shop_tab = Guide.tab()
 			panels.open_shop()
 		"feats": panels.open_feats()
 		"options": panels.open_options()
@@ -1498,10 +1519,12 @@ func _farm_life(dt: float) -> void:
 		hud.toast("%s Käse! Du hast %s überholt   +1 Shiny, +50 Marken" % [Economy.fmt(Farm.STEPS[_step][1]), Farm.STEPS[_step][0]])
 		for i in Maps.LIST.size():
 			if Maps.LIST[i].need == Farm.STEPS[_step][1]: hud.toast("NEUER BERG FREI: %s! Schau auf die Bergkarte" % Maps.LIST[i].name)
+		if Farm.STEPS[_step][1] == Roulette.FROM: hud.toast("NEU IM TAL: das Käsino! Nach der nächsten Fahrt ist die Tür offen")
 		Profile.shinies += 1
 		Profile.marks += 50
 		sfx.play("etappe")
 		_step += 1
+	if state == St.WALK and Farm.sold >= Farm.GOAL and not Farm.won: _win()      # auch wenn die KI den letzten Käse fährt
 
 func _roll_shiny() -> void:             # etwa jeder 8. Laib glitzert, spätestens der 10.
 	Profile.since_shiny += 1
