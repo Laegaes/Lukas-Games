@@ -275,7 +275,7 @@ func setup(main: Node3D) -> void:
 	_stream = _part([[Meshes.cyl(0.13, 0.08, 0.95, 8), Transform3D.IDENTITY, Color.WHITE]])
 	_held = _bucket(g.hero._j.foreR)
 	_held.position = Vector3(0, -0.72, 0)
-	for i in 5: _load.append(_wheel(g.hero._j.head, Vector3(0, 0.72 + i * 0.36, 0), 0.4))
+	for i in 5: _load.append(_wheel(g.hero._j.head, Vector3(0, 0.98 + i * 0.36, 0), 0.4))
 	_drops = CPUParticles3D.new()
 	var dm := SphereMesh.new()
 	dm.radius = 0.045
@@ -366,7 +366,7 @@ func _press() -> Array:
 ## Haltung der Figur bei der Arbeit, "" = normale Bewegung
 func pose() -> String:
 	if not busy: return ""
-	return {"milk": "milk", "stir": "stir", "push": "lever", "pour": "pour"}.get(_step, "lift")
+	return {"milk": "milk", "stir": "stir", "push": "lever", "pour": "pour", "drop": "drop"}.get(_step, "lift")
 
 func _process(dt: float) -> void:
 	var on: bool = g.state == g.St.WALK or g.state == g.St.MENU
@@ -408,7 +408,9 @@ func _process(dt: float) -> void:
 		m.scale = Vector3(0.75 + 0.25 * fill, 1, 0.75 + 0.25 * fill)
 	# Laibe auf dem Kopf
 	_loaves(_load, Farm.hands if on else 0.0, false)
-	for i in _load.size(): _load[i].position.x = sin(_t * 5.0 + i * 0.6) * 0.025 * (i + 1) * minf(hero.speed * 0.4 + 0.3, 1.4)
+	for i in _load.size():
+		_load[i].position.y = hero.top + 0.2 + i * 0.36
+		_load[i].position.x = sin(_t * 5.0 + i * 0.6) * 0.025 * (i + 1) * minf(hero.speed * 0.4 + 0.3, 1.4)
 	# Kessel
 	var lvl := clampf(Farm.milk / (Farm.MILK * maxf(Farm.batch(), 2.0)), 0.0, 1.0)
 	_milk.visible = Farm.milk > 0.0
@@ -434,7 +436,7 @@ func _process(dt: float) -> void:
 		_raw[0].scale = Vector3(0.6 * clampf((_plate_y - 0.72) / 0.8, 0.35, 1.2), 0.6, 0.6)
 	# Schweiss
 	_drops.emitting = on and _sweat > 0.55
-	_drops.position = hero.position + Vector3.UP * (1.9 if hero.pose != "milk" else 1.35)
+	_drops.position = hero.position + Vector3.UP * (1.9 if hero.pose != "milk" else 1.6)
 	# Anzeigen
 	var show: bool = g.state == g.St.WALK and at != "" and (busy or progress(at) > 0.0 and step(at) != "")
 	_ring.visible = show
